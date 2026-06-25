@@ -28,6 +28,9 @@
 }
 
 * { box-sizing: border-box; }
+/* Make the `hidden` attribute win over the `display:flex/grid` rules below, so a hidden
+   section (welcome / login / chat) is truly gone — incl. the chat composer before sign-in. */
+[hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0;

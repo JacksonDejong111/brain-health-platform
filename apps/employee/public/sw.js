@@ -1,7 +1,7 @@
 // Minimal service worker — caches the static shell only. Health data (the chat itself)
 // is NEVER cached: /chat is a POST and is always fetched live.
 const SHELL = ["/app", "/app/styles.css", "/app/app.js", "/app/auth.js", "/app/manifest.webmanifest"];
-const CACHE = "dp-shell-v14";
+const CACHE = "dp-shell-v15";
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)));

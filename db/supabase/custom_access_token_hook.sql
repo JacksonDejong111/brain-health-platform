@@ -50,10 +50,16 @@ begin
 end;
 $$;
 
--- The Auth server runs the hook as supabase_auth_admin; grant it just what it needs.
-grant usage on schema public to supabase_auth_admin;
+-- The Auth server calls the hook as supabase_auth_admin, which already owns the `auth` schema
+-- (so it can read auth.users) and already has access to `public`. The ONLY grant that needs your
+-- privileges is EXECUTE on the function.
+--
+-- Do NOT add `grant usage on schema public to supabase_auth_admin` or `grant select on auth.users
+-- to supabase_auth_admin`: in the Supabase SQL Editor the `postgres` role can CREATE objects in
+-- `public` but is not allowed to grant schema-level privileges on it, so those lines fail with
+-- "42501: permission denied for schema public" (and roll back the whole script). They are also
+-- unnecessary — supabase_auth_admin already has that access.
 grant execute on function public.custom_access_token_hook(jsonb) to supabase_auth_admin;
-grant select on auth.users to supabase_auth_admin;
 
 -- The hook must NOT be callable by end users.
 revoke execute on function public.custom_access_token_hook(jsonb) from authenticated, anon, public;

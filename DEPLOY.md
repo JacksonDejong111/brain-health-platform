@@ -6,8 +6,8 @@ database. `NODE_ENV=production` turns **off** the dev-shim auth, so the confiden
 real: every request must carry a verified Supabase login token. That is the point of this option, and
 it means **your viewers log in with real accounts** (you create them below).
 
-Recommended host: **Render** (free tier, persistent container, reads `render.yaml`). Railway/Fly work
-too — notes at the end.
+Host: **Railway** (persistent container, deploys this repo as-is via the `Procfile`). Render (via
+`render.yaml`) and Fly work the same way — see the note at the end.
 
 ---
 
@@ -57,9 +57,10 @@ update auth.users set raw_app_meta_data = raw_app_meta_data
   || jsonb_build_object('app_role','employee','tenant_id','<TENANT_UUID>')
   where email = 'employee@demo.co';
 
--- Employer admin: app_role + tenant_id (same tenant -> sees that tenant's aggregate numbers)
+-- Employer admin: app_role + tenant_id (same tenant -> sees that tenant's aggregate numbers).
+-- NOTE the role string is `employer_admin`, not `employer` — that's the value the API checks.
 update auth.users set raw_app_meta_data = raw_app_meta_data
-  || jsonb_build_object('app_role','employer','tenant_id','<TENANT_UUID>')
+  || jsonb_build_object('app_role','employer_admin','tenant_id','<TENANT_UUID>')
   where email = 'employer@demo.co';
 
 -- Clinician: app_role + clinician_id (must match FAST_TRACK_CLINICIAN_ID below)
@@ -71,32 +72,46 @@ update auth.users set raw_app_meta_data = raw_app_meta_data
 > Use `clinician-001` for both the clinician's `clinician_id` and the `FAST_TRACK_CLINICIAN_ID` env var
 > below, so the employee's "share with my care team" consent reaches this clinician.
 
-## Step 4 — Deploy on Render
-1. Render → **New → Blueprint** → connect your GitHub repo. Render reads [`render.yaml`](render.yaml).
-2. When prompted, fill the secret env vars:
+## Step 4 — Deploy on Railway
+1. [railway.app](https://railway.app) → **New Project → Deploy from GitHub repo** → pick your
+   `brain-health-platform` repo. Railway auto-detects Node, runs `npm install`, and starts it with the
+   `Procfile` (`web: npm run start`). No build config needed.
+2. Open the service → **Variables** → add:
 
    | Variable | Value |
    |---|---|
+   | `NODE_ENV` | `production` |
    | `DATABASE_URL` | the 5432 string from Step 1 |
+   | `DATABASE_SSL` | `true` |
    | `SUPABASE_URL` | `https://<project-ref>.supabase.co` |
    | `SUPABASE_ANON_KEY` | Supabase → Project Settings → API → anon/public key (public, client-safe) |
    | `ANTHROPIC_API_KEY` | your `sk-ant-...` key |
    | `FAST_TRACK_CLINICIAN_ID` | `clinician-001` (matches the clinician account above) |
 
-   `NODE_ENV=production` and `DATABASE_SSL=true` are already set by the blueprint.
-3. Deploy. The build runs `npm install && npm run db:migrate` (migrations apply automatically), then
-   `npm run start` boots the server.
+3. **Migrations + DB setup are a one-time step from your laptop — NOT a Railway pre-deploy command.**
+   Run once against the 5432 string:
+   ```
+   $env:DATABASE_URL='<the 5432 string>'; npm run db:migrate
+   node scripts/setup-supabase.mjs
+   ```
+   `db:migrate` builds the schema; `setup-supabase.mjs` does the firewall-role grant, governance
+   settings, the auth hook, the demo tenant, and the three demo-user roles.
+   > Do **NOT** set `npm run db:migrate` as a Railway pre-deploy command on Supabase: its final
+   > `grant ... to current_user` makes the Supabase pooler drop the connection, so the command exits
+   > non-zero and would fail every deploy. The DB is already set up by the step above; Railway just
+   > runs the app.
+4. Service → **Settings → Networking → Generate Domain** to get a public `https://<name>.up.railway.app`.
 
 ## Step 5 — Verify
-- `https://<your-app>.onrender.com/health` → `{"status":"ok"}`
-- `https://<your-app>.onrender.com/` → redirects to the demo hub.
-- `https://<your-app>.onrender.com/config` → returns your `supabaseUrl` + `supabaseAnonKey` (proves the
+- `https://<name>.up.railway.app/health` → `{"status":"ok"}`
+- `https://<name>.up.railway.app/` → redirects to the demo hub.
+- `https://<name>.up.railway.app/config` → returns your `supabaseUrl` + `supabaseAnonKey` (proves the
   PWAs can log in).
 - Open `/app`, log in as `employee@demo.co`, do a check-in. Then `/clinician-app` as `clinician@demo.co`
   to see the referral after the employee consents. `/employer` as `employer@demo.co` shows aggregate
   numbers only.
 
-That's the link you email: **`https://<your-app>.onrender.com/`** — plus the three logins for whoever
+That's the link you email: **`https://<name>.up.railway.app/`** — plus the three logins for whoever
 needs to click through each role.
 
 ---
@@ -113,6 +128,5 @@ needs to click through each role.
 - **Not included:** the Python analytics service (passive-speech analysis + the background decline
   worker). The core demo path — chat, scoring, routing, all three portals — does not need it. Deploy it
   separately later if you want those features.
-- **Railway/Fly instead of Render:** the root `start` script and `Procfile` (`web: npm run start`) work
-  there too. Set the same env vars, and run `npm run db:migrate` once against `DATABASE_URL` (Railway:
-  a one-off command or a pre-deploy step) since they won't run `render.yaml`'s build line.
+- **Render or Fly instead of Railway:** the same repo works. Render reads [`render.yaml`](render.yaml)
+  (its build line runs migrations for you); Fly uses the `Procfile`. Set the same env vars on either.
