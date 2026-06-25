@@ -1,0 +1,946 @@
+import { randomUUID } from "node:crypto";
+import Fastify, { type FastifyInstance } from "fastify";
+import {
+  checkEligibility,
+  computeConfirmatory,
+  computePostTest,
+  computePreTest,
+  associativeForm,
+  explainScreening,
+  isAssociativePositive,
+  isRecallPositive,
+  recallForm,
+  scoreAssociativeRecall,
+  scoreInstrument,
+  scoreMiniCog,
+  scoreSerialSevens,
+  scoreWordRecall,
+  serialClockNormal,
+  stage1Outcome,
+} from "@dp/scoring";
+import { distressMicroCopy, renderResult, routesToClinician } from "@dp/routing";
+import { decideTriage } from "@dp/triage";
+import {
+  ConversationOrchestrator,
+  NoopSafetyClassifier,
+  type LlmClient,
+  type LlmMessage,
+  type SafetyClassifier,
+} from "@dp/conversation";
+import { ACTIVE_VERSION, getCognitiveTasksConfig, getConsentCopy, getInstrumentsConfig, getScoringConfig } from "@dp/config";
+import type {
+  AuditStore,
+  ChatStore,
+  ConsentStore,
+  MonitoringStore,
+  PersistedAgeBand,
+  ProfileStore,
+  ReferralStore,
+  SafetyFlagStore,
+  ScreeningRecord,
+  ScreeningStore,
+  SpeechStore,
+  Target,
+  Test,
+} from "@dp/contracts";
+import type { SpeechAnalyticsClient } from "./speech-client.js";
+import { type DbClient, type JobQueue, withPrincipal } from "@dp/db";
+import {
+  chatBodySchema,
+  cognitiveBodySchema,
+  instrumentScoreBodySchema,
+  intakeBodySchema,
+  monitoringSessionBodySchema,
+  profileBodySchema,
+  testResultBodySchema,
+  toIntake,
+} from "./schemas.js";
+import { type PrincipalVerifier, resolveVerifier } from "./auth.js";
+import { registerStaticClient } from "./static-client.js";
+import { seedDev } from "./dev-seed.js";
+import { InMemoryScreeningStore } from "./store.js";
+import { EVALUATE_DECLINE, type EvaluateDeclineJob } from "./worker.js";
+
+export interface BuildAppOptions {
+  /** Persistence boundary. Defaults to the in-memory store (fast tests / local dev). */
+  store?: ScreeningStore;
+  /** Monitoring persistence. When provided together with `queue`, the monitoring ingest route is enabled. */
+  monitoringStore?: MonitoringStore;
+  /** Job queue for off-request-path detection. Required (with monitoringStore) for the monitoring route. */
+  queue?: JobQueue;
+  /** Raw DB client for principal-scoped (RLS-enforced) reads. Enables /me/* and /tenant/* routes. */
+  db?: DbClient;
+  /** LLM client for the conversational triage front door. When provided, enables POST /chat. */
+  llm?: LlmClient;
+  /** LLM contextual safety arm. Defaults to no-op (deterministic net only); server.ts injects
+   *  the real LlmSafetyClassifier in production. (Default no-op keeps route tests deterministic.) */
+  safetyClassifier?: SafetyClassifier;
+  /** Persists chat transcripts (health data). When provided, /chat stores the conversation. */
+  chatStore?: ChatStore;
+  /** Consent records. With speechStore + speechAnalytics, enables /me/consent + /me/speech-analysis (§3).
+   *  With chatStore alone it also enables the clinician-share consent grant/revoke/list routes. */
+  consentStore?: ConsentStore;
+  /** Audit log writer (Brief constraint 10). When provided, consent grants/revokes are audited. */
+  auditStore?: AuditStore;
+  /** Referral acknowledgement writes. With `db`, enables the clinician acknowledge route. */
+  referralStore?: ReferralStore;
+  /** Persists fired safety flags (Safety-Interrupt §5). With chatStore + llm, /chat loads prior
+   *  flags (priorFlags) and persists new ones so a flag reaches the disclosure + handoff. */
+  safetyStore?: SafetyFlagStore;
+  /** Stable demographic profile (DOB/sex/education) captured once and reused, so the chat doesn't
+   *  re-ask. With chatStore, enables GET/POST /me/profile and feeds the conversation. */
+  profileStore?: ProfileStore;
+  /** Persists passive-speech samples (§3/§4); also supplies the latest speech signal for §2 fusion. */
+  speechStore?: SpeechStore;
+  /** Analytics client for consent-gated speech analysis (§3). */
+  speechAnalytics?: SpeechAnalyticsClient;
+  /** Absolute path to the employee PWA to serve at /app. Local dev only. */
+  clientDir?: string;
+  /** Absolute path to the employer dashboard to serve at /employer. Local dev only. */
+  employerClientDir?: string;
+  /** Absolute path to the clinician portal to serve at /clinician-app. Local dev only. */
+  clinicianClientDir?: string;
+  /** Absolute path to the demo hub (landing + evaluation report) to serve at /demo. Local dev only. */
+  demoClientDir?: string;
+  /**
+   * Public client config exposed at GET /config so the static PWAs learn where to
+   * authenticate. PUBLIC values only — the Supabase URL and the anon (publishable) key,
+   * both meant to ship in client code. When unset, /config returns nulls and the clients
+   * fall back to the dev-shim header.
+   */
+  publicConfig?: { supabaseUrl?: string; supabaseAnonKey?: string };
+  /**
+   * The platform's single fast-track clinician id (the brief's "Delonia" model). The
+   * employee's "share with my clinician" consent is directed at THIS id — the server owns
+   * it so an employee can't target an arbitrary clinician. Deployment config (per-tenant in
+   * a fuller build). When unset, the clinician-share grant route returns 503.
+   */
+  fastTrackClinicianId?: string;
+  /**
+   * Request -> Principal verifier. Defaults to `resolveVerifier()`, which uses real
+   * Supabase JWT verification when SUPABASE_JWT_SECRET is set, refuses the dev shim in
+   * production, and otherwise (non-prod) trusts the x-dp-claims header. Tests inject a
+   * verifier directly. This is the confidentiality firewall's auth boundary.
+   */
+  authVerifier?: PrincipalVerifier;
+}
+
+// Consent wording is versioned config (single source of truth; PLACEHOLDER pending legal
+// sign-off). Each consent record stores the exact text + its version (audit trail).
+const CONSENT_COPY = getConsentCopy();
+
+const DEFAULT_TARGET: Target = "dementia";
+const DEFAULT_TEST: Test = "mini_cog";
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Deterministically derive the age band from a date of birth (the engine, never the LLM). */
+function ageBandFromDob(dob: string, now = new Date()): string {
+  const d = new Date(`${dob}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return "below-55";
+  let age = now.getUTCFullYear() - d.getUTCFullYear();
+  const m = now.getUTCMonth() - d.getUTCMonth();
+  if (m < 0 || (m === 0 && now.getUTCDate() < d.getUTCDate())) age -= 1;
+  if (age < 55) return "below-55";
+  if (age < 60) return "55-59";
+  if (age < 65) return "60-64";
+  if (age < 70) return "65-69";
+  if (age < 75) return "70-74";
+  if (age < 80) return "75-79";
+  if (age < 85) return "80-84";
+  return "85+";
+}
+
+/** Assemble the full scored payload for a screening record whose test has run. */
+function scoredPayload(record: ScreeningRecord) {
+  const tier = record.tier!;
+  const result = renderResult({
+    tier,
+    lowConfidence: record.lowConfidence,
+    moodFlag: record.moodFlag,
+  });
+  return {
+    sessionId: record.id,
+    stage: "post_test" as const,
+    tier,
+    preTestProb: record.pretestProb,
+    postTestProb: record.posttestProb,
+    lowConfidence: record.lowConfidence,
+    moodFlag: record.moodFlag,
+    result,
+    // Handoff is OFFERED only — never auto-sent. Actual delivery is per-event,
+    // explicit-consent-gated, and out of scope for this layer (system-arch §5).
+    handoff: {
+      offered: routesToClinician(tier, record.moodFlag),
+      note: "Offer only. No summary is sent without the user's explicit, per-event consent.",
+    },
+    // Client surfaces this only if the user lingers on / reacts to a Tier 2/3 result.
+    distressMicroCopy: distressMicroCopy(tier),
+    // Deterministic triage decision the (future) conversational layer phrases but never alters.
+    triage: decideTriage({ tier, lowConfidence: record.lowConfidence, moodFlag: record.moodFlag }),
+    // Signal trace: how each answer moved the probability (the "it tracks your data" view).
+    trace: explainScreening(record.intake, {
+      testPositive: record.testPositive ?? undefined,
+      target: record.target,
+    }),
+  };
+}
+
+export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
+  const store = options.store ?? new InMemoryScreeningStore();
+  const { monitoringStore, queue, db, llm, chatStore, consentStore, auditStore, referralStore, safetyStore, profileStore, speechStore, speechAnalytics, clientDir, employerClientDir, clinicianClientDir, demoClientDir, fastTrackClinicianId } =
+    options;
+  // Resolve the auth boundary once at boot. In production this THROWS unless a real JWT
+  // secret is configured — the dev shim must never ship (firewall guarantee).
+  const verifyPrincipal: PrincipalVerifier = options.authVerifier ?? resolveVerifier();
+  const app = Fastify({ logger: false });
+
+  app.get("/health", async () => ({ status: "ok" }));
+
+  /**
+   * GET /config — public client bootstrap. Lets the static PWAs discover where to
+   * authenticate (Supabase URL + anon key — both public). Returns nulls when Supabase isn't
+   * configured, which signals the clients to use the dev-shim header (local dev).
+   */
+  app.get("/config", async () => ({
+    supabaseUrl: options.publicConfig?.supabaseUrl ?? null,
+    supabaseAnonKey: options.publicConfig?.supabaseAnonKey ?? null,
+  }));
+
+  /**
+   * GET /instruments — the canonical, freely-usable instrument CONTENT (AD8, IQCODE, FAQ, PHQ-2,
+   * PHQ-9, GPCOG): the real items + instructions, so a client renders the questions a real screen
+   * asks. Returns content only — cutoffs/LRs are engine internals and stay server-side.
+   */
+  app.get("/instruments", async () => {
+    const out: Record<string, unknown> = {};
+    for (const [key, d] of Object.entries(getInstrumentsConfig().instruments)) {
+      out[key] = {
+        name: d.name,
+        domain: d.domain,
+        respondent: d.respondent,
+        scale: d.scale,
+        instruction: d.instruction,
+        items: d.items,
+      };
+    }
+    return { instruments: out };
+  });
+
+  /**
+   * POST /instruments/:name/score — deterministic scoring of an instrument from raw item
+   * responses (booleans for AD8, numbers otherwise). Stateless calculator; nothing is stored.
+   */
+  app.post<{ Params: { name: string } }>("/instruments/:name/score", async (request, reply) => {
+    const parsed = instrumentScoreBodySchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: "invalid_responses", issues: parsed.error.issues });
+    }
+    const responses = parsed.data.responses.map((v) => (typeof v === "boolean" ? (v ? 1 : 0) : v));
+    try {
+      return reply.code(200).send(scoreInstrument(request.params.name, responses));
+    } catch {
+      return reply.code(404).send({ error: "unknown_instrument" });
+    }
+  });
+
+  /**
+   * POST /intake — run eligibility gates, then compute the pre-test probability.
+   * A failed gate returns a gate outcome and never scores (spec §3, §9).
+   */
+  app.post("/intake", async (request, reply) => {
+    // Intake is a voluntary, authenticated EMPLOYEE action tied to their tenant.
+    const principal = await verifyPrincipal(request);
+    if (!principal || principal.role !== "employee" || !principal.tenantId || !principal.authUserId) {
+      return reply
+        .code(401)
+        .send({ error: "unauthenticated", detail: "intake requires an authenticated employee principal" });
+    }
+
+    const parsed = intakeBodySchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: "invalid_intake", issues: parsed.error.issues });
+    }
+
+    const intake = toIntake(parsed.data);
+    const target = parsed.data.target ?? DEFAULT_TARGET;
+    const test = parsed.data.test ?? DEFAULT_TEST;
+
+    const gate = checkEligibility(intake);
+    if (gate.status !== "PASS") {
+      return reply.code(200).send({
+        outcome: "gate",
+        status: gate.status,
+        reason: gate.reason,
+        message: gate.message,
+        // Triage decision for the gate outcome (e.g. sudden onset -> divert_urgent).
+        triage: decideTriage({ gate, lowConfidence: false, moodFlag: intake.moodScreenPositive }),
+      });
+    }
+
+    const preTest = computePreTest(intake, { target });
+    const record = await store.create({
+      intake,
+      target,
+      test,
+      pretestProb: preTest.preTestProb,
+      lowConfidence: preTest.lowConfidence,
+      moodFlag: preTest.moodFlag,
+      informantPresent: intake.informant !== "inf_none",
+      ageBand: (intake.ageBand ?? "below-55") as PersistedAgeBand,
+      educationYears: intake.educationYears,
+      configVersion: ACTIVE_VERSION,
+      tenantId: principal.tenantId,
+      authUserId: principal.authUserId,
+    });
+
+    return reply.code(201).send({
+      outcome: "pre_test",
+      sessionId: record.id,
+      target,
+      test,
+      preTestProb: preTest.preTestProb,
+      appliedMultiplier: preTest.appliedMultiplier,
+      lowConfidence: preTest.lowConfidence,
+      moodFlag: preTest.moodFlag,
+    });
+  });
+
+  /**
+   * POST /sessions/:id/result — apply the likelihood-ratio update once the
+   * cognitive test outcome is in, then route to a tier + result copy (spec §9,
+   * system-arch §4.1 steps 6-8).
+   */
+  /**
+   * The two-stage engine, shared by /result (LLM/manual boolean) and /cognitive (deterministic
+   * task scoring). `testPositive` is the stage-1 cognitive outcome; `confirmatoryPositive` (when
+   * present) is the distinct stage-2 test — the ONLY route to a clinician (rule_in).
+   */
+  async function finalizeTestResult(
+    record: ScreeningRecord,
+    testPositive: boolean,
+    confirmatoryPositive?: boolean,
+  ) {
+    // §2/§3 fusion: if a consented passive-speech signal exists, fuse it (down-weighted).
+    const speech = speechStore ? (await speechStore.getLatestSpeechResult(record.participantId)) ?? undefined : undefined;
+    const stage1 = computePostTest(record.intake, testPositive, {
+      target: record.target,
+      test: record.test,
+      speech,
+    });
+
+    if (confirmatoryPositive !== undefined) {
+      const conf = computeConfirmatory(stage1, confirmatoryPositive);
+      const updated = await store.recordResult(record.id, {
+        testPositive,
+        posttestProb: conf.postTestProb,
+        tier: conf.tier,
+      });
+      // Spread first, then override: `stage`/`outcome` here must win over scoredPayload's.
+      return { ...scoredPayload(updated!), outcome: "result" as const, stage: "confirmed" as const, confirmed: conf.confirmed };
+    }
+
+    const outcome = stage1Outcome(stage1.postTestProb, getScoringConfig());
+    if (outcome === "needs_confirmation") {
+      return {
+        outcome: "needs_confirmation" as const,
+        sessionId: record.id,
+        stage1PostTestProb: stage1.postTestProb,
+        triage: decideTriage({ needsConfirmation: true, lowConfidence: stage1.lowConfidence, moodFlag: stage1.moodFlag }),
+      };
+    }
+
+    const updated = await store.recordResult(record.id, {
+      testPositive,
+      posttestProb: stage1.postTestProb,
+      tier: outcome === "rule_out" ? 0 : 1,
+    });
+    return { outcome: "result" as const, ...scoredPayload(updated!) };
+  }
+
+  app.post<{ Params: { id: string } }>("/sessions/:id/result", async (request, reply) => {
+    const parsed = testResultBodySchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: "invalid_result", issues: parsed.error.issues });
+    }
+    const record = await store.get(request.params.id);
+    if (!record) {
+      return reply.code(404).send({ error: "session_not_found" });
+    }
+    return reply.code(200).send(await finalizeTestResult(record, parsed.data.testPositive, parsed.data.confirmatoryPositive));
+  });
+
+  /**
+   * GET /sessions/:id/trace — the signal trace for a session: the age-group baseline, each risk
+   * factor's multiplier, the pre-test probability, each fused test signal's LR, and the final
+   * probability + zone. The transparent "how your answers were tracked" view (not a diagnosis).
+   */
+  app.get<{ Params: { id: string } }>("/sessions/:id/trace", async (request, reply) => {
+    const record = await store.get(request.params.id);
+    if (!record) {
+      return reply.code(404).send({ error: "session_not_found" });
+    }
+    return reply.code(200).send(
+      explainScreening(record.intake, { testPositive: record.testPositive ?? undefined, target: record.target }),
+    );
+  });
+
+  /**
+   * POST /sessions/:id/cognitive — the CONTROLLED cognitive task result. The client submits the
+   * person's raw answers; the ENGINE scores recall deterministically (constraint 4) and drives
+   * the two-stage result. This removes the LLM from the cognitive determination — the v1-transcript
+   * flaw where a 1-of-3 recall was glossed as fine and the result came back falsely reassuring.
+   */
+  app.post<{ Params: { id: string } }>("/sessions/:id/cognitive", async (request, reply) => {
+    const parsed = cognitiveBodySchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: "invalid_cognitive", issues: parsed.error.issues });
+    }
+    const record = await store.get(request.params.id);
+    if (!record) {
+      return reply.code(404).send({ error: "session_not_found" });
+    }
+
+    const d = parsed.data;
+    const serialScore = d.serial ? scoreSerialSevens(d.serial.responses) : null;
+
+    // Score recall: associative (object-binding) if given, else the Mini-Cog 3-word recall.
+    let recall: { correct: number; total: number };
+    let testPositive: boolean;
+    let miniCog: { recall: number; clockNormal: boolean; total: number; positive: boolean } | null = null;
+    if (d.recalledAssociates) {
+      recall = scoreAssociativeRecall(associativeForm(d.formIndex), d.recalledAssociates);
+      testPositive = isAssociativePositive(recall.correct);
+    } else {
+      recall = scoreWordRecall(recallForm(d.formIndex), d.recalledWords ?? []);
+      if (serialScore) {
+        // Mini-Cog composite: recall (0-3) + clock; serial-7s substitutes for the clock component.
+        miniCog = scoreMiniCog(recall.correct, serialClockNormal(serialScore.correct));
+        testPositive = miniCog.positive;
+      } else {
+        testPositive = isRecallPositive(recall.correct);
+      }
+    }
+
+    let confirmatoryPositive: boolean | undefined;
+    const confForm = d.confirmatoryFormIndex ?? d.formIndex + 1;
+    if (d.confirmatoryRecalledAssociates) {
+      confirmatoryPositive = isAssociativePositive(
+        scoreAssociativeRecall(associativeForm(confForm), d.confirmatoryRecalledAssociates).correct,
+      );
+    } else if (d.confirmatoryRecalledWords) {
+      confirmatoryPositive = isRecallPositive(scoreWordRecall(recallForm(confForm), d.confirmatoryRecalledWords).correct);
+    }
+
+    const payload = await finalizeTestResult(record, testPositive, confirmatoryPositive);
+    // Echo the objective scores + the signal trace (the "it tracks your data" view) on EVERY
+    // outcome, incl. needs_confirmation where scoredPayload (and its trace) isn't produced.
+    const trace = explainScreening(record.intake, { testPositive, confirmatoryPositive, target: record.target });
+    return reply.code(200).send({ ...payload, recall, serialScore, miniCog, trace });
+  });
+
+  /** GET /sessions/:id — current state (pre-test, or the full scored result). */
+  app.get<{ Params: { id: string } }>("/sessions/:id", async (request, reply) => {
+    const record = await store.get(request.params.id);
+    if (!record) {
+      return reply.code(404).send({ error: "session_not_found" });
+    }
+
+    if (record.status === "scored") {
+      return reply.code(200).send({ outcome: "result", ...scoredPayload(record) });
+    }
+
+    return reply.code(200).send({
+      outcome: "pre_test",
+      sessionId: record.id,
+      status: record.status,
+      target: record.target,
+      test: record.test,
+      preTestProb: record.pretestProb,
+      lowConfidence: record.lowConfidence,
+      moodFlag: record.moodFlag,
+    });
+  });
+
+  /**
+   * POST /participants/:id/monitoring-sessions — ingest a monitoring session and
+   * enqueue off-request-path decline detection (system-arch §4.2). Returns
+   * immediately with 202; nothing here blocks on the analytics compute.
+   */
+  if (monitoringStore && queue) {
+    app.post<{ Params: { id: string } }>(
+      "/participants/:id/monitoring-sessions",
+      async (request, reply) => {
+        const parsed = monitoringSessionBodySchema.safeParse(request.body);
+        if (!parsed.success) {
+          return reply.code(400).send({ error: "invalid_session", issues: parsed.error.issues });
+        }
+
+        const participantId = request.params.id;
+        const { sessionId } = await monitoringStore.insertSession(participantId, parsed.data);
+
+        // Only valid sessions are worth (re-)evaluating; discarded ones never enter stats (§4).
+        if (parsed.data.qualityStatus === "valid") {
+          await queue.publish<EvaluateDeclineJob>(EVALUATE_DECLINE, { participantId });
+        }
+
+        return reply.code(202).send({ outcome: "accepted", sessionId, status: "processing" });
+      },
+    );
+  }
+
+  // Principal-scoped reads: these run AS the principal's Postgres role with RLS applied,
+  // so the confidentiality firewall is enforced through the API too (defense in depth).
+  if (db) {
+    /** GET /me/results — an employee's own screening results (RLS scopes to their rows). */
+    app.get("/me/results", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "employee" || !principal.authUserId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      const rows = await withPrincipal(db, principal, (tx) =>
+        tx
+          .query(
+            `select id, participant_id, target, test, pretest_prob, posttest_prob, routed_tier, status
+               from screening_results order by created_at desc`,
+          )
+          .then((r) => r.rows),
+      );
+      return reply.code(200).send({ results: rows });
+    });
+
+    /** GET /tenant/metrics — employer-admin: aggregate, de-identified, tenant-scoped ONLY. */
+    app.get("/tenant/metrics", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "employer_admin" || !principal.tenantId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      const rows = await withPrincipal(db, principal, (tx) =>
+        tx.query(`select tenant_id, suppressed, enrolled, active, total_sessions
+                    from tenant_engagement_metrics`).then((r) => r.rows),
+      );
+      return reply.code(200).send({ metrics: rows[0] ?? null });
+    });
+
+    /**
+     * GET /clinician/referrals — a clinician's consented referrals ONLY. The firewall's
+     * RLS (app.clinician_has_consent / consent naming this clinician) scopes every row, so
+     * this returns nothing for participants who have not explicitly shared with THIS
+     * clinician. The clinician sees consented PHI by design (Brief v2: consented referrals).
+     */
+    app.get("/clinician/referrals", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "clinician" || !principal.clinicianId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      const rows = await withPrincipal(db, principal, (tx) =>
+        tx
+          .query(
+            `select
+               p.id                as participant_id,
+               p.age_band,
+               p.monitoring_status,
+               sr.target,
+               sr.test,
+               sr.routed_tier,
+               sr.posttest_prob,
+               sr.status,
+               sr.created_at       as screened_at,
+               de.open_declines,
+               de.last_decline_at,
+               ack.acknowledged_at,
+               saf.safety_categories
+             from participants p
+             left join lateral (
+               select target, test, routed_tier, posttest_prob, status, created_at
+                 from screening_results s
+                where s.participant_id = p.id
+                order by created_at desc limit 1
+             ) sr on true
+             left join lateral (
+               select count(*)::int as open_declines, max(detected_at) as last_decline_at
+                 from decline_events d
+                where d.participant_id = p.id and d.status <> 'acknowledged'
+             ) de on true
+             left join lateral (
+               select acknowledged_at
+                 from referral_acknowledgements ra
+                where ra.participant_id = p.id and ra.clinician_id = app.jwt_clinician()
+                order by acknowledged_at desc limit 1
+             ) ack on true
+             left join lateral (
+               select array_agg(distinct category order by category) as safety_categories
+                 from safety_flags sf where sf.participant_id = p.id
+             ) saf on true
+             order by ack.acknowledged_at asc nulls first,
+                      sr.routed_tier desc nulls last, sr.created_at desc nulls last`,
+          )
+          .then((r) => r.rows),
+      );
+      return reply.code(200).send({ referrals: rows });
+    });
+
+    /**
+     * POST /clinician/referrals/:participantId/acknowledge — the clinician confirms they've
+     * reviewed a consented referral. Closes the handoff loop: records the acknowledgement,
+     * marks open decline events acknowledged, and writes a `clinician_delivery` audit event.
+     * The clinician must be able to SEE the participant (RLS / consent) first — otherwise 404,
+     * so this can't be used to probe for non-consented participants.
+     */
+    if (referralStore) {
+      app.post("/clinician/referrals/:participantId/acknowledge", async (request, reply) => {
+        const principal = await verifyPrincipal(request);
+        if (!principal || principal.role !== "clinician" || !principal.clinicianId) {
+          return reply.code(401).send({ error: "unauthenticated" });
+        }
+        const participantId = (request.params as { participantId: string }).participantId;
+        if (!UUID_RE.test(participantId)) {
+          return reply.code(400).send({ error: "invalid_participant_id" });
+        }
+        const note = typeof (request.body as { note?: unknown } | null)?.note === "string"
+          ? (request.body as { note: string }).note
+          : undefined;
+
+        // Visibility check UNDER the clinician's RLS — only consented participants are visible.
+        const visible = await withPrincipal(db, principal, (tx) =>
+          tx.query(`select id from participants where id = $1`, [participantId]).then((r) => r.rows.length > 0),
+        );
+        if (!visible) {
+          return reply.code(404).send({ error: "not_found_or_not_consented" });
+        }
+
+        const { acknowledgedDeclines } = await referralStore.acknowledge(
+          participantId,
+          principal.clinicianId,
+          note,
+        );
+        await auditStore?.record({
+          actor: principal.clinicianId,
+          action: "clinician_delivery",
+          entity: "participants",
+          entityId: participantId,
+          detail: { acknowledgedDeclines },
+        });
+        return reply.code(201).send({ ok: true, acknowledgedDeclines });
+      });
+    }
+  }
+
+  /**
+   * POST /chat — the conversational triage front door (Brief v2). The LLM elicits intake
+   * and phrases results; the deterministic engine owns the decision. Requires an
+   * authenticated employee (chat transcripts are health data). Stateless: the client
+   * passes back the returned `history`. NOTE: transcript persistence to chat_transcripts
+   * is deferred until the conversation↔participant linkage is designed (flagged).
+   */
+  if (llm) {
+    // The LLM contextual safety arm (high recall) backstops the deterministic net (server.ts
+    // injects the real one; tests default to no-op so the scripted intake queue is exact).
+    const orchestrator = new ConversationOrchestrator(llm, options.safetyClassifier ?? NoopSafetyClassifier);
+    app.post("/chat", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "employee") {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      const parsed = chatBodySchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({ error: "invalid_chat", issues: parsed.error.issues });
+      }
+
+      const conversationId = parsed.data.conversationId ?? randomUUID();
+
+      // Resolve the participant first (when persistence is available) so we can load any safety
+      // flags fired earlier (incl. LLM-detected / cross-session) and feed them in as priorFlags
+      // — that's what guarantees a fired flag reaches the disclosure (Safety-Interrupt §5).
+      let participantId: string | undefined;
+      let priorFlags: Awaited<ReturnType<NonNullable<typeof safetyStore>["listForParticipant"]>> = [];
+      if (chatStore && principal.tenantId && principal.authUserId) {
+        ({ participantId } = await chatStore.ensureParticipant({
+          tenantId: principal.tenantId,
+          authUserId: principal.authUserId,
+        }));
+        if (safetyStore) priorFlags = await safetyStore.listForParticipant(participantId);
+      }
+
+      // Known demographics from the profile (DOB -> age band): passed so the chat doesn't re-ask
+      // them and the engine uses them. Only when the profile is complete.
+      let profile: { ageBand: string; sex?: string | null; educationYears?: number | null } | undefined;
+      if (profileStore && participantId) {
+        const p = await profileStore.getProfile(participantId);
+        if (p.dateOfBirth && p.sex && p.educationYears != null) {
+          profile = { ageBand: ageBandFromDob(p.dateOfBirth), sex: p.sex, educationYears: p.educationYears };
+        }
+      }
+
+      const turn = await orchestrator.runTurn(parsed.data.history as LlmMessage[], parsed.data.message, {
+        priorFlags,
+        ...(profile ? { profile } : {}),
+      });
+
+      // Persist the human-visible turns + any fired safety flags as health data (firewalled).
+      if (chatStore && participantId) {
+        await chatStore.appendMessages(participantId, conversationId, [
+          { role: "user", content: parsed.data.message },
+          { role: "assistant", content: turn.reply },
+        ]);
+        if (safetyStore && turn.safety.flags.length > 0) {
+          await safetyStore.record(participantId, turn.safety.flags, conversationId);
+        }
+      }
+
+      // Intake complete -> hand off to the CONTROLLED cognitive task (not LLM-improvised). Persist
+      // a screening session and return the task spec; the client administers it (transient words,
+      // timed serial) and posts raw answers to /sessions/:id/cognitive, where the ENGINE scores it.
+      let cognitiveTask: unknown = null;
+      if (turn.stage === "pre_test" && turn.intake && principal.tenantId && principal.authUserId) {
+        const pre = computePreTest(turn.intake);
+        const rec = await store.create({
+          intake: turn.intake,
+          target: DEFAULT_TARGET,
+          test: DEFAULT_TEST,
+          pretestProb: pre.preTestProb,
+          lowConfidence: pre.lowConfidence,
+          moodFlag: pre.moodFlag,
+          informantPresent: turn.intake.informant !== "inf_none",
+          ageBand: (turn.intake.ageBand ?? "below-55") as PersistedAgeBand,
+          educationYears: turn.intake.educationYears,
+          configVersion: ACTIVE_VERSION,
+          tenantId: principal.tenantId,
+          authUserId: principal.authUserId,
+        });
+        const serial = getCognitiveTasksConfig().serial;
+        cognitiveTask = {
+          sessionId: rec.id,
+          formIndex: 0,
+          // Mini-Cog 3-word recall (canonical word lists). Scored as a Mini-Cog composite with the
+          // timed serial-7s standing in for the clock component. (associativeForm remains available.)
+          words: recallForm(0),
+          confirmatoryFormIndex: 1,
+          confirmatoryWords: recallForm(1),
+          serial: { start: serial.start, step: serial.step, nSteps: serial.n_steps, timeLimitSeconds: serial.time_limit_seconds },
+        };
+      }
+
+      return reply.code(200).send({
+        reply: turn.reply,
+        stage: turn.stage,
+        // The engine's decision rides along authoritatively (the LLM only phrased `reply`).
+        decision: turn.decision,
+        preTestProb: turn.preTestProb ?? null,
+        // Structured input control for a constrained question (dropdown / date / number), if any.
+        inputSpec: turn.inputSpec ?? null,
+        // When intake is complete, the controlled cognitive task to administer (transient words + serial).
+        cognitiveTask,
+        // Safety-Interrupt assessment, recomputed each turn from the transcript so fired flags
+        // persist into the disclosure (the v1 fix). Health data behind the firewall.
+        safety: turn.safety,
+        conversationId,
+        history: turn.history,
+      });
+    });
+  }
+
+  /**
+   * §3 passive-speech capture (consent-gated). POST /me/consent records the explicit
+   * opt-in; POST /me/speech-analysis runs the conversation transcript through the
+   * analytics speech pipeline and persists a speech_sample. The resulting signal feeds
+   * the §2 fusion on the next /result. Employer can never see any of this (firewall).
+   */
+  if (chatStore && consentStore && speechStore && speechAnalytics) {
+    app.post("/me/consent", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "employee" || !principal.tenantId || !principal.authUserId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      const { participantId } = await chatStore.ensureParticipant({
+        tenantId: principal.tenantId,
+        authUserId: principal.authUserId,
+      });
+      await consentStore.recordConsent(
+        participantId,
+        "passive_speech",
+        CONSENT_COPY.texts.passive_speech,
+        undefined,
+        CONSENT_COPY.version,
+      );
+      await auditStore?.record({
+        actor: principal.authUserId,
+        action: "consent_grant",
+        entity: "consent_records",
+        entityId: participantId,
+        detail: { scope: "passive_speech", consentVersion: CONSENT_COPY.version },
+      });
+      return reply.code(201).send({ ok: true, scope: "passive_speech", consentVersion: CONSENT_COPY.version });
+    });
+
+    app.post("/me/speech-analysis", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "employee" || !principal.tenantId || !principal.authUserId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      const { participantId } = await chatStore.ensureParticipant({
+        tenantId: principal.tenantId,
+        authUserId: principal.authUserId,
+      });
+      // Explicit, unrevoked opt-in required — no passive analysis without consent (§3).
+      if (!(await consentStore.hasConsent(participantId, "passive_speech"))) {
+        return reply.code(403).send({ error: "consent_required", scope: "passive_speech" });
+      }
+
+      const transcript = await chatStore.getTranscriptText(participantId);
+      const result = await speechAnalytics.analyze(transcript);
+      await speechStore.insertSample({
+        participantId,
+        consented: true,
+        qualityStatus: result.qualityStatus,
+        features: { speech_positive: result.speechPositive ?? null, lr_speech: result.lrSpeech ?? null },
+      });
+      return reply.code(200).send({
+        qualityStatus: result.qualityStatus,
+        speechPositive: result.speechPositive ?? null,
+        // Down-weighted, unvalidated signal — surfaced for transparency, not a verdict.
+        note: "Passive-speech signal is experimental and down-weighted; it informs, it does not decide.",
+      });
+    });
+  }
+
+  /**
+   * Clinician-share consent (the per-event handoff the scored result only OFFERS). The
+   * employee EXPLICITLY chooses to share with the platform's single fast-track clinician
+   * (the brief's "Delonia" model); the SERVER owns that id (`fastTrackClinicianId`) so an
+   * employee can't target an arbitrary clinician. This creates the `clinician_share` consent
+   * the firewall's RLS keys clinician access off. Granting/revoking are audited (constraint
+   * 10). The employer can never see any of this.
+   */
+  if (chatStore && consentStore) {
+    app.post("/me/consent/clinician-share", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "employee" || !principal.tenantId || !principal.authUserId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      if (!fastTrackClinicianId) {
+        return reply.code(503).send({ error: "no_clinician_configured" });
+      }
+      const { participantId } = await chatStore.ensureParticipant({
+        tenantId: principal.tenantId,
+        authUserId: principal.authUserId,
+      });
+      await consentStore.recordConsent(
+        participantId,
+        "clinician_share",
+        CONSENT_COPY.texts.clinician_share,
+        fastTrackClinicianId,
+        CONSENT_COPY.version,
+      );
+      await auditStore?.record({
+        actor: principal.authUserId,
+        action: "consent_grant",
+        entity: "consent_records",
+        entityId: participantId,
+        detail: { scope: "clinician_share", recipient: fastTrackClinicianId, consentVersion: CONSENT_COPY.version },
+      });
+      return reply.code(201).send({
+        ok: true,
+        scope: "clinician_share",
+        recipient: fastTrackClinicianId,
+        consentText: CONSENT_COPY.texts.clinician_share,
+        consentVersion: CONSENT_COPY.version,
+      });
+    });
+
+    app.post("/me/consent/clinician-share/revoke", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "employee" || !principal.tenantId || !principal.authUserId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      const { participantId } = await chatStore.ensureParticipant({
+        tenantId: principal.tenantId,
+        authUserId: principal.authUserId,
+      });
+      // Revoke the employee's clinician_share consent(s) regardless of which id was configured.
+      const revoked = await consentStore.revokeConsent(participantId, "clinician_share");
+      if (revoked > 0) {
+        await auditStore?.record({
+          actor: principal.authUserId,
+          action: "consent_revoke",
+          entity: "consent_records",
+          entityId: participantId,
+          detail: { scope: "clinician_share", revoked },
+        });
+      }
+      return reply.code(200).send({ ok: true, scope: "clinician_share", revoked });
+    });
+
+    /** GET /me/consents — the employee's own consent records (what they've shared, and with whom). */
+    app.get("/me/consents", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "employee" || !principal.tenantId || !principal.authUserId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      const { participantId } = await chatStore.ensureParticipant({
+        tenantId: principal.tenantId,
+        authUserId: principal.authUserId,
+      });
+      const consents = await consentStore.listConsents(participantId);
+      return reply.code(200).send({ consents });
+    });
+  }
+
+  // DEV-ONLY: populate demo data so the portals show content. Never registered in production.
+  if (db && process.env.NODE_ENV !== "production") {
+    app.post("/dev/seed", async () => seedDev(db));
+  }
+
+  /**
+   * One-time demographic profile (DOB/sex/education). Captured once and reused so the chat skips
+   * re-asking these stable facts. Employee-owned health data (firewalled). The DOB stays the
+   * source of truth; the age band is derived deterministically by the engine, never stored as truth.
+   */
+  if (chatStore && profileStore) {
+    app.get("/me/profile", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "employee" || !principal.tenantId || !principal.authUserId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      const { participantId } = await chatStore.ensureParticipant({
+        tenantId: principal.tenantId,
+        authUserId: principal.authUserId,
+      });
+      const p = await profileStore.getProfile(participantId);
+      const complete = !!(p.dateOfBirth && p.sex && p.educationYears != null);
+      return reply.code(200).send({ ...p, complete });
+    });
+
+    app.post("/me/profile", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "employee" || !principal.tenantId || !principal.authUserId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      const parsed = profileBodySchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({ error: "invalid_profile", issues: parsed.error.issues });
+      }
+      const { participantId } = await chatStore.ensureParticipant({
+        tenantId: principal.tenantId,
+        authUserId: principal.authUserId,
+      });
+      await profileStore.setProfile(participantId, {
+        dateOfBirth: parsed.data.dateOfBirth,
+        sex: parsed.data.sex,
+        educationYears: parsed.data.educationYears,
+      });
+      return reply.code(200).send({ ok: true });
+    });
+  }
+
+  if (clientDir) registerStaticClient(app, clientDir, "/app");
+  if (employerClientDir) registerStaticClient(app, employerClientDir, "/employer");
+  if (clinicianClientDir) registerStaticClient(app, clinicianClientDir, "/clinician-app");
+  if (demoClientDir) {
+    registerStaticClient(app, demoClientDir, "/demo");
+    // Root → the demo hub, so a reviewer opens one URL and walks every surface from there.
+    app.get("/", (_req, reply) => reply.redirect("/demo"));
+  }
+
+  return app;
+}

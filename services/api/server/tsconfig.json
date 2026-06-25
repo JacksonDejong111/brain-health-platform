@@ -1,0 +1,18 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "references": [
+    { "path": "../../../packages/contracts" },
+    { "path": "../../../packages/config" },
+    { "path": "../../../packages/db" },
+    { "path": "../scoring" },
+    { "path": "../routing" },
+    { "path": "../triage" },
+    { "path": "../conversation" }
+  ],
+  "include": ["src/**/*.ts"]
+}

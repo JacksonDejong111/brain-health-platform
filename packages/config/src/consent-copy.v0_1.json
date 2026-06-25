@@ -1,0 +1,9 @@
+{
+  "version": "0.1.0",
+  "status": "placeholder",
+  "_note": "PLACEHOLDER consent wording. Health-data consent text is legal copy and MUST go to legal/clinical sign-off before production (Brief constraint 10 + Conventions). The version is stored on every consent record so a person's record always reflects the EXACT wording they agreed to; bump the version when wording changes — never edit a shipped version's text in place.",
+  "texts": {
+    "passive_speech": "I agree that my chat conversations may be analyzed to help track my brain health. I can withdraw this at any time, and my employer can never see this.",
+    "clinician_share": "I choose to share my brain-health screening results with this clinician so they can review them with me. I can withdraw this at any time, and my employer can never see this."
+  }
+}

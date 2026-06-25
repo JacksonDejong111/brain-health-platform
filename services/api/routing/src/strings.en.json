@@ -1,0 +1,42 @@
+{
+  "locale": "en",
+  "_note": "Result-framing copy (intake-questions-and-copy §5-6). REQUIRES CLINICIAN SIGN-OFF before launch. Wording is a safety control, not copy polish: Tier 0 must not read as 'all clear'; Tier 3 must not read as a diagnosis or emergency. The Tier 3 string is the highest-risk copy in the product — user-test it and have the clinical advisor review it line by line.",
+  "requiresClinicianSignoff": true,
+  "signoffStatus": "pending",
+  "_v3_review": "Amendments v3 §5: result strings are a DISCLOSURE DESIGN, not copy. Release gate: sign-off by a clinician AND review with people with lived experience of cognitive concern/diagnosis. Record reviewer + date per version here. The rule-in (Tier 3) string is the highest-risk artifact — user-test it.",
+  "review": {
+    "clinician": null,
+    "livedExperienceReview": null,
+    "reviewDate": null
+  },
+  "_v3_zone_mapping": "Amendments v3 §1/§5: three-zone routing maps to these approved tier strings. DECISION (resolved): rule_out→Tier 0 (reassure + monitor), monitor→Tier 1 (PCP first-line + basic bloodwork; NOT an urgent clinician route), rule_in→Tier 3 (see a clinician promptly). The clinician trigger is rule_in only. The exact wording per zone still passes the §5 review gate (clinician + lived-experience) before launch.",
+  "zones": { "rule_out": "0", "monitor": "1", "rule_in": "3" },
+  "tiers": {
+    "0": {
+      "heading": "Nothing here stands out today.",
+      "body": "Your check-in didn't show anything that points to a concern right now. This isn't a clean bill of health — it's a starting point. Memory and thinking are best understood as a trend, so the most useful thing you can do is check in again over time and watch your own pattern.",
+      "nextStep": "We'll remind you for your next check-in. If you ever notice a change yourself, mention it to your doctor."
+    },
+    "1": {
+      "heading": "Worth keeping an eye on.",
+      "body": "A few of your answers are worth paying attention to, though on their own they don't point to a specific problem. The best move is to keep checking in so you can see whether anything is changing — and to mention this to your doctor at your next regular visit.",
+      "nextStep": "Continue monitoring, and bring this up at your next appointment. We can prepare a short summary you can hand to them."
+    },
+    "2": {
+      "heading": "It's worth talking to a doctor.",
+      "body": "Based on your check-in, we'd suggest setting up time with a healthcare provider to look into your memory and thinking more closely. This isn't a diagnosis, and there are many possible causes — some of them treatable — which is exactly why a professional evaluation is the right next step.",
+      "nextStep": "Consider scheduling a cognitive evaluation. We can put together a summary of your responses to bring with you."
+    },
+    "3": {
+      "heading": "We'd recommend seeing a doctor soon.",
+      "body": "Your check-in points to several things that a healthcare provider should look at without much delay. Please don't read this as a conclusion about what's going on — it isn't one. Many conditions affect memory and thinking, and a number of them can be treated, especially when looked at early. A clinician can sort out what's behind this.",
+      "nextStep": "We'd encourage you to book an appointment soon. We can share a summary with you (and, with your permission, with a provider) to make that conversation easier."
+    }
+  },
+  "appends": {
+    "noInformant": "One note: doing this with input from someone close to you makes the picture clearer, since others sometimes notice changes first. You can invite someone next time.",
+    "moodPositive": "Low mood can affect memory and thinking, and it's very treatable. Whatever this check-in shows, it's worth talking with a doctor about how you've been feeling.",
+    "distress": "It's normal to feel uneasy seeing this. Taking the next step — talking to a doctor — is the most helpful thing you can do, and it's a step toward answers, not away from them."
+  },
+  "footer": "This check-in supports a conversation with a healthcare professional — it doesn't replace one."
+}

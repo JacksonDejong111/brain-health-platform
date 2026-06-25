@@ -1,0 +1,40 @@
+{
+  "version": "0.1.0",
+  "status": "placeholder",
+  "_note": "Cognitive task content + DETERMINISTIC scoring. Brief constraint 4: the ENGINE scores the task, the LLM never does. PLACEHOLDER content + cutoffs pending clinical review. Parallel word-recall forms rotate to limit practice effects (longitudinal-data-model: rotating forms). The serial task is timed and SHOULD be spoken — typing each number at leisure removes the working-memory load and invalidates it; counting back from 20 (seen in a v1 transcript) is also far too easy. The serial task's capture/scoring belongs in the controlled task UI (voice + timer).",
+  "word_recall": {
+    "_note": "The Mini-Cog 3-item recall, using the 6 canonical Mini-Cog word lists (free to use). This is the live task. (associative_recall remains available as a more AD-specific alternative.)",
+    "forms": [
+      ["banana", "sunrise", "chair"],
+      ["leader", "season", "table"],
+      ["village", "kitchen", "baby"],
+      ["river", "nation", "finger"],
+      ["captain", "garden", "picture"],
+      ["daughter", "heaven", "mountain"]
+    ],
+    "positive_if_recalled_at_most": 1
+  },
+  "mini_cog": {
+    "_note": "Mini-Cog = 3-item recall (0-3) + clock draw (normal=2, abnormal=0); total 0-5, positive (impaired) if total <= 2. Clock drawing needs a drawing+scoring UI not built here, so for this proof of concept the TIMED serial-7s substitutes as the executive/clock component (itself a real MMSE/SLUMS item), flagged. clock_normal_if_serial_correct_at_least sets the substitute threshold.",
+    "positive_if_total_at_most": 2,
+    "clock_normal_if_serial_correct_at_least": 3
+  },
+  "associative_recall": {
+    "_note": "Object-attribute BINDING (e.g. 'pink mushroom'), per the DRA paradigm — associative binding failure is more specific to Alzheimer's than free-recall failure. Cued recall: show the pairs, then cue with the attribute and ask the object; score = pairs whose correct partner is recalled. PLACEHOLDER content + cutoff pending calibration/clinical review.",
+    "forms": [
+      [["pink", "mushroom"], ["blue", "ladder"], ["heavy", "crown"]],
+      [["green", "trumpet"], ["round", "cushion"], ["silver", "jacket"]],
+      [["narrow", "bridge"], ["yellow", "kettle"], ["broken", "compass"]],
+      [["tall", "candle"], ["frozen", "harbour"], ["purple", "saddle"]]
+    ],
+    "positive_if_pairs_recalled_at_most": 1
+  },
+  "serial": {
+    "type": "serial_sevens",
+    "start": 100,
+    "step": 7,
+    "n_steps": 5,
+    "time_limit_seconds": 60,
+    "_note": "Serial 7s (100 - 7, - 7, ...). MUST be timed and ideally spoken. Scoring deferred to the controlled task UI."
+  }
+}

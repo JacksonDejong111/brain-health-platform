@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0f4d88" />
+    <link rel="manifest" href="/app/manifest.webmanifest" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/app/styles.css" />
+    <title>Brain-health check-in</title>
+  </head>
+  <body>
+    <main class="app">
+      <div class="signout-row"><button id="logout" class="signout" type="button" hidden>Sign out</button></div>
+      <!-- Welcome / landing -->
+      <section id="welcome" class="welcome" hidden>
+        <p class="welcome__eyebrow">Cognitive wellbeing</p>
+        <h1 class="welcome__title">Your private brain-health check-in</h1>
+        <p class="welcome__lead">
+          A short, confidential conversation about your memory and thinking. It takes about five
+          minutes, and it helps you and your care team notice changes early.
+        </p>
+        <button id="begin" class="btn-primary welcome__cta" type="button">
+          Begin my check-in <span aria-hidden="true">→</span>
+        </button>
+        <ul class="welcome__assurances">
+          <li>Private from your employer, always</li>
+          <li>Reviewed by real clinicians, never an automated verdict</li>
+          <li>You can pause or stop at any time</li>
+        </ul>
+      </section>
+
+      <!-- Sign in -->
+      <section id="login" class="login" hidden>
+        <h2 class="login__title">Sign in</h2>
+        <p class="login__lead">Sign in to your private check-in. Your employer can never see any of this.</p>
+        <form id="loginForm" class="login__form">
+          <input id="email" class="field" type="email" autocomplete="username" placeholder="Email" aria-label="Email" required />
+          <input id="password" class="field" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password" required />
+          <button id="loginBtn" class="btn-primary" type="submit">Sign in</button>
+        </form>
+        <p id="loginError" class="login__error" aria-live="polite"></p>
+      </section>
+
+      <!-- Conversation -->
+      <section id="chat" class="chat" hidden>
+        <section id="thread" class="thread" aria-live="polite"></section>
+        <form id="composer" class="composer">
+          <input id="input" class="composer__input" type="text" autocomplete="off"
+                 placeholder="Type your message…" aria-label="Your message" />
+          <button id="send" class="composer__send" type="submit" aria-label="Send">→</button>
+        </form>
+      </section>
+
+      <p id="note" class="note">Prototype</p>
+    </main>
+    <script type="module" src="/app/app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,41 @@
+{
+  "version": "0.1.0",
+  "status": "draft",
+  "note": "PLACEHOLDER pending clinical sign-off (Brief v2 constraints 3, 4, 9). Maps the deterministic engine's output (routing tier, gate, mood flag) to a triage ACTION plus which diagnostic_tiers procedures to encourage vs. defer. The ENGINE applies these rules; the LLM only phrases the result. Reconciliation note: the per-tier result MEANING comes from intake-questions-and-copy result strings (reused verbatim); these rules add the cheap-vs-expensive diagnostic guidance on top. Deferral is always 'not yet / monitor first' for EXPENSIVE diagnostics in LOW-RISK users — never withholding necessary care.",
+  "by_tier": {
+    "0": {
+      "action": "reassure_and_monitor",
+      "encourage": [],
+      "defer_expensive": true,
+      "route_to_clinician": false,
+      "monitor": true
+    },
+    "1": {
+      "action": "primary_care_first_line",
+      "encourage": ["basic_bloodwork", "p_tau217", "primary_care_visit"],
+      "defer_expensive": true,
+      "route_to_clinician": false,
+      "monitor": true
+    },
+    "2": {
+      "action": "primary_care_first_line",
+      "encourage": ["basic_bloodwork", "p_tau217", "primary_care_visit"],
+      "defer_expensive": true,
+      "route_to_clinician": true,
+      "monitor": true
+    },
+    "3": {
+      "action": "fast_track_clinician",
+      "encourage": ["basic_bloodwork", "p_tau217", "primary_care_visit"],
+      "defer_expensive": false,
+      "route_to_clinician": true,
+      "monitor": false
+    }
+  },
+  "mood_flag_override": {
+    "encourage_add": ["primary_care_visit"],
+    "route_to_clinician": true
+  },
+  "gate_divert_action": "divert_urgent",
+  "gate_block_action": "gate_blocked"
+}

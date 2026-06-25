@@ -1,0 +1,6 @@
+{
+  "version": "0.1.0",
+  "status": "draft",
+  "note": "Data-governance constants (CLAUDE.md constraints 1, 7). PLACEHOLDER pending privacy/legal sign-off. MIN_AGGREGATE_CELL is the k-anonymity floor: employer aggregate metrics are suppressed for any tenant with fewer than this many enrolled participants, so a small employer cannot re-identify individuals from 'aggregates'. Synced into the DB (app.settings) so the firewall view reads a single source of truth.",
+  "MIN_AGGREGATE_CELL": 5
+}

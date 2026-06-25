@@ -1,0 +1,16 @@
+{
+  "name": "@dp/conversation",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "dependencies": {
+    "@dp/contracts": "*",
+    "@dp/scoring": "*",
+    "@dp/triage": "*",
+    "@dp/safety": "*",
+    "@anthropic-ai/sdk": "^0.69.0",
+    "zod": "^3.24.1"
+  }
+}

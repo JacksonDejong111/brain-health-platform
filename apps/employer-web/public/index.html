@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0f4d88" />
+    <title>Employer dashboard — engagement</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/employer/styles.css" />
+  </head>
+  <body>
+    <main class="app">
+      <div class="signout-row"><button id="logout" class="signout" type="button" hidden>Sign out</button></div>
+      <h1 class="page__title">Engagement</h1>
+      <p class="sub">
+        Aggregate, de-identified engagement metrics only. By design, this dashboard
+        <strong>cannot</strong> access any individual employee's health data. The firewall is
+        enforced at the database, not here.
+      </p>
+
+      <section id="login" class="login" hidden>
+        <p class="login__lead">Sign in with your employer-admin account.</p>
+        <form id="loginForm" class="login__form">
+          <input id="email" class="login__input" type="email" autocomplete="username" placeholder="Email" required />
+          <input id="password" class="login__input" type="password" autocomplete="current-password" placeholder="Password" required />
+          <button id="loginBtn" class="btn-primary" type="submit">Sign in</button>
+        </form>
+        <p id="loginError" class="login__error" aria-live="polite"></p>
+      </section>
+
+      <section id="dash" class="dash" hidden>
+        <section id="metrics" class="metrics" aria-live="polite">
+          <p class="loading">Loading…</p>
+        </section>
+        <button id="refresh" class="btn-ghost refresh" type="button">Refresh</button>
+      </section>
+
+      <p id="note" class="note">Prototype</p>
+    </main>
+    <script type="module" src="/employer/app.js"></script>
+  </body>
+</html>

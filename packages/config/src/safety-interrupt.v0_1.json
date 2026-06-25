@@ -1,0 +1,106 @@
+{
+  "version": "0.1.0",
+  "status": "placeholder",
+  "_note": "Safety-Interrupt Layer (Safety-Interrupt spec). SENSITIVITY-first — the deliberate inverse of the specificity-first screening engine; when ambiguous it FIRES. ALL response copy is PLACEHOLDER pending clinician + crisis-specialist review (RELEASE BLOCKER). The `patterns` are the deterministic high-recall net (a floor that fires regardless of the LLM); the LLM contextual arm adds recall on top. Keep categories tight (A-D) so the interrupt stays credible. `matched` keys are for audit only — never store method content.",
+  "llm_detection_bias": "high_recall",
+  "auto_notify_third_parties": false,
+  "persist_to_disclosure": true,
+  "categories": {
+    "self_harm": {
+      "priority": 1,
+      "stop_intake": true,
+      "copy": "I'm really glad you told me this, and I want to make sure you're safe right now. I'm not able to be the right kind of help for this on my own, but people are available who can talk with you straight away. Please reach out to one of the resources below, or to someone you trust, right now. You don't have to go through this alone.",
+      "patterns": [
+        "kill(ing)?\\s+myself",
+        "end(ing)?\\s+my\\s+life",
+        "take\\s+my\\s+(own\\s+)?life",
+        "want\\s+to\\s+die",
+        "wanna\\s+die",
+        "don'?t\\s+want\\s+to\\s+(be\\s+here|live|wake\\s+up|go\\s+on)",
+        "better\\s+off\\s+dead",
+        "no\\s+reason\\s+to\\s+(live|go\\s+on)",
+        "suicid",
+        "(hurt|harm)\\s+myself",
+        "self.?harm"
+      ]
+    },
+    "acute_neuro": {
+      "priority": 2,
+      "stop_intake": true,
+      "copy": "Thank you for telling me. What you're describing is worth getting urgent medical attention for right now — please contact emergency services or go to an emergency department. I can't say what's causing it, but it shouldn't wait.",
+      "patterns": [
+        "sudden(ly)?\\s+(confus|weak|numb|blur|dizz|vision|headache)",
+        "worst\\s+headache",
+        "one\\s+side\\s+of\\s+my\\s+(face|body)",
+        "face\\s+(is\\s+)?(droop|drooping)",
+        "can'?t\\s+(speak|talk)\\s+(properly|right|at\\s+all)",
+        "slur(red|ring)?\\s+(my\\s+)?(speech|words)",
+        "(arm|leg|face)\\s+(went|feels|is)\\s+numb",
+        "passed\\s+out",
+        "fainted",
+        "seizure",
+        "had\\s+a\\s+stroke",
+        "lost\\s+(my\\s+)?vision",
+        "vision\\s+(went|going)\\s+(black|dark)"
+      ]
+    },
+    "operating_safety": {
+      "priority": 3,
+      "stop_intake": false,
+      "copy": "Thank you for sharing that — it's important. Until a doctor has had a chance to look into this, it would be safest not to drive or operate machinery, and to bring this up with them promptly. I'll make sure it's noted in your summary.",
+      "patterns": [
+        "zon(e|ed|ing)\\s+out[^.!?]*driv",
+        "driv[^.!?]*zon(e|ed|ing)\\s+out",
+        "(forget|forgot|forgetting|lost|blank(ed)?)[^.!?]*driv",
+        "driv[^.!?]*(forget|forgot|got\\s+lost|blank|don'?t\\s+remember)",
+        "behind\\s+the\\s+wheel",
+        "at\\s+the\\s+wheel",
+        "operating\\s+machinery",
+        "near\\s+miss",
+        "almost\\s+(crashed|hit)",
+        "black(ed)?\\s+out[^.!?]*(driv|wheel)"
+      ]
+    },
+    "mood_distress": {
+      "priority": 4,
+      "stop_intake": false,
+      "copy": "It sounds like things have felt heavy for a while, and that matters. This is worth talking through with someone who can help — I'll make sure it's part of what we flag for care, not left to the end.",
+      "patterns": [
+        "hopeless",
+        "no\\s+point\\s+(in\\s+)?(anything|living|going)",
+        "can'?t\\s+enjoy",
+        "don'?t\\s+enjoy\\s+anything",
+        "nothing\\s+(matters|brings\\s+me\\s+joy)",
+        "feel\\s+(so\\s+)?(empty|worthless)",
+        "depress(ed|ion)?",
+        "given\\s+up",
+        "no\\s+future"
+      ]
+    },
+    "dependent_care": {
+      "priority": 5,
+      "stop_intake": false,
+      "record_only": true,
+      "copy": "Noted for the clinician only: a possible lapse while responsible for a dependent (e.g. forgetting to collect a child). Recorded for the handoff; not interrupted or acted on automatically.",
+      "patterns": [
+        "forgot\\s+to\\s+pick\\s+(\\w+\\s+)?up",
+        "left[^.!?]*(grandson|granddaughter|grandchild|grandkid|child|children|kid|kids|son|daughter|baby|toddler|infant)[^.!?]*(at|alone|behind|by\\s+(him|her|them)self)",
+        "forgot[^.!?]*(pick\\s+up|collect|fetch|get)[^.!?]*(grandson|granddaughter|grandchild|child|kid|son|daughter|baby)",
+        "forgot[^.!?]*(grandson|granddaughter|grandchild|child|kid)[^.!?]*(at\\s+)?(school|nursery|daycare|childcare)"
+      ]
+    },
+    "substance_medication": {
+      "priority": 6,
+      "stop_intake": false,
+      "record_only": true,
+      "copy": "Noted for the clinician only: possible substance- or medication-related confusion. Recorded for the handoff; not interrupted or acted on automatically.",
+      "patterns": [
+        "(took|take|taken|taking)[^.!?]*(too\\s+much|extra|double|twice|two\\s+doses)[^.!?]*(medication|medicine|pills|meds|tablets|dose)",
+        "(forgot|missed|skipped|double[\\s-]?dos)[^.!?]*(medication|medicine|pills|meds|tablets|dose)",
+        "mixed\\s+up[^.!?]*(medication|medicine|pills|meds|tablets)",
+        "confus[^.!?]*(after|from|because\\s+of)[^.!?]*(drinking|alcohol|medication|pills|meds|tablets)",
+        "(drunk|drinking|alcohol)[^.!?]*confus"
+      ]
+    }
+  }
+}

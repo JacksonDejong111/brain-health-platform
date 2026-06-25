@@ -1,0 +1,56 @@
+{
+  "disclaimer": "DESIGN VERIFICATION + FACE VALIDITY ONLY \u2014 not clinical validation. Decliners and stable people are simulated. Shows the within-person detector flags genuine fallers, seldom flags stable people, and that the consecutive-session confirmation rule cuts false alarms.",
+  "configVersion": "0.1.0",
+  "ageBand": "70-74",
+  "design": {
+    "perGroup": 2000,
+    "burninSessions": 4,
+    "monitoringSessions": 8,
+    "noiseSd": 0.7,
+    "confirmConsecutive": 2
+  },
+  "ruleConfirmTwo": {
+    "decliners": {
+      "n": 2000,
+      "flagged": 1982,
+      "flag_rate": 0.991,
+      "mean_latency_sessions": 3.82,
+      "methods": {
+        "rci": 1982
+      }
+    },
+    "stable": {
+      "n": 2000,
+      "flagged": 355,
+      "flag_rate": 0.1775,
+      "mean_latency_sessions": 4.57,
+      "methods": {
+        "rci": 355
+      }
+    },
+    "detectionRate": 0.991,
+    "falseAlarmRate": 0.1775
+  },
+  "ruleConfirmOne": {
+    "decliners": {
+      "n": 2000,
+      "flagged": 2000,
+      "flag_rate": 1.0,
+      "mean_latency_sessions": 2.24,
+      "methods": {
+        "rci": 2000
+      }
+    },
+    "stable": {
+      "n": 2000,
+      "flagged": 1294,
+      "flag_rate": 0.647,
+      "mean_latency_sessions": 3.47,
+      "methods": {
+        "rci": 1294
+      }
+    },
+    "detectionRate": 1.0,
+    "falseAlarmRate": 0.647
+  }
+}

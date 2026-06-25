@@ -1,0 +1,28 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": false,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "declaration": true,
+    "paths": {
+      "@dp/config": ["./packages/config/src/index.ts"],
+      "@dp/contracts": ["./packages/contracts/src/index.ts"],
+      "@dp/scoring": ["./services/api/scoring/src/index.ts"],
+      "@dp/routing": ["./services/api/routing/src/index.ts"],
+      "@dp/triage": ["./services/api/triage/src/index.ts"],
+      "@dp/conversation": ["./services/api/conversation/src/index.ts"],
+      "@dp/adaptive": ["./services/api/adaptive/src/index.ts"],
+      "@dp/safety": ["./services/api/safety/src/index.ts"],
+      "@dp/db": ["./packages/db/src/index.ts"],
+      "@dp/eval": ["./packages/eval/src/index.ts"]
+    }
+  }
+}

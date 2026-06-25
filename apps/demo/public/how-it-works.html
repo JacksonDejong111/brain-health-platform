@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0f4d88" />
+    <title>How it works — brain-health platform</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/demo/styles.css" />
+  </head>
+  <body>
+    <main class="app">
+      <p><a class="back" href="/demo">← Demo hub</a></p>
+      <p class="eyebrow">How it works</p>
+      <h1 class="hub__title">A confidential front door for brain health</h1>
+      <p class="hub__lead">
+        Employees opt in voluntarily. They have a short, private conversation about memory and
+        thinking, and the platform routes them to the right next step. It is screening and triage,
+        never a diagnosis. Here is the whole flow in four steps.
+      </p>
+
+      <section class="flow">
+        <div class="step">
+          <div class="step__num">1</div>
+          <div class="step__body">
+            <h2 class="step__title">A private conversation</h2>
+            <p>The person chats naturally about a memory or thinking concern. The assistant asks the
+              same questions a real screening visit would ask, in plain language, and guides a short
+              thinking task.</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step__num">2</div>
+          <div class="step__body">
+            <h2 class="step__title">A fixed formula does the scoring, not the AI</h2>
+            <p>The conversation is turned into structured answers. A deterministic, auditable engine
+              computes the risk from those answers. The AI only handles the words. It never decides
+              the result. That separation is what makes the system safe and reviewable.</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step__num">3</div>
+          <div class="step__body">
+            <h2 class="step__title">A clear, safe routing decision</h2>
+            <p>One of three paths: reassure and keep monitoring, bring it to your primary-care doctor,
+              or this warrants prompt clinical evaluation. A two-step design with a confirmatory check
+              keeps false alarms low, so people are not sent for expensive tests they do not need.</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step__num">4</div>
+          <div class="step__body">
+            <h2 class="step__title">A human is always in the loop</h2>
+            <p>The tool never delivers a diagnosis and never tells someone they do not need care. When
+              something is concerning, it hands off to a real clinician, with the person's explicit
+              consent. The clinician makes the call.</p>
+          </div>
+        </div>
+      </section>
+
+      <h2 class="section-h">Why it matters</h2>
+      <section class="grid">
+        <div class="block block--accent">
+          <div class="tile__role">The business case</div>
+          <h3 class="block__title">Avoided over-testing</h3>
+          <p class="block__lead">
+            Most people who worry about their memory are low risk. The platform safely reassures and
+            monitors them instead of sending them for premature, expensive diagnostics (MRI, PET,
+            specialist referrals). The savings come from avoiding unnecessary escalation, never from
+            withholding care that is needed. The genuinely concerning are fast-tracked.
+          </p>
+        </div>
+        <div class="block block--accent">
+          <div class="tile__role">Privacy by design</div>
+          <h3 class="block__title">The employer can never see it</h3>
+          <p class="block__lead">
+            An employer cannot access any individual's health data: not the chat, not the answers, not
+            the result. They see only aggregate, de-identified engagement numbers. This is enforced at
+            the database level, not just hidden in the screen, which is what the law (ADA, GDPR)
+            requires for a voluntary wellness benefit.
+          </p>
+        </div>
+        <div class="block block--accent">
+          <div class="tile__role">Clinical credibility</div>
+          <h3 class="block__title">Evidence-based, never a verdict</h3>
+          <p class="block__lead">
+            It uses real, published screening instruments and a within-person approach that compares
+            someone to their own baseline over time. It avoids the trap of judging the whole working-age
+            population at once. Every concerning result routes to a human clinician. It is decision
+            support, not a diagnosis.
+          </p>
+        </div>
+      </section>
+
+      <section class="block">
+        <h3 class="block__title">How do we know it behaves correctly?</h3>
+        <p class="block__lead">
+          The <a href="/demo/report.html">evaluation report</a> shows the engine routing tens of
+          thousands of test cases sensibly, and holding up when conditions are made deliberately
+          difficult. We have also run the method on a small set of real, labeled patient data to prove
+          the pipeline works end to end. This proves the design is sound and ready to learn from data.
+          It is not yet a clinical accuracy claim. That requires larger labeled datasets, which is the
+          planned next step. Every number in the system today is a placeholder pending that calibration
+          and clinical sign-off.
+        </p>
+      </section>
+
+      <p class="note">
+        Prototype / dev mode. Screening and triage only, not a diagnostic tool. All statistical
+        constants and copy are placeholders pending calibration and clinical sign-off.
+      </p>
+    </main>
+  </body>
+</html>

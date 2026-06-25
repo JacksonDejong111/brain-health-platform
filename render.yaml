@@ -1,0 +1,42 @@
+# Render blueprint for the full interactive deploy (Node server + static clients, backed by Supabase).
+# Render runs a persistent container, so Fastify + pg-boss + the static surfaces all work as-is.
+#
+# How to use: push this repo to GitHub, then in Render → New → Blueprint, point at the repo. Render
+# reads this file. Fill the `sync: false` secrets when prompted (see DEPLOY.md for exactly what each is).
+#
+# NODE_ENV=production turns OFF the dev-shim auth, so the confidentiality firewall is REAL: every
+# request must carry a verified Supabase JWT. That means real logins (see DEPLOY.md account setup).
+
+services:
+  - type: web
+    name: brain-health-platform
+    runtime: node
+    plan: free                       # free spins down when idle (cold start ~30-60s); fine for a demo
+    # Migrations run at build time against DATABASE_URL (idempotent). The DB must be reachable from
+    # Render's build network (Supabase is). If you prefer, run `npm run db:migrate` yourself once and
+    # drop the migrate step here.
+    buildCommand: npm install && npm run db:migrate
+    startCommand: npm run start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Supabase Postgres. Use the SESSION pooler or DIRECT connection (port 5432) — NOT the
+      # transaction pooler (6543); pg-boss needs LISTEN/NOTIFY + advisory locks and DDL needs
+      # multi-statement. See DEPLOY.md.
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_SSL
+        value: "true"
+      # Public, client-safe Supabase values — served to the PWAs at /config so they can log in.
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      # Enables the live conversational chat. Without it, /chat is disabled (everything else works).
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      # The platform's single fast-track clinician id (the brief's "Delonia"). The employee's
+      # "share with my clinician" consent is directed at this id.
+      - key: FAST_TRACK_CLINICIAN_ID
+        sync: false

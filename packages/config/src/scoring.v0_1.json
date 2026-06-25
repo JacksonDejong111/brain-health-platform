@@ -1,0 +1,70 @@
+{
+  "version": "0.1.0",
+  "status": "draft",
+  "note": "Illustrative cold-start priors (scoring spec §5, §10). Constants are NOT calibrated — replace with values fit on the enrolled cohort as outcomes accrue. The Bayesian structure is durable; these numbers are not.",
+  "target": "dementia",
+  "mci_scale": 2.2,
+  "MULTIPLIER_CAP": 8.0,
+  "age_prevalence": {
+    "dementia": {
+      "55-59": 0.006,
+      "60-64": 0.012,
+      "65-69": 0.022,
+      "70-74": 0.035,
+      "75-79": 0.065,
+      "80-84": 0.11,
+      "85+": 0.27
+    }
+  },
+  "multipliers": {
+    "scd_mild": 1.3,
+    "scd_definite": 1.7,
+    "inf_concern": 2.5,
+    "func_one": 2.0,
+    "func_multi": 3.0,
+    "famhx_yes": 1.5,
+    "hypertension": 1.3,
+    "diabetes": 1.3,
+    "cardiometabolic_cap": 1.6,
+    "hearing_untreated": 1.5
+  },
+  "lr": {
+    "mini_cog": { "dementia": { "pos": 6.56, "neg": 0.1 } },
+    "moca": {
+      "dementia": { "pos": 4.78, "neg": 0.12 },
+      "mci": { "pos": 3.56, "neg": 0.15 }
+    }
+  },
+  "tiers": [
+    { "max": 0.1, "tier": 0 },
+    { "max": 0.3, "tier": 1 },
+    { "max": 0.6, "tier": 2 },
+    { "max": 1.0, "tier": 3 }
+  ],
+  "_v3_note": "Spec Amendments v3. ALL placeholders pending calibration on the platform's own clinician-confirmed outcomes. The legacy 4-tier `tiers` table is retained for the result-string mapping; cross-sectional ROUTING now uses the two cutoffs below (§1).",
+  "zones": {
+    "RULE_OUT_CUT": 0.1,
+    "STAGE1_RULE_IN_CUT": 0.3,
+    "RULE_IN_CUT": 0.5,
+    "RULE_OUT_NPV_TARGET": 0.95,
+    "RULE_IN_PPV_TARGET": 0.85
+  },
+  "confirmatory": {
+    "_note": "Two-stage sequential screening (specificity-maximization). STAGE 1 (sensitive, high NPV) clears most via RULE_OUT_CUT; stage-1 positives are prob > STAGE1_RULE_IN_CUT and are NOT routed to a clinician — they require a DISTINCT, more-specific STAGE 2 confirmatory test (high PPV). rule_in (clinician) is reachable ONLY when a positive stage-2 lifts the fused prob past RULE_IN_CUT — never from stage 1 alone. Placeholder LRs (deliberately high specificity).",
+    "lr": {
+      "dementia": { "pos": 9.0, "neg": 0.2 },
+      "mci": { "pos": 6.0, "neg": 0.3 }
+    }
+  },
+  "fusion": {
+    "_note": "§2 independent-signal fusion. DECISION (resolved): the informant (AD8) signal is modeled ONCE, in the PRE-test prior (inf_concern), so it is NOT fused here — that avoids double-counting. Fused signals (each optional, off by default, down-weighted until validated on our own data): the cognitive test (always), consented passive speech, and consented camera-based eye-tracking. lr_informant is retained for reference only and is intentionally unused by the engine.",
+    "lr_informant_unused_reference": { "ad8_pos": 2.5, "ad8_neg": 0.5 },
+    "lr_speech": { "pos": 3.0, "neg": 0.4 },
+    "lr_eye_tracking": { "pos": 2.0, "neg": 0.6 },
+    "FUSION_MULTIPLIER_CAP": 8.0
+  },
+  "calibration": {
+    "_note": "§6 specificity-first. When calibrating RULE_IN_CUT, bias toward the PPV/specificity target — in a low-prevalence worried-well population false positives are the dominant harm. The calibration report MUST state the resulting missed-case rate (1 - sensitivity) explicitly. The within-person longitudinal model is the safety net for cross-sectionally missed cases.",
+    "specificity_first": true
+  }
+}

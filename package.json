@@ -1,0 +1,29 @@
+{
+  "name": "dementia-prototype",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Pre-test risk intake -> Bayesian post-test probability -> routing tier + result strings. Phase 1 scoring core.",
+  "workspaces": [
+    "packages/*",
+    "services/api/*"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --build",
+    "eval": "npm run eval -w @dp/eval",
+    "eval:longitudinal": "python services/analytics/eval_longitudinal.py",
+    "demo": "powershell -ExecutionPolicy Bypass -File scripts/demo.ps1",
+    "start": "npm run start -w @dp/api",
+    "db:migrate": "npm run db:migrate -w @dp/api"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.5",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.8"
+  }
+}

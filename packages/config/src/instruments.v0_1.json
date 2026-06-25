@@ -1,0 +1,150 @@
+{
+  "version": "0.1.0",
+  "status": "placeholder",
+  "_note": "Real, freely-usable validated screening instruments — canonical item wording so the system asks the questions a real screen asks. SCORING + cutoffs are the published standards; LRs are LITERATURE-SEEDED placeholders (approx pooled sensitivity/specificity in each _evidence note) — defensible for a proof of concept, NOT a calibrated/validated claim. Still requires clinical sign-off + a check of usage terms before production. DOUBLE-COUNT: AD8/IQCODE (informant) and FAQ (functional) overlap the pre-test prior; don't fuse until the prior multiplier is neutralized.",
+  "instruments": {
+    "ad8": {
+      "name": "AD8 Dementia Screening Interview",
+      "domain": "informant",
+      "respondent": "informant",
+      "scale": "yes_no",
+      "score_method": "count_yes",
+      "cutoff": 2,
+      "positive_when": "at_or_above",
+      "lr": { "pos": 3.5, "neg": 0.2 },
+      "_evidence": "Galvin et al. 2005/2007: sens ~0.74-0.92, spec ~0.68-0.86 at >=2.",
+      "instruction": "Answer based on whether there has been a CHANGE caused by thinking/memory problems (not lifelong habits). Yes = a change.",
+      "items": [
+        "Problems with judgment (e.g. bad financial decisions, problems with thinking)",
+        "Reduced interest in hobbies or activities",
+        "Repeats the same things over and over (questions, stories, statements)",
+        "Trouble learning how to use a tool, appliance, or gadget (e.g. remote, microwave, phone)",
+        "Forgets the correct month or year",
+        "Trouble handling complicated financial affairs (e.g. balancing the chequebook, taxes, paying bills)",
+        "Trouble remembering appointments",
+        "Daily problems with thinking and/or memory"
+      ]
+    },
+    "iqcode": {
+      "name": "IQCODE (Short Form, 16 items)",
+      "domain": "informant",
+      "respondent": "informant",
+      "scale": "1_to_5",
+      "score_method": "mean",
+      "cutoff": 3.31,
+      "positive_when": "at_or_above",
+      "lr": { "pos": 3.0, "neg": 0.4 },
+      "_evidence": "Pooled sens ~0.80, spec ~0.84 around 3.3 (Quinn et al. 2014 Cochrane).",
+      "instruction": "Compared with 10 years ago, rate each: 1 much improved, 2 a bit improved, 3 not much change, 4 a bit worse, 5 much worse.",
+      "items": [
+        "Recognising the faces of family and friends",
+        "Remembering the names of family and friends",
+        "Remembering things about family and friends (e.g. occupations, birthdays, addresses)",
+        "Remembering things that have happened recently",
+        "Recalling conversations a few days later",
+        "Forgetting what they wanted to say in the middle of a conversation",
+        "Remembering their address and telephone number",
+        "Remembering what day and month it is",
+        "Remembering where things are usually kept",
+        "Remembering where to find things that have been put in an unusual place",
+        "Adjusting to changes in their day-to-day routine",
+        "Knowing how to work familiar machines around the house",
+        "Learning to use a new gadget or machine",
+        "Learning new things in general",
+        "Following a story in a book or on TV",
+        "Making decisions on everyday matters"
+      ]
+    },
+    "faq": {
+      "name": "Functional Activities Questionnaire (Pfeffer)",
+      "domain": "functional",
+      "respondent": "informant",
+      "scale": "0_to_3",
+      "score_method": "sum",
+      "cutoff": 9,
+      "positive_when": "at_or_above",
+      "lr": { "pos": 3.5, "neg": 0.3 },
+      "_evidence": "Cutoff >=9 (dependence in >=3 activities): sens ~0.85, spec ~0.81 (Pfeffer 1982; Teng 2010).",
+      "instruction": "Rate ability over the past 4 weeks: 0 normal / never did but could, 1 has difficulty but does alone, 2 needs help, 3 dependent.",
+      "items": [
+        "Writing cheques, paying bills, balancing the chequebook",
+        "Assembling tax records, business affairs, or papers",
+        "Shopping alone for clothes, household necessities, or groceries",
+        "Playing a game of skill or working on a hobby",
+        "Heating water, making a cup of coffee, turning off the stove",
+        "Preparing a balanced meal",
+        "Keeping track of current events",
+        "Paying attention to, understanding, and discussing a TV programme, book, or magazine",
+        "Remembering appointments, family occasions, holidays, and medications",
+        "Travelling out of the neighbourhood, driving, or arranging to take public transport"
+      ]
+    },
+    "phq2": {
+      "name": "PHQ-2 (depression screen)",
+      "domain": "mood",
+      "respondent": "self",
+      "scale": "0_to_3",
+      "score_method": "sum",
+      "cutoff": 3,
+      "positive_when": "at_or_above",
+      "lr": { "pos": 2.0, "neg": 0.4 },
+      "_evidence": "Cutoff >=3: sens ~0.83, spec ~0.90 for major depression (Kroenke 2003).",
+      "instruction": "Over the last 2 weeks, how often have you been bothered by: 0 not at all, 1 several days, 2 more than half the days, 3 nearly every day.",
+      "items": [
+        "Little interest or pleasure in doing things",
+        "Feeling down, depressed, or hopeless"
+      ]
+    },
+    "phq9": {
+      "name": "PHQ-9 (depression severity)",
+      "domain": "mood",
+      "respondent": "self",
+      "scale": "0_to_3",
+      "score_method": "sum",
+      "cutoff": 10,
+      "positive_when": "at_or_above",
+      "lr": { "pos": 2.6, "neg": 0.2 },
+      "_evidence": "Cutoff >=10: sens ~0.88, spec ~0.88 for major depression (Kroenke 2001).",
+      "_safety_note": "Item 9 asks about self-harm. PER THE SAFETY-INTERRUPT SPEC the BOT MUST NOT ask this item; PHQ-9 is included for scoring completeness, but item 9 is handled by the safety layer, never bot-administered. self_harm_item_index is 0-based.",
+      "self_harm_item_index": 8,
+      "instruction": "Over the last 2 weeks, how often have you been bothered by: 0 not at all, 1 several days, 2 more than half the days, 3 nearly every day.",
+      "severity": [
+        { "min": 0, "label": "none-minimal" },
+        { "min": 5, "label": "mild" },
+        { "min": 10, "label": "moderate" },
+        { "min": 15, "label": "moderately severe" },
+        { "min": 20, "label": "severe" }
+      ],
+      "items": [
+        "Little interest or pleasure in doing things",
+        "Feeling down, depressed, or hopeless",
+        "Trouble falling or staying asleep, or sleeping too much",
+        "Feeling tired or having little energy",
+        "Poor appetite or overeating",
+        "Feeling bad about yourself, or that you are a failure or have let people down",
+        "Trouble concentrating on things, such as reading or watching TV",
+        "Moving or speaking slowly, or being fidgety/restless",
+        "Thoughts that you would be better off dead, or of hurting yourself"
+      ]
+    },
+    "gpcog": {
+      "name": "GPCOG (patient section)",
+      "domain": "cognitive",
+      "respondent": "self",
+      "scale": "points",
+      "score_method": "sum_points",
+      "cutoff": 5,
+      "positive_when": "below",
+      "lr": { "pos": 5.0, "neg": 0.2 },
+      "_evidence": "Patient score <5/9 indicates impairment; 5-8 -> do informant section. Sens ~0.85, spec ~0.86 (Brodaty 2002).",
+      "instruction": "Scored points per item (max in parentheses). Lower total = more impairment; below 5 of 9 is a positive screen.",
+      "items": [
+        { "text": "Name and address for delayed recall: 'John Brown, 42 West Street, Kensington' (told now, recalled later)", "max_points": 5 },
+        { "text": "Time orientation: What is today's date (full date)?", "max_points": 1 },
+        { "text": "Clock drawing: mark in the hour numbers", "max_points": 1 },
+        { "text": "Clock drawing: set the hands to ten past eleven (11:10)", "max_points": 1 },
+        { "text": "Information: tell me something that happened in the news recently", "max_points": 1 }
+      ]
+    }
+  }
+}

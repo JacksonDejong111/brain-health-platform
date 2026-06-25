@@ -1,0 +1,88 @@
+import type { AgeBand, Target, Test, Zone } from "@dp/contracts";
+
+/** Shape of a versioned scoring config payload (scoring spec §10). */
+export interface ScoringConfig {
+  version: string;
+  status: "draft" | "shadow" | "active" | "retired";
+  note?: string;
+  target: Target;
+  /** MCI prevalence = dementia prevalence × mci_scale, clamped to < 0.95 (spec §5.1). */
+  mci_scale: number;
+  MULTIPLIER_CAP: number;
+  age_prevalence: {
+    dementia: Record<AgeBand, number>;
+  };
+  /**
+   * Risk-factor multipliers (spec §5.2). Neutral 1.0 states are intentionally
+   * omitted and looked up with a default of 1.0. `cardiometabolic_cap` is the
+   * group cap, not a per-factor multiplier.
+   */
+  multipliers: Record<string, number> & { cardiometabolic_cap: number };
+  lr: Record<Test, Partial<Record<Target, { pos: number; neg: number }>>>;
+  tiers: Array<{ max: number; tier: 0 | 1 | 2 | 3 }>;
+  // --- Spec Amendments v3 (all placeholders pending calibration) ---
+  zones: {
+    RULE_OUT_CUT: number;
+    /** Stage-1 sensitive cutoff: above this, a stage-2 confirmatory test is required (no clinician route yet). */
+    STAGE1_RULE_IN_CUT: number;
+    RULE_IN_CUT: number;
+    RULE_OUT_NPV_TARGET: number;
+    RULE_IN_PPV_TARGET: number;
+  };
+  /** Two-stage confirmatory test LRs (distinct, more-specific stage 2). */
+  confirmatory: { lr: Record<Target, { pos: number; neg: number }> };
+  fusion: {
+    // Informant is modeled in the prior, not fused (see scoring.v0_1.json fusion._note).
+    lr_speech: { pos: number; neg: number };
+    lr_eye_tracking: { pos: number; neg: number };
+    FUSION_MULTIPLIER_CAP: number;
+  };
+}
+
+/** Stage-1 (sensitive) routing outcome of two-stage sequential screening. */
+export type Stage1Outcome = "rule_out" | "monitor" | "needs_confirmation";
+
+/**
+ * Stage-1 routing (specificity-maximization): clears most (rule_out, high NPV), monitors
+ * the middle, and sends stage-1 positives (> STAGE1_RULE_IN_CUT) to a distinct stage-2
+ * confirmatory test — it NEVER routes to a clinician on stage 1 alone.
+ */
+export function stage1Outcome(prob: number, config: ScoringConfig): Stage1Outcome {
+  if (prob < config.zones.RULE_OUT_CUT) return "rule_out";
+  if (prob > config.zones.STAGE1_RULE_IN_CUT) return "needs_confirmation";
+  return "monitor";
+}
+
+/**
+ * Two-cutoff, three-zone routing (Amendments v3 §1). Cross-sectional routing uses these
+ * cutoffs (calibrated to NPV/PPV targets), not the legacy 4-tier thresholds.
+ */
+export function routeZone(prob: number, config: ScoringConfig): Zone {
+  if (prob < config.zones.RULE_OUT_CUT) return "rule_out";
+  if (prob > config.zones.RULE_IN_CUT) return "rule_in";
+  return "monitor";
+}
+
+/**
+ * Map a routing zone to a result-string tier. PROVISIONAL mapping pending clinical /
+ * lived-experience sign-off (Amendments v3 §5): rule_out→0 (reassure+monitor),
+ * monitor→1 (PCP first-line, basic bloodwork), rule_in→3 (clinician promptly). Tier 2
+ * is not reached cross-sectionally under the two-cutoff design.
+ */
+export function zoneToTier(zone: Zone): 0 | 1 | 2 | 3 {
+  return zone === "rule_out" ? 0 : zone === "monitor" ? 1 : 3;
+}
+
+/**
+ * Prevalence for a target/age band. For MCI, the dementia anchor is scaled by
+ * `mci_scale` and clamped just below 1.0 (spec §5.1).
+ */
+export function prevalenceFor(
+  config: ScoringConfig,
+  target: Target,
+  ageBand: AgeBand,
+): number {
+  const base = config.age_prevalence.dementia[ageBand];
+  if (target === "dementia") return base;
+  return Math.min(base * config.mci_scale, 0.95);
+}

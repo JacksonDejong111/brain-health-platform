@@ -1,0 +1,35 @@
+{
+  "version": "0.1.0",
+  "status": "draft",
+  "note": "PLACEHOLDER pending clinical review. Adaptive staircase: scale task difficulty to performance (harder after a correct response, easier after an error) to reduce ceiling/floor effects and get a precise per-session ability estimate — a SPECIFICITY gain that helps separate true impairment from a single off day. The WITHIN-PERSON baseline remains the core (Brief constraint 8): the ability estimate feeds the longitudinal within-person z. Normative comparison (below) is an OPTIONAL alongside signal for context/confidence — NEVER a standalone cross-sectional verdict.",
+  "start_difficulty": 3,
+  "min_difficulty": 1,
+  "max_difficulty": 7,
+  "step_up": 1,
+  "step_down": 1,
+  "min_items": 5,
+  "max_items": 14,
+  "min_reversals": 4,
+  "dual_task": {
+    "_note": "Dual-task loading (specificity gain): present a cognitive task under simultaneous load (e.g. recall while drawing). Dual-task conditions amplify the impairment signal vs single-task. load_level is consumed by the (client) task renderer; load_factor documents the expected difficulty multiplier (placeholder).",
+    "enabled": true,
+    "load_level": "concurrent_recall_and_draw",
+    "load_factor": 1.3
+  },
+  "demographics": {
+    "_note": "Age/sex/education as features for NORMALIZATION (reduce confound-driven false positives in a diverse workforce). Applied ONLY to the optional cross-sectional normative comparison; the within-person model needs no demographic normalization (it is the person's own baseline). Placeholder adjustments to the age-band norm mean, on the difficulty scale.",
+    "education_years_reference": 12,
+    "education_per_year_adj": 0.05,
+    "sex_adj": { "M": 0.0, "F": 0.0, "other": 0.0 }
+  },
+  "normative": {
+    "_note": "Age-band ability norms (mean, sd) on the difficulty scale. Placeholder; optional alongside the within-person baseline.",
+    "55-59": { "mean": 5.5, "sd": 1.0 },
+    "60-64": { "mean": 5.3, "sd": 1.0 },
+    "65-69": { "mean": 5.0, "sd": 1.0 },
+    "70-74": { "mean": 4.7, "sd": 1.1 },
+    "75-79": { "mean": 4.3, "sd": 1.1 },
+    "80-84": { "mean": 3.9, "sd": 1.2 },
+    "85+": { "mean": 3.4, "sd": 1.2 }
+  }
+}

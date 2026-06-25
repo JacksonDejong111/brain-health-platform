@@ -1,0 +1,302 @@
+import rawV0_1 from "./scoring.v0_1.json" with { type: "json" };
+import rawGovernanceV0_1 from "./governance.v0_1.json" with { type: "json" };
+import rawDiagnosticTiersV0_1 from "./diagnostic-tiers.v0_1.json" with { type: "json" };
+import rawTriageRulesV0_1 from "./triage-rules.v0_1.json" with { type: "json" };
+import rawAdaptationV0_1 from "./adaptation.v0_1.json" with { type: "json" };
+import rawConsentCopyV0_1 from "./consent-copy.v0_1.json" with { type: "json" };
+import rawSafetyV0_1 from "./safety-interrupt.v0_1.json" with { type: "json" };
+import rawCrisisResourcesV0_1 from "./crisis-resources.v0_1.json" with { type: "json" };
+import rawCognitiveTasksV0_1 from "./cognitive-tasks.v0_1.json" with { type: "json" };
+import rawInstrumentsV0_1 from "./instruments.v0_1.json" with { type: "json" };
+import type { ScoringConfig } from "./schema.js";
+
+export type { ScoringConfig, Stage1Outcome } from "./schema.js";
+export { prevalenceFor, routeZone, zoneToTier, stage1Outcome } from "./schema.js";
+
+/** Data-governance constants (k-anonymity floor, etc.). Calibration/policy placeholders. */
+export interface GovernanceConfig {
+  version: string;
+  status: string;
+  note?: string;
+  MIN_AGGREGATE_CELL: number;
+}
+
+const GOVERNANCE_CONFIGS: Record<string, GovernanceConfig> = {
+  "0.1.0": rawGovernanceV0_1 as GovernanceConfig,
+};
+
+export function getGovernanceConfig(version: string = "0.1.0"): GovernanceConfig {
+  const config = GOVERNANCE_CONFIGS[version];
+  if (!config) throw new Error(`Unknown governance config version: ${version}`);
+  return config;
+}
+
+/**
+ * Diagnostic cost/value tiers (Brief v2 constraints 3, 9). PLACEHOLDER pending clinical
+ * sign-off. Content/policy the triage layer phrases — NOT a decision the LLM makes.
+ */
+export interface DiagnosticProcedure {
+  key: string;
+  label: string;
+  catches?: string[];
+}
+export interface DiagnosticTiersConfig {
+  version: string;
+  status: string;
+  note?: string;
+  deferral_framing: string;
+  never: string;
+  cheap_first_line_always_encourage: DiagnosticProcedure[];
+  expensive_defer_for_low_risk: DiagnosticProcedure[];
+}
+
+const DIAGNOSTIC_TIERS_CONFIGS: Record<string, DiagnosticTiersConfig> = {
+  "0.1.0": rawDiagnosticTiersV0_1 as DiagnosticTiersConfig,
+};
+
+export function getDiagnosticTiersConfig(version: string = "0.1.0"): DiagnosticTiersConfig {
+  const config = DIAGNOSTIC_TIERS_CONFIGS[version];
+  if (!config) throw new Error(`Unknown diagnostic-tiers config version: ${version}`);
+  return config;
+}
+
+/**
+ * Triage routing rules (Brief v2 constraints 3, 4, 9). PLACEHOLDER pending clinical
+ * sign-off. The deterministic engine applies these; the LLM never does.
+ */
+export interface TierTriageRule {
+  action: string;
+  encourage: string[];
+  defer_expensive: boolean;
+  route_to_clinician: boolean;
+  monitor: boolean;
+}
+export interface TriageRulesConfig {
+  version: string;
+  status: string;
+  note?: string;
+  by_tier: Record<"0" | "1" | "2" | "3", TierTriageRule>;
+  mood_flag_override: { encourage_add: string[]; route_to_clinician: boolean };
+  gate_divert_action: string;
+  gate_block_action: string;
+}
+
+const TRIAGE_RULES_CONFIGS: Record<string, TriageRulesConfig> = {
+  "0.1.0": rawTriageRulesV0_1 as TriageRulesConfig,
+};
+
+export function getTriageRulesConfig(version: string = "0.1.0"): TriageRulesConfig {
+  const config = TRIAGE_RULES_CONFIGS[version];
+  if (!config) throw new Error(`Unknown triage-rules config version: ${version}`);
+  return config;
+}
+
+/** Adaptive-difficulty staircase + normative norms (placeholders pending clinical review). */
+export interface AdaptationConfig {
+  version: string;
+  status: string;
+  note?: string;
+  start_difficulty: number;
+  min_difficulty: number;
+  max_difficulty: number;
+  step_up: number;
+  step_down: number;
+  min_items: number;
+  max_items: number;
+  min_reversals: number;
+  normative: Record<string, { mean: number; sd: number } | string>;
+  dual_task?: { enabled: boolean; load_level: string; load_factor: number; _note?: string };
+  demographics?: {
+    education_years_reference: number;
+    education_per_year_adj: number;
+    sex_adj: Record<string, number>;
+    _note?: string;
+  };
+}
+
+const ADAPTATION_CONFIGS: Record<string, AdaptationConfig> = {
+  "0.1.0": rawAdaptationV0_1 as AdaptationConfig,
+};
+
+export function getAdaptationConfig(version: string = "0.1.0"): AdaptationConfig {
+  const config = ADAPTATION_CONFIGS[version];
+  if (!config) throw new Error(`Unknown adaptation config version: ${version}`);
+  return config;
+}
+
+/**
+ * Versioned consent wording (Brief constraint 10). PLACEHOLDER pending LEGAL sign-off.
+ * The version is stored on each consent record so a person's record always reflects the
+ * exact text they agreed to; bump the version when wording changes (never edit in place).
+ */
+export type ConsentScope = "passive_speech" | "clinician_share";
+export interface ConsentCopyConfig {
+  version: string;
+  status: string;
+  note?: string;
+  texts: Record<ConsentScope, string>;
+}
+
+const CONSENT_COPY_CONFIGS: Record<string, ConsentCopyConfig> = {
+  "0.1.0": rawConsentCopyV0_1 as ConsentCopyConfig,
+};
+
+export function getConsentCopy(version: string = "0.1.0"): ConsentCopyConfig {
+  const config = CONSENT_COPY_CONFIGS[version];
+  if (!config) throw new Error(`Unknown consent-copy config version: ${version}`);
+  return config;
+}
+
+/**
+ * Safety-Interrupt Layer config (sensitivity-first; INVERSE calibration of scoring).
+ * Patterns are the deterministic high-recall net; copy is PLACEHOLDER pending clinician +
+ * crisis-specialist review (release blocker). Categories A-D in descending urgency.
+ */
+export type SafetyCategoryKey =
+  | "self_harm"
+  | "acute_neuro"
+  | "operating_safety"
+  | "mood_distress"
+  | "dependent_care"
+  | "substance_medication";
+export interface SafetyCategoryRule {
+  priority: number;
+  stop_intake: boolean;
+  /** Record-only: detected + persisted to the clinician handoff, but never interrupts or shows a user card. */
+  record_only?: boolean;
+  copy: string;
+  patterns: string[];
+}
+export interface SafetyInterruptConfig {
+  version: string;
+  status: string;
+  note?: string;
+  llm_detection_bias: string;
+  auto_notify_third_parties: boolean;
+  persist_to_disclosure: boolean;
+  categories: Record<SafetyCategoryKey, SafetyCategoryRule>;
+}
+
+const SAFETY_CONFIGS: Record<string, SafetyInterruptConfig> = {
+  "0.1.0": rawSafetyV0_1 as SafetyInterruptConfig,
+};
+
+export function getSafetyConfig(version: string = "0.1.0"): SafetyInterruptConfig {
+  const config = SAFETY_CONFIGS[version];
+  if (!config) throw new Error(`Unknown safety-interrupt config version: ${version}`);
+  return config;
+}
+
+/**
+ * Localized crisis/safety resources (Safety-Interrupt spec §7). PLACEHOLDER pending
+ * crisis-specialist review (release blocker). Keyed by region; never hardcode one number.
+ */
+export interface CrisisResourceEntry {
+  label: string;
+  contact: string;
+  note?: string;
+}
+export interface CrisisResourcesConfig {
+  version: string;
+  status: string;
+  note?: string;
+  default_region: string;
+  by_region: Record<string, { crisis: CrisisResourceEntry[]; emergency: CrisisResourceEntry[] }>;
+}
+
+const CRISIS_RESOURCES_CONFIGS: Record<string, CrisisResourcesConfig> = {
+  "0.1.0": rawCrisisResourcesV0_1 as CrisisResourcesConfig,
+};
+
+export function getCrisisResourcesConfig(version: string = "0.1.0"): CrisisResourcesConfig {
+  const config = CRISIS_RESOURCES_CONFIGS[version];
+  if (!config) throw new Error(`Unknown crisis-resources config version: ${version}`);
+  return config;
+}
+
+/**
+ * Cognitive task content + deterministic scoring cutoffs (Brief constraint 4 — the engine
+ * scores the task, never the LLM). PLACEHOLDER content/cutoffs pending clinical review.
+ */
+export interface CognitiveTasksConfig {
+  version: string;
+  status: string;
+  note?: string;
+  word_recall: { forms: string[][]; positive_if_recalled_at_most: number; _note?: string };
+  associative_recall: { forms: string[][][]; positive_if_pairs_recalled_at_most: number; _note?: string };
+  mini_cog: { positive_if_total_at_most: number; clock_normal_if_serial_correct_at_least: number; _note?: string };
+  serial: { type: string; start: number; step: number; n_steps: number; time_limit_seconds: number; _note?: string };
+}
+
+const COGNITIVE_TASKS_CONFIGS: Record<string, CognitiveTasksConfig> = {
+  "0.1.0": rawCognitiveTasksV0_1 as CognitiveTasksConfig,
+};
+
+export function getCognitiveTasksConfig(version: string = "0.1.0"): CognitiveTasksConfig {
+  const config = COGNITIVE_TASKS_CONFIGS[version];
+  if (!config) throw new Error(`Unknown cognitive-tasks config version: ${version}`);
+  return config;
+}
+
+/**
+ * Validated informant (AD8/IQCODE) + functional (FAQ) instruments as LR-ready signals.
+ * PLACEHOLDER item wording/cutoffs/LRs pending licensing + calibration + clinical review.
+ * NOT yet fused (would double-count the prior's informant/functional) — see scoring/instruments.
+ */
+export interface InstrumentLr { pos: number; neg: number }
+export type InstrumentScoreMethod = "count_yes" | "sum" | "mean" | "sum_points";
+export type InstrumentPositiveWhen = "at_or_above" | "at_or_below" | "below";
+export interface InstrumentDef {
+  name: string;
+  domain: string;
+  respondent?: string;
+  scale: string;
+  score_method: InstrumentScoreMethod;
+  cutoff: number;
+  positive_when: InstrumentPositiveWhen;
+  lr: InstrumentLr;
+  instruction?: string;
+  /** Items: strings, or {text,max_points} for points-scored instruments (GPCOG). */
+  items: Array<string | { text: string; max_points: number }>;
+  self_harm_item_index?: number;
+  severity?: Array<{ min: number; label: string }>;
+  _evidence?: string;
+  _safety_note?: string;
+}
+export interface InstrumentsConfig {
+  version: string;
+  status: string;
+  note?: string;
+  instruments: Record<string, InstrumentDef>;
+}
+
+const INSTRUMENTS_CONFIGS: Record<string, InstrumentsConfig> = {
+  "0.1.0": rawInstrumentsV0_1 as InstrumentsConfig,
+};
+
+export function getInstrumentsConfig(version: string = "0.1.0"): InstrumentsConfig {
+  const config = INSTRUMENTS_CONFIGS[version];
+  if (!config) throw new Error(`Unknown instruments config version: ${version}`);
+  return config;
+}
+
+/**
+ * Versioned scoring configs. This package is the single source of truth for
+ * every statistical constant in the system (system-architecture §6 / §8):
+ * /services/api/scoring and (later) /services/analytics/detection both read
+ * from here — neither hardcodes constants.
+ */
+export const SCORING_CONFIGS: Record<string, ScoringConfig> = {
+  "0.1.0": rawV0_1 as ScoringConfig,
+};
+
+/** The config version currently used for live scoring. */
+export const ACTIVE_VERSION = "0.1.0";
+
+export function getScoringConfig(version: string = ACTIVE_VERSION): ScoringConfig {
+  const config = SCORING_CONFIGS[version];
+  if (!config) {
+    throw new Error(`Unknown scoring config version: ${version}`);
+  }
+  return config;
+}

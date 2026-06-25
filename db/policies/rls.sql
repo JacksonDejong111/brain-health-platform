@@ -1,0 +1,10 @@
+-- rls.sql — SUPERSEDED.
+--
+-- The confidentiality firewall (multi-tenant RLS + role separation + the employer
+-- aggregate view) now lives in db/migrations/0002_multitenant_firewall.sql, so it is
+-- applied by the normal migration path AND exercised by the firewall test suite
+-- (packages/db/test/firewall.test.ts) — the most important tests in the codebase.
+--
+-- The earlier auth.uid()-based draft here was Supabase-only and untested; it was replaced
+-- by the request.jwt.claims-based policies in 0002, which run identically under PGlite
+-- (tests) and Supabase. This file is intentionally a no-op now.

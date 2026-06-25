@@ -1,0 +1,37 @@
+{
+  "version": "0.1.0",
+  "status": "draft",
+  "note": "PLACEHOLDER — REQUIRES CLINICAL SIGN-OFF (Brief v2 constraint 3; Spec Amendments). The cheap-vs-expensive split. CHEAP, high-value first-line care is ALWAYS encouraged for anyone with genuine signal (it catches the reversible, treatable causes, and p-tau217 is a low-burden blood biomarker). EXPENSIVE, escalatable diagnostics are deferred for LOW-RISK users only, framed 'not yet / monitor first' — NEVER 'don't get evaluated'. The expensive tier is the downstream confirmatory pathway our funnel ROUTES TO; this product does not perform imaging/EEG analysis (see CLAUDE.md 'do not build').",
+  "deferral_framing": "not_yet_monitor_first",
+  "never": "Never advise a user with genuine signal to skip first-line workup, and never end at 'you don't need care.'",
+  "cheap_first_line_always_encourage": [
+    {
+      "key": "basic_bloodwork",
+      "label": "Basic bloodwork",
+      "catches": ["B12 deficiency", "thyroid dysfunction", "metabolic causes"]
+    },
+    {
+      "key": "baseline_cognitive_screen",
+      "label": "Baseline cognitive screen",
+      "catches": ["establishes a personal baseline for longitudinal comparison"]
+    },
+    {
+      "key": "p_tau217",
+      "label": "p-tau217 blood biomarker",
+      "catches": ["low-burden blood test; an Alzheimer's-related signal without imaging or lumbar puncture"]
+    },
+    {
+      "key": "primary_care_visit",
+      "label": "Primary-care visit",
+      "catches": ["depression", "medication effects", "sleep apnea"]
+    }
+  ],
+  "expensive_defer_for_low_risk": [
+    { "key": "mri", "label": "MRI" },
+    { "key": "fdg_pet", "label": "FDG-PET scan" },
+    { "key": "eeg", "label": "EEG" },
+    { "key": "lumbar_puncture", "label": "Lumbar puncture" },
+    { "key": "full_neuropsych_battery", "label": "Full neuropsychological battery" },
+    { "key": "specialist_referral", "label": "Specialist (neurology / memory clinic) referral" }
+  ]
+}

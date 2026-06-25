@@ -1,0 +1,32 @@
+{
+  "version": "0.1.0",
+  "status": "placeholder",
+  "_note": "Localized, versioned crisis & safety resources (Safety-Interrupt spec §7). PLACEHOLDER pending crisis-specialist review (RELEASE BLOCKER) — the platform is multi-tenant across US + EU/Spain and these differ by country and change over time. NEVER hardcode a single number. ES/EU entries especially MUST be verified before launch. Keyed by region.",
+  "default_region": "US",
+  "by_region": {
+    "US": {
+      "crisis": [
+        { "label": "988 Suicide & Crisis Lifeline", "contact": "Call or text 988", "note": "24/7, free, confidential (US)" }
+      ],
+      "emergency": [
+        { "label": "Emergency services", "contact": "Call 911", "note": "US — immediate emergency" }
+      ]
+    },
+    "ES": {
+      "crisis": [
+        { "label": "Línea de Atención a la Conducta Suicida", "contact": "Call 024", "note": "Spain — 24/7. VERIFY before launch." }
+      ],
+      "emergency": [
+        { "label": "Servicios de emergencia", "contact": "Call 112", "note": "Spain/EU — immediate emergency" }
+      ]
+    },
+    "EU": {
+      "crisis": [
+        { "label": "Local crisis line", "contact": "Varies by country", "note": "PLACEHOLDER — localize per country before launch." }
+      ],
+      "emergency": [
+        { "label": "European emergency number", "contact": "Call 112", "note": "Pan-EU emergency" }
+      ]
+    }
+  }
+}

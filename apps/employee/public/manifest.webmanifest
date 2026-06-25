@@ -1,0 +1,11 @@
+{
+  "name": "Brain-health check-in",
+  "short_name": "Check-in",
+  "description": "A private check-in about memory and thinking.",
+  "start_url": "/app",
+  "scope": "/app",
+  "display": "standalone",
+  "background_color": "#eef3f8",
+  "theme_color": "#0f4d88",
+  "icons": []
+}

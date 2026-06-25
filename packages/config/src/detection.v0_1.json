@@ -1,0 +1,23 @@
+{
+  "version": "0.1.0",
+  "status": "draft",
+  "note": "Decline-detection constants (longitudinal-data-model §10). r_task, expected_aging_slope, and PRACTICE_CURVE are cold-start placeholders most in need of real calibration. The structure (z vs own baseline -> RCI/slope -> confirm -> route) is durable; the numbers are not. decline_tier_thresholds is NOT in the source doc — it is a documented placeholder mapping composite_z magnitude to a Part-1 routing tier, pending clinical sign-off.",
+  "BURNIN_N": 3,
+  "BURNIN_WINDOW_DAYS": 21,
+  "SD_FLOOR": 1.0,
+  "Z_CRIT": 1.645,
+  "MIN_TASKS_BREACHED": 1,
+  "MIN_SLOPE_SESSIONS": 5,
+  "CONFIRM_CONSECUTIVE": 2,
+  "cadence_days": 30,
+  "_v3_note": "Amendments v3 §4: passive conversational speech is another within-person task stream (same baseline/RCI/slope logic). Its weight is DOWN-WEIGHTED (0.5) and r is a placeholder until the conversational-audio condition is validated — the Phase 0 extractors were validated on examiner-collected ADReSS audio, not messy conversation.",
+  "r": { "clock_draw": 0.8, "delayed_recall": 0.78, "speech": 0.7 },
+  "w": { "clock_draw": 1.0, "delayed_recall": 1.0, "speech": 0.5 },
+  "expected_aging_slope": { "65-69": -0.01, "75-79": -0.02, "85+": -0.04 },
+  "PRACTICE_CURVE": { "gain_1_to_2": 0.5, "decay": 0.6 },
+  "decline_tier_thresholds": [
+    { "z_at_most": -2.0, "tier": 3 },
+    { "z_at_most": -1.5, "tier": 2 },
+    { "z_at_most": 1e9, "tier": 1 }
+  ]
+}

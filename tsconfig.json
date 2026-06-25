@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.base.json",
+  "files": [],
+  "references": [
+    { "path": "packages/contracts" },
+    { "path": "packages/config" },
+    { "path": "packages/db" },
+    { "path": "packages/eval" },
+    { "path": "services/api/scoring" },
+    { "path": "services/api/routing" },
+    { "path": "services/api/triage" },
+    { "path": "services/api/conversation" },
+    { "path": "services/api/adaptive" },
+    { "path": "services/api/safety" },
+    { "path": "services/api/server" }
+  ]
+}

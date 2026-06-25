@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0f4d88" />
+    <title>Clinician portal — consented referrals</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/clinician-app/styles.css" />
+  </head>
+  <body>
+    <main class="app">
+      <div class="signout-row"><button id="logout" class="signout" type="button" hidden>Sign out</button></div>
+      <h1 class="page__title">Consented referrals</h1>
+      <p class="sub">
+        You see <strong>only</strong> people who explicitly consented to share with you. This is
+        screening and triage, <strong>not a diagnosis</strong>. Each row is a prompt to review
+        with the person, not a verdict. Access is scoped at the database, not here.
+      </p>
+
+      <section id="login" class="login" hidden>
+        <p class="login__lead">Sign in with your clinician account.</p>
+        <form id="loginForm" class="login__form">
+          <input id="email" class="login__input" type="email" autocomplete="username" placeholder="Email" required />
+          <input id="password" class="login__input" type="password" autocomplete="current-password" placeholder="Password" required />
+          <button id="loginBtn" class="login__btn" type="submit">Sign in</button>
+        </form>
+        <p id="loginError" class="login__error" aria-live="polite"></p>
+      </section>
+
+      <section id="portal" class="portal" hidden>
+        <section id="referrals" class="referrals" aria-live="polite">
+          <p class="loading">Loading…</p>
+        </section>
+        <button id="refresh" class="refresh" type="button">Refresh</button>
+      </section>
+
+      <p id="note" class="note">Prototype</p>
+    </main>
+    <script type="module" src="/clinician-app/app.js"></script>
+  </body>
+</html>

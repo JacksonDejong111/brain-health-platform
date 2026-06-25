@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0f4d88" />
+    <title>Brain-health platform — demo hub</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/demo/styles.css" />
+  </head>
+  <body>
+    <main class="app">
+      <header class="hub__head">
+        <p class="eyebrow">Proof-of-concept demo</p>
+        <h1 class="hub__title">Brain-health benefit platform</h1>
+        <p class="hub__lead">
+          A confidential, conversational front door that screens cognitive wellbeing and routes people
+          to the right next step. One link, every role. Pick a surface to explore, or open the
+          evaluation report to see how the routing engine behaves under test.
+        </p>
+        <p class="hub__start">
+          New here? <a href="/demo/how-it-works.html">Start with "How it works" →</a>
+        </p>
+      </header>
+
+      <section class="grid">
+        <a class="tile" href="/app">
+          <div class="tile__role">Employee</div>
+          <h2 class="tile__title">Private check-in</h2>
+          <p class="tile__desc">The conversational triage front door. Chat, controlled cognitive task, and a plain-language result with a routing recommendation.</p>
+          <span class="tile__cta">Open the check-in →</span>
+        </a>
+
+        <a class="tile" href="/employer">
+          <div class="tile__role">Employer admin</div>
+          <h2 class="tile__title">Engagement dashboard</h2>
+          <p class="tile__desc">Aggregate, de-identified metrics only. Structurally cannot reach any individual's health data — the firewall is enforced at the database.</p>
+          <span class="tile__cta">Open the dashboard →</span>
+        </a>
+
+        <a class="tile" href="/clinician-app">
+          <div class="tile__role">Clinician</div>
+          <h2 class="tile__title">Consented referrals</h2>
+          <p class="tile__desc">Only people who explicitly chose to share appear here. Routing prompts, never diagnoses, with safety flags carried from the conversation.</p>
+          <span class="tile__cta">Open the portal →</span>
+        </a>
+
+        <a class="tile tile--accent" href="/demo/report.html">
+          <div class="tile__role">Evidence</div>
+          <h2 class="tile__title">Evaluation report</h2>
+          <p class="tile__desc">Operating characteristics at a realistic base rate, robustness under assumption violations, calibration recovery, and longitudinal decline detection.</p>
+          <span class="tile__cta">View the evaluation →</span>
+        </a>
+      </section>
+
+      <p class="note">
+        Prototype / dev mode. Screening and triage only — not a diagnostic tool. All statistical
+        constants and copy are placeholders pending calibration and clinical sign-off.
+      </p>
+    </main>
+  </body>
+</html>
