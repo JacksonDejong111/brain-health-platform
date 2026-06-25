@@ -7,6 +7,10 @@ dist/
 .env.*
 .pgdata/
 
+# Real research datasets (OASIS etc.) — data-use agreements restrict redistribution, and the
+# deployed app does not need them (the OASIS sandbox is a local dev tool). Keep them off GitHub.
+data/
+
 # Python
 .venv/
 __pycache__/
