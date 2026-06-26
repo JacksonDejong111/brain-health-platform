@@ -28,6 +28,31 @@ const fmtDate = (s) => {
 };
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
+// ---- UI helpers (gauge, icon chips, initials) ----
+const TONE = { t0: "#00b42a", t1: "#ff7d00", t3: "#f53f3f", tn: "#86909c" };
+const ico = (p) => `<svg viewBox="0 0 24 24" class="ico">${p}</svg>`;
+const ICO = {
+  pulse: '<path d="M3 12h4l3 8 4-16 3 8h4"/>',
+  list: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 5.5l1 1 2-2M4 11.5l1 1 2-2M4 17.5l1 1 2-2"/>',
+  mood: '<circle cx="12" cy="12" r="9"/><path d="M8 14.5s1.5 2 4 2 4-2 4-2"/><path d="M9 9.5h.01M15 9.5h.01"/>',
+  cal: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+};
+const initials = (s) =>
+  String(s || "?").replace(/[^a-zA-Z ]/g, " ").trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase() || "?";
+
+// Semicircular SVG gauge (the analysis signature). frac 0–1 fills the arc; color shifts by tier.
+function gaugeSvg(frac, color, big, sub) {
+  const f = Math.max(0, Math.min(1, Number(frac) || 0));
+  const len = 270.18; // π·86
+  return `<svg class="gauge" viewBox="0 0 200 126" role="img" aria-label="${esc(big)} ${esc(sub)}">
+    <path class="gauge__bg" d="M14,110 A86,86 0 0 1 186,110" />
+    <path class="gauge__val" d="M14,110 A86,86 0 0 1 186,110" stroke="${color}"
+      style="stroke-dasharray:${len};stroke-dashoffset:${len * (1 - f)}" />
+    <text class="gauge__big" x="100" y="94" text-anchor="middle">${esc(big)}</text>
+    <text class="gauge__sub" x="100" y="114" text-anchor="middle">${esc(sub)}</text>
+  </svg>`;
+}
+
 async function api(path, options = {}) {
   const auth = await authHeaders();
   if (!auth) {
@@ -71,9 +96,12 @@ async function load() {
             ? `<button class="btn btn--sm btn--primary" data-view="${esc(s.id)}">View analysis</button>`
             : `<button class="btn btn--sm btn--ghost" data-link="${esc(window.location.origin + s.path)}">Copy link</button>`;
         return `<div class="row">
-            <div class="row__main">
-              <div class="row__name">${esc(s.patientLabel)}</div>
-              <div class="row__meta">Created ${fmtDate(s.createdAt)}${s.completedAt ? " · Completed " + fmtDate(s.completedAt) : ""}</div>
+            <div class="row__id">
+              <span class="avatar avatar--sm" aria-hidden="true">${initials(s.patientLabel)}</span>
+              <div class="row__main">
+                <div class="row__name">${esc(s.patientLabel)}</div>
+                <div class="row__meta">Created ${fmtDate(s.createdAt)}${s.completedAt ? " · Completed " + fmtDate(s.completedAt) : ""}</div>
+              </div>
             </div>
             <div class="row__status">${status}${s.result ? `<span class="row__pct">${pct(s.result.postTestProb)}</span>` : ""}</div>
             <div class="row__action">${right}</div>
@@ -108,6 +136,7 @@ async function showDetail(id) {
 function renderDetail(s) {
   const r = s.result || {};
   const t = tierInfo(r.tier);
+  const tone = TONE[t.cls] || "#165dff";
   const tr = r.trace || {};
   const factors = (tr.factors || [])
     .map((f) => `<li><span>${esc(f.label)}</span><span class="mono">×${f.multiplier}</span></li>`)
@@ -115,34 +144,46 @@ function renderDetail(s) {
   const signals = (tr.signals || [])
     .map((g) => `<li><span>${esc(g.label)}</span><span class="mono">×${g.lr}</span></li>`)
     .join("");
+  const recall = r.recall ? `${r.recall.correct}/${r.recall.total}` : "—";
+  const mood = r.mood ? (r.mood.positive ? "Positive" : "Negative") : "—";
+  const moodSub = r.mood ? `score ${r.mood.phq2}/6` : "";
+  const ageBand = tr.ageBand || "—";
+
   return `
     <div class="detail__head">
-      <h1 class="page__title">${esc(s.patientLabel)}</h1>
+      <div class="who">
+        <span class="avatar avatar--lg" aria-hidden="true">${initials(s.patientLabel)}</span>
+        <div>
+          <h1 class="page__title">${esc(s.patientLabel)}</h1>
+          <p class="muted small">Born ${fmtDate(s.patientDob)} · Screened ${fmtDate(s.completedAt)} · Screening &amp; triage only — not a diagnosis.</p>
+        </div>
+      </div>
       <span class="chip ${t.cls} chip--lg">${esc(t.level)} risk</span>
     </div>
-    <p class="muted">Born ${fmtDate(s.patientDob)} · Screened ${fmtDate(s.completedAt)} · Screening &amp; triage only — not a diagnosis.</p>
 
-    <div class="cards">
-      <div class="metric">
-        <div class="metric__value">${pct(r.postTestProb)}</div>
-        <div class="metric__label">Estimated likelihood</div>
-        <div class="metric__hint">post-screening, this individual</div>
-      </div>
-      <div class="metric">
-        <div class="metric__value">${r.recall ? `${r.recall.correct}/${r.recall.total}` : "—"}</div>
-        <div class="metric__label">Word recall</div>
-        <div class="metric__hint">delayed memory task</div>
-      </div>
-      <div class="metric">
-        <div class="metric__value">${r.mood ? (r.mood.positive ? "Positive" : "Negative") : "—"}</div>
-        <div class="metric__label">Mood screen (PHQ-2)</div>
-        <div class="metric__hint">${r.mood ? "score " + r.mood.phq2 + "/6" : ""}</div>
-      </div>
-    </div>
+    <div class="grid">
+      <section class="card card--gauge">
+        <div class="card__head">
+          <span class="chip2 chip2--blue">${ico(ICO.pulse)}</span>
+          <div><div class="card__title">Risk estimate</div><div class="muted xsmall">post-screening, this individual</div></div>
+        </div>
+        ${gaugeSvg(r.postTestProb, tone, pct(r.postTestProb), "estimated likelihood")}
+        <div class="gauge__foot"><span class="chip ${t.cls}">${esc(t.level)} risk</span></div>
+      </section>
 
-    <div class="reco reco--${t.cls}">
-      <div class="reco__label">Recommended next step</div>
-      <div class="reco__action">${esc(t.action)}</div>
+      <div class="col">
+        <div class="tiles">
+          <div class="tile"><span class="chip2 chip2--violet">${ico(ICO.list)}</span><div class="tile__v">${recall}</div><div class="tile__l">Word recall</div><div class="muted xsmall">delayed memory</div></div>
+          <div class="tile"><span class="chip2 chip2--green">${ico(ICO.mood)}</span><div class="tile__v">${mood}</div><div class="tile__l">Mood (PHQ-2)</div><div class="muted xsmall">${esc(moodSub)}</div></div>
+          <div class="tile"><span class="chip2 chip2--amber">${ico(ICO.cal)}</span><div class="tile__v">${esc(ageBand)}</div><div class="tile__l">Age band</div><div class="muted xsmall">prior anchor</div></div>
+        </div>
+        <section class="feature feature--${t.cls}">
+          <div class="feature__bg" aria-hidden="true"></div>
+          <div class="feature__label">Recommended next step</div>
+          <div class="feature__action">${esc(t.action)}</div>
+          <div class="feature__hint">Decision support for the clinician — not a diagnosis or an automated verdict.</div>
+        </section>
+      </div>
     </div>
 
     <section class="panel">

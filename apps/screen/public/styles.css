@@ -19,7 +19,7 @@
   --radius-sm: 14px;
   --radius-pill: 999px;
   --shadow: 0 1px 2px rgba(20, 40, 80, 0.04), 0 8px 28px rgba(20, 40, 80, 0.08);
-  --font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
 
 * { box-sizing: border-box; }
