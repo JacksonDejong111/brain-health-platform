@@ -29,6 +29,7 @@ import {
 } from "@dp/conversation";
 import { ACTIVE_VERSION, getCognitiveTasksConfig, getConsentCopy, getInstrumentsConfig, getScoringConfig } from "@dp/config";
 import type {
+  AgeBand,
   AuditStore,
   ChatStore,
   ConsentStore,
@@ -44,7 +45,8 @@ import type {
   Test,
 } from "@dp/contracts";
 import type { SpeechAnalyticsClient } from "./speech-client.js";
-import { type DbClient, type JobQueue, withPrincipal } from "@dp/db";
+import { type DbClient, type JobQueue, type PgClinicRepo, withPrincipal } from "@dp/db";
+import { recallWords, scoreQuestionnaire, type QuestionnaireAnswers } from "./clinic-scoring.js";
 import {
   chatBodySchema,
   cognitiveBodySchema,
@@ -102,6 +104,12 @@ export interface BuildAppOptions {
   clinicianClientDir?: string;
   /** Absolute path to the demo hub (landing + evaluation report) to serve at /demo. Local dev only. */
   demoClientDir?: string;
+  /** Absolute path to the clinical doctor app to serve at /clinic. Local dev only. */
+  clinicClientDir?: string;
+  /** Absolute path to the patient questionnaire app to serve at /screen. Local dev only. */
+  screenClientDir?: string;
+  /** Persistence for the clinical product (doctor registers patient -> link -> patient screens). */
+  clinicStore?: PgClinicRepo;
   /**
    * Public client config exposed at GET /config so the static PWAs learn where to
    * authenticate. PUBLIC values only — the Supabase URL and the anon (publishable) key,
@@ -151,6 +159,27 @@ function ageBandFromDob(dob: string, now = new Date()): string {
   return "85+";
 }
 
+/** Shape a clinic screening for the doctor's list (includes the patient link to re-copy). */
+function clinicSummary(row: import("@dp/db").ClinicScreening) {
+  const result = (row.result ?? null) as { tier?: number; zone?: string; postTestProb?: number } | null;
+  return {
+    id: row.id,
+    patientLabel: row.patientLabel,
+    patientDob: row.patientDob,
+    status: row.status,
+    createdAt: row.createdAt,
+    completedAt: row.completedAt,
+    token: row.token,
+    path: `/screen?token=${row.token}`,
+    result: result ? { tier: result.tier, zone: result.zone, postTestProb: result.postTestProb } : null,
+  };
+}
+
+/** Full clinic screening for the doctor's detail view (analysis + raw answers). */
+function clinicDetail(row: import("@dp/db").ClinicScreening) {
+  return { ...clinicSummary(row), result: row.result, answers: row.answers };
+}
+
 /** Assemble the full scored payload for a screening record whose test has run. */
 function scoredPayload(record: ScreeningRecord) {
   const tier = record.tier!;
@@ -188,7 +217,7 @@ function scoredPayload(record: ScreeningRecord) {
 
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const store = options.store ?? new InMemoryScreeningStore();
-  const { monitoringStore, queue, db, llm, chatStore, consentStore, auditStore, referralStore, safetyStore, profileStore, speechStore, speechAnalytics, clientDir, employerClientDir, clinicianClientDir, demoClientDir, fastTrackClinicianId } =
+  const { monitoringStore, queue, db, llm, chatStore, consentStore, auditStore, referralStore, safetyStore, profileStore, speechStore, speechAnalytics, clientDir, employerClientDir, clinicianClientDir, demoClientDir, clinicClientDir, screenClientDir, clinicStore, fastTrackClinicianId } =
     options;
   // Resolve the auth boundary once at boot. In production this THROWS unless a real JWT
   // secret is configured — the dev shim must never ship (firewall guarantee).
@@ -933,9 +962,71 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     });
   }
 
+  // --- Clinical product: doctor registers a patient -> secure link -> patient screens before the visit ---
+  if (clinicStore) {
+    // Clinician creates a screening invite, gets a one-time patient link.
+    app.post("/clinic/screenings", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "clinician" || !principal.clinicianId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      const body = (request.body ?? {}) as { patientLabel?: unknown; patientDob?: unknown };
+      const patientLabel = typeof body.patientLabel === "string" ? body.patientLabel.trim() : "";
+      if (!patientLabel) return reply.code(400).send({ error: "patient_label_required" });
+      const patientDob = typeof body.patientDob === "string" && body.patientDob ? body.patientDob : null;
+      const token = randomUUID().replace(/-/g, "");
+      const row = await clinicStore.create({ clinicianId: principal.clinicianId, patientLabel, patientDob, token });
+      return reply.code(201).send({ id: row.id, token: row.token, path: `/screen?token=${row.token}` });
+    });
+
+    // Clinician's screenings (own only).
+    app.get("/clinic/screenings", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "clinician" || !principal.clinicianId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      const rows = await clinicStore.listByClinician(principal.clinicianId);
+      return reply.code(200).send({ screenings: rows.map(clinicSummary) });
+    });
+
+    // Clinician's full view of one screening (incl. the analysis).
+    app.get<{ Params: { id: string } }>("/clinic/screenings/:id", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "clinician" || !principal.clinicianId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      const row = await clinicStore.getByIdForClinician(request.params.id, principal.clinicianId);
+      if (!row) return reply.code(404).send({ error: "not_found" });
+      return reply.code(200).send(clinicDetail(row));
+    });
+
+    // Patient-side (public, token-gated): load the questionnaire. (Distinct prefix from the
+    // /screen static app so the param route and the static wildcard don't collide.)
+    app.get<{ Params: { token: string } }>("/screening/:token", async (request, reply) => {
+      const row = await clinicStore.getByToken(request.params.token);
+      if (!row) return reply.code(404).send({ error: "not_found" });
+      return reply.code(200).send({ patientLabel: row.patientLabel, status: row.status, words: recallWords() });
+    });
+
+    // Patient-side (public, token-gated): submit answers -> deterministic engine -> store result.
+    app.post<{ Params: { token: string } }>("/screening/:token", async (request, reply) => {
+      const row = await clinicStore.getByToken(request.params.token);
+      if (!row) return reply.code(404).send({ error: "not_found" });
+      if (row.status === "completed") return reply.code(409).send({ error: "already_completed" });
+      const answers = (request.body ?? {}) as QuestionnaireAnswers;
+      const band = row.patientDob ? ageBandFromDob(row.patientDob) : "below-55";
+      const ageBand = band === "below-55" ? null : (band as AgeBand);
+      const result = scoreQuestionnaire(answers, ageBand);
+      await clinicStore.complete(request.params.token, answers, result);
+      return reply.code(200).send({ ok: true });
+    });
+  }
+
   if (clientDir) registerStaticClient(app, clientDir, "/app");
   if (employerClientDir) registerStaticClient(app, employerClientDir, "/employer");
   if (clinicianClientDir) registerStaticClient(app, clinicianClientDir, "/clinician-app");
+  if (clinicClientDir) registerStaticClient(app, clinicClientDir, "/clinic");
+  if (screenClientDir) registerStaticClient(app, screenClientDir, "/screen");
   if (demoClientDir) {
     registerStaticClient(app, demoClientDir, "/demo");
     // Root → the demo hub, so a reviewer opens one URL and walks every surface from there.

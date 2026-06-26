@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0f4d88" />
+    <title>Cognivia — Clinician Portal</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/clinic/styles.css" />
+  </head>
+  <body>
+    <!-- Sign in -->
+    <section id="signin" class="signin" hidden>
+      <div class="signin__card">
+        <div class="brand brand--lg"><span class="brand__mark" aria-hidden="true">✛</span> Cognivia</div>
+        <p class="signin__sub">Clinician portal — cognitive screening</p>
+        <form id="loginForm" class="form">
+          <label class="field"><span>Email</span>
+            <input id="email" type="email" autocomplete="username" required /></label>
+          <label class="field"><span>Password</span>
+            <input id="password" type="password" autocomplete="current-password" required /></label>
+          <button id="loginBtn" class="btn btn--primary" type="submit">Sign in</button>
+        </form>
+        <p id="loginError" class="error" aria-live="polite"></p>
+      </div>
+      <p id="signinNote" class="muted small"></p>
+    </section>
+
+    <!-- App shell -->
+    <div id="app" class="shell" hidden>
+      <header class="topbar">
+        <div class="brand"><span class="brand__mark" aria-hidden="true">✛</span> Cognivia <span class="brand__tag">Clinician</span></div>
+        <button id="logout" class="btn btn--ghost btn--sm" type="button">Sign out</button>
+      </header>
+
+      <!-- Dashboard -->
+      <main id="dashboard" class="page" hidden>
+        <div class="page__head">
+          <div>
+            <h1 class="page__title">Patient screenings</h1>
+            <p class="muted">Send a patient a secure link before their visit. Completed screenings appear here with an analysis.</p>
+          </div>
+          <button id="newBtn" class="btn btn--primary" type="button">+ New screening</button>
+        </div>
+        <section id="list" class="list" aria-live="polite"><p class="muted">Loading…</p></section>
+      </main>
+
+      <!-- Detail / analysis -->
+      <main id="detail" class="page" hidden>
+        <button id="backBtn" class="link" type="button">← All patients</button>
+        <div id="detailBody"></div>
+      </main>
+    </div>
+
+    <!-- New-screening modal -->
+    <div id="modal" class="modal" hidden>
+      <div class="modal__card">
+        <h2 class="modal__title">New patient screening</h2>
+        <form id="newForm" class="form">
+          <label class="field"><span>Patient name or initials</span>
+            <input id="patientLabel" type="text" required placeholder="e.g. J. Doe" /></label>
+          <label class="field"><span>Date of birth</span>
+            <input id="patientDob" type="date" /></label>
+          <div class="modal__actions">
+            <button type="button" id="modalCancel" class="btn btn--ghost">Cancel</button>
+            <button type="submit" id="modalCreate" class="btn btn--primary">Create link</button>
+          </div>
+        </form>
+        <div id="linkBox" class="linkbox" hidden>
+          <p class="muted small">Secure link — send this to the patient. It opens the questionnaire (no login needed).</p>
+          <div class="linkbox__row">
+            <input id="linkInput" class="linkbox__input" type="text" readonly />
+            <button id="copyLink" class="btn btn--primary btn--sm" type="button">Copy</button>
+          </div>
+          <button id="modalDone" class="btn btn--ghost" type="button">Done</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/clinic/app.js"></script>
+  </body>
+</html>

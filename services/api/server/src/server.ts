@@ -12,6 +12,7 @@ import {
   PgAuditRepo,
   PgBossJobQueue,
   PgChatRepo,
+  PgClinicRepo,
   PgConsentRepo,
   PgProfileRepo,
   PgReferralRepo,
@@ -45,6 +46,7 @@ interface Wiring {
   safetyStore?: PgSafetyFlagRepo;
   profileStore?: PgProfileRepo;
   speechStore?: PgSpeechRepo;
+  clinicStore?: PgClinicRepo;
 }
 
 // Static clients live at repo-root/apps/*/public (served for local dev).
@@ -52,6 +54,8 @@ const CLIENT_DIR = fileURLToPath(new URL("../../../../apps/employee/public", imp
 const EMPLOYER_CLIENT_DIR = fileURLToPath(new URL("../../../../apps/employer-web/public", import.meta.url));
 const CLINICIAN_CLIENT_DIR = fileURLToPath(new URL("../../../../apps/clinician-web/public", import.meta.url));
 const DEMO_CLIENT_DIR = fileURLToPath(new URL("../../../../apps/demo/public", import.meta.url));
+const CLINIC_CLIENT_DIR = fileURLToPath(new URL("../../../../apps/clinic/public", import.meta.url));
+const SCREEN_CLIENT_DIR = fileURLToPath(new URL("../../../../apps/screen/public", import.meta.url));
 const ANALYTICS_URL = process.env.ANALYTICS_URL ?? "http://localhost:8000";
 
 async function syncGovernance(db: DbClient): Promise<void> {
@@ -83,6 +87,7 @@ async function buildWiring(): Promise<Wiring> {
       safetyStore: new PgSafetyFlagRepo(client),
       profileStore: new PgProfileRepo(client),
       speechStore: new PgSpeechRepo(client),
+      clinicStore: new PgClinicRepo(client),
     };
   }
 
@@ -104,6 +109,7 @@ async function buildWiring(): Promise<Wiring> {
       safetyStore: new PgSafetyFlagRepo(client),
       profileStore: new PgProfileRepo(client),
       speechStore: new PgSpeechRepo(client),
+      clinicStore: new PgClinicRepo(client),
     };
   }
 
@@ -126,11 +132,14 @@ const app = buildApp({
   safetyStore: wiring.safetyStore,
   profileStore: wiring.profileStore,
   speechStore: wiring.speechStore,
+  clinicStore: wiring.clinicStore,
   speechAnalytics: new HttpSpeechAnalyticsClient(ANALYTICS_URL),
   clientDir: CLIENT_DIR,
   employerClientDir: EMPLOYER_CLIENT_DIR,
   clinicianClientDir: CLINICIAN_CLIENT_DIR,
   demoClientDir: DEMO_CLIENT_DIR,
+  clinicClientDir: CLINIC_CLIENT_DIR,
+  screenClientDir: SCREEN_CLIENT_DIR,
   // The platform's single fast-track clinician (brief's "Delonia" model). Deployment config.
   fastTrackClinicianId: process.env.FAST_TRACK_CLINICIAN_ID,
   // Public bootstrap for the static clients (both values are client-safe).

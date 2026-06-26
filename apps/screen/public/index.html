@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0f4d88" />
+    <title>Cognivia — Cognitive Screening</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/screen/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand"><span class="brand__mark" aria-hidden="true">✛</span> Cognivia</div>
+      <div class="brand__tag">Cognitive screening</div>
+    </header>
+
+    <main class="wrap">
+      <!-- Invalid / used link -->
+      <section id="invalid" class="card center" hidden>
+        <h1 class="h1">This link isn't available</h1>
+        <p class="muted">It may have already been completed or is no longer valid. Please contact your clinic for a new link.</p>
+      </section>
+
+      <!-- Questionnaire -->
+      <section id="quiz" class="quiz" hidden>
+        <div class="progress"><div id="bar" class="progress__bar"></div></div>
+        <div id="stepBody" class="card"></div>
+        <div class="nav">
+          <button id="backBtn" class="btn btn--ghost" type="button" hidden>Back</button>
+          <button id="nextBtn" class="btn btn--primary" type="button">Continue</button>
+        </div>
+      </section>
+
+      <p class="foot muted small">Screening only — not a diagnosis. Your answers go to your care team to review with you.</p>
+    </main>
+
+    <script type="module" src="/screen/app.js"></script>
+  </body>
+</html>
