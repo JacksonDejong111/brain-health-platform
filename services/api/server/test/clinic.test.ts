@@ -37,12 +37,16 @@ describe("clinical product — register patient, screen by link, review analysis
     expect(typeof token).toBe("string");
     expect(path).toContain(token);
 
-    // 2. Patient opens the link (no auth) -> questionnaire spec with 3 recall words.
+    // 2. Patient opens the link (no auth) -> questionnaire spec with the recall word set per language.
     const load = await app.inject({ method: "GET", url: `/screening/${token}` });
     expect(load.statusCode).toBe(200);
     expect(load.json().status).toBe("invited");
-    expect(Array.isArray(load.json().words)).toBe(true);
-    expect(load.json().words.length).toBe(3);
+    const words = load.json().words;
+    expect(words && typeof words === "object").toBe(true);
+    for (const lang of ["en", "es", "fr", "de"]) {
+      expect(Array.isArray(words[lang])).toBe(true);
+      expect(words[lang].length).toBe(3);
+    }
 
     // 3. Patient submits answers (recall left blank -> 0/3 positive on a high-risk profile).
     const submit = await app.inject({

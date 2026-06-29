@@ -8,7 +8,7 @@ import { t, getLang, setLang, LANGS, applyStatic } from "./i18n.js";
 const $ = (id) => document.getElementById(id);
 const token = new URLSearchParams(location.search).get("token") || "";
 
-const state = { words: [], answers: { conditions: [], recalledWords: ["", "", ""] }, i: 0 };
+const state = { wordsByLang: {}, answers: { conditions: [], recalledWords: ["", "", ""] }, i: 0 };
 
 // Steps reference i18n keys, never literal copy. Word list (shown then recalled) comes from the server.
 const STEPS = [
@@ -56,7 +56,7 @@ function render() {
     body.innerHTML = `
       <h1 class="h1">${esc(t("wordsTitle"))}</h1>
       <p class="lead">${esc(t("wordsLead"))}</p>
-      <div class="words">${state.words.map((w) => `<span class="word">${esc(w)}</span>`).join("")}</div>
+      <div class="words">${(state.wordsByLang[getLang()] || state.wordsByLang.en || []).map((w) => `<span class="word">${esc(w)}</span>`).join("")}</div>
       <p class="muted small">${esc(t("wordsHint"))}</p>`;
     return;
   }
@@ -161,7 +161,7 @@ async function submit() {
     const res = await fetch(`/screening/${encodeURIComponent(token)}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(state.answers),
+      body: JSON.stringify({ ...state.answers, lang: getLang() }),
     });
     if (!res.ok) throw new Error();
     thanks();
@@ -206,7 +206,7 @@ async function init() {
     if (!res.ok) return void show("invalid");
     const data = await res.json();
     if (data.status === "completed") return void show("invalid");
-    state.words = Array.isArray(data.words) ? data.words : [];
+    state.wordsByLang = data.words && typeof data.words === "object" ? data.words : {};
     state.label = data.patientLabel;
     show("quiz");
     render();

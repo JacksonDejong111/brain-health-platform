@@ -19,25 +19,25 @@
           <span class="logo__word">Cognivia</span>
         </div>
         <div id="loginView">
-          <p class="signin__sub">Clinician workspace · cognitive screening</p>
+          <p class="signin__sub" data-i18n="signinSub">Clinician workspace · cognitive screening</p>
           <form id="loginForm" class="form">
-            <label class="field"><span>Email</span>
+            <label class="field"><span data-i18n="fldEmail">Email</span>
               <input id="email" type="email" autocomplete="username" required /></label>
-            <label class="field"><span>Password</span>
+            <label class="field"><span data-i18n="fldPassword">Password</span>
               <input id="password" type="password" autocomplete="current-password" required /></label>
-            <button id="loginBtn" class="btn btn--primary btn--block" type="submit">Sign in</button>
+            <button id="loginBtn" class="btn btn--primary btn--block" type="submit" data-i18n="signIn">Sign in</button>
           </form>
-          <button id="forgotLink" class="link signin__forgot" type="button" hidden>Forgot password?</button>
+          <button id="forgotLink" class="link signin__forgot" type="button" data-i18n="forgot" hidden>Forgot password?</button>
           <p id="loginError" class="error" aria-live="polite"></p>
         </div>
         <div id="forgotView" hidden>
-          <p class="signin__sub">Enter your email and we'll send a reset link.</p>
+          <p class="signin__sub" data-i18n="forgotLead">Enter your email and we'll send a reset link.</p>
           <form id="forgotForm" class="form">
-            <label class="field"><span>Email</span>
+            <label class="field"><span data-i18n="fldEmail">Email</span>
               <input id="forgotEmail" type="email" autocomplete="username" required /></label>
-            <button id="forgotBtn" class="btn btn--primary btn--block" type="submit">Send reset link</button>
+            <button id="forgotBtn" class="btn btn--primary btn--block" type="submit" data-i18n="sendReset">Send reset link</button>
           </form>
-          <button id="forgotBack" class="link signin__forgot" type="button">← Back to sign in</button>
+          <button id="forgotBack" class="link signin__forgot" type="button" data-i18n="backToSignin">← Back to sign in</button>
           <p id="forgotMsg" class="msg" aria-live="polite"></p>
         </div>
       </div>
@@ -51,13 +51,13 @@
           <span class="logo__mark" aria-hidden="true"><i class="logo__v"></i><i class="logo__h"></i></span>
           <span class="logo__word">Cognivia</span>
         </div>
-        <p class="signin__sub">Choose a new password</p>
+        <p class="signin__sub" data-i18n="resetSub">Choose a new password</p>
         <form id="resetForm" class="form">
-          <label class="field"><span>New password</span>
+          <label class="field"><span data-i18n="newPassword">New password</span>
             <input id="newPassword" type="password" minlength="8" autocomplete="new-password" required /></label>
-          <label class="field"><span>Confirm password</span>
+          <label class="field"><span data-i18n="confirmPassword">Confirm password</span>
             <input id="newPassword2" type="password" minlength="8" autocomplete="new-password" required /></label>
-          <button id="resetBtn" class="btn btn--primary btn--block" type="submit">Save password</button>
+          <button id="resetBtn" class="btn btn--primary btn--block" type="submit" data-i18n="savePassword">Save password</button>
         </form>
         <p id="resetMsg" class="msg" aria-live="polite"></p>
       </div>
@@ -70,22 +70,28 @@
           <span class="logo__mark" aria-hidden="true"><i class="logo__v"></i><i class="logo__h"></i></span>
           <span class="logo__word">Cognivia</span>
         </div>
-        <div class="side__label">Workspace</div>
+        <div class="side__label" data-i18n="workspace">Workspace</div>
         <nav class="side__nav">
           <span class="navitem navitem--on">
             <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>
-            Dashboard
+            <span data-i18n="navDashboard">Dashboard</span>
           </span>
         </nav>
-        <div class="side__profile">
-          <div id="avatar" class="side__avatar" aria-hidden="true">C</div>
-          <div class="side__who">
-            <div id="whoName" class="side__name">Clinician</div>
-            <div class="side__sub">Care team</div>
+        <div class="side__bottom">
+          <label class="side__lang">
+            <span class="side__langlabel" data-i18n="langLabel">Language</span>
+            <select id="lang" class="langsel" aria-label="Language"></select>
+          </label>
+          <div class="side__profile">
+            <div id="avatar" class="side__avatar" aria-hidden="true">C</div>
+            <div class="side__who">
+              <div id="whoName" class="side__name">Clinician</div>
+              <div class="side__sub" data-i18n="roleCareTeam">Care team</div>
+            </div>
+            <button id="logout" class="side__signout" type="button" title="Sign out" aria-label="Sign out">
+              <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
+            </button>
           </div>
-          <button id="logout" class="side__signout" type="button" title="Sign out" aria-label="Sign out">
-            <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
-          </button>
         </div>
       </aside>
 
@@ -94,28 +100,28 @@
         <section id="dashboard" hidden>
           <div class="head">
             <div>
-              <h1 class="h1">Patient screenings</h1>
-              <p class="sub">Send a patient a secure link before their visit. Completed screenings appear here with an analysis.</p>
+              <h1 class="h1" data-i18n="dashTitle">Patient screenings</h1>
+              <p class="sub" data-i18n="dashSub">Send a patient a secure link before their visit. Completed screenings appear here with an analysis.</p>
             </div>
             <div class="head__actions">
-              <input id="search" class="search" type="search" placeholder="Search patients" aria-label="Search patients" />
+              <input id="search" class="search" type="search" data-i18n-ph="searchPh" placeholder="Search patients" aria-label="Search patients" />
               <button id="exportBtn" class="btn btn--ghost" type="button">
                 <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M12 3v12"/><path d="M8 11l4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
-                Export CSV
+                <span data-i18n="exportCsv">Export CSV</span>
               </button>
               <button id="newBtn" class="btn btn--primary" type="button">
                 <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
-                New screening
+                <span data-i18n="newScreening">New screening</span>
               </button>
             </div>
           </div>
-          <section id="list" class="list" aria-live="polite"><p class="muted">Loading…</p></section>
+          <section id="list" class="list" aria-live="polite"></section>
         </section>
 
         <!-- Detail / analysis -->
         <section id="detail" hidden>
           <button id="backBtn" class="link link--back" type="button">
-            <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg> All patients
+            <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg> <span data-i18n="backAll">All patients</span>
           </button>
           <div id="detailBody"></div>
         </section>
@@ -125,24 +131,24 @@
     <!-- New-screening modal -->
     <div id="modal" class="modal" hidden>
       <div class="modal__card">
-        <h2 class="modal__title">New patient screening</h2>
+        <h2 class="modal__title" data-i18n="modalTitle">New patient screening</h2>
         <form id="newForm" class="form">
-          <label class="field"><span>Patient name or initials</span>
+          <label class="field"><span data-i18n="fldPatientName">Patient name or initials</span>
             <input id="patientLabel" type="text" required placeholder="e.g. J. Doe" /></label>
-          <label class="field"><span>Date of birth</span>
+          <label class="field"><span data-i18n="fldDob">Date of birth</span>
             <input id="patientDob" type="date" /></label>
           <div class="modal__actions">
-            <button type="button" id="modalCancel" class="btn btn--ghost">Cancel</button>
-            <button type="submit" id="modalCreate" class="btn btn--primary">Create link</button>
+            <button type="button" id="modalCancel" class="btn btn--ghost" data-i18n="cancel">Cancel</button>
+            <button type="submit" id="modalCreate" class="btn btn--primary" data-i18n="createLink">Create link</button>
           </div>
         </form>
         <div id="linkBox" class="linkbox" hidden>
-          <p class="muted small">Secure link — send this to the patient. It opens the questionnaire (no login needed).</p>
+          <p class="muted small" data-i18n="secureLinkNote">Secure link — send this to the patient. It opens the questionnaire (no login needed).</p>
           <div class="linkbox__row">
             <input id="linkInput" class="linkbox__input mono" type="text" readonly />
-            <button id="copyLink" class="btn btn--primary btn--sm" type="button">Copy</button>
+            <button id="copyLink" class="btn btn--primary btn--sm" type="button" data-i18n="copy">Copy</button>
           </div>
-          <button id="modalDone" class="btn btn--ghost btn--block" type="button">Done</button>
+          <button id="modalDone" class="btn btn--ghost btn--block" type="button" data-i18n="done">Done</button>
         </div>
       </div>
     </div>

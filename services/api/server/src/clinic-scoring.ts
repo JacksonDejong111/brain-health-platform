@@ -7,7 +7,6 @@ import {
   computePostTest,
   explainScreening,
   isRecallPositive,
-  recallForm,
   scoreWordRecall,
   type ScreeningTrace,
 } from "@dp/scoring";
@@ -24,6 +23,8 @@ export interface QuestionnaireAnswers {
   phq2LittleInterest?: number;
   phq2Down?: number;
   recalledWords?: string[];
+  /** Language the patient took the questionnaire in (en/es/fr/de) — selects the recall word set to score against. */
+  lang?: string;
 }
 
 export interface QuestionnaireResult {
@@ -37,9 +38,49 @@ export interface QuestionnaireResult {
   trace: ScreeningTrace;
 }
 
-/** Fixed recall form for the scaffold (PLACEHOLDER — a calibrated rotation comes later). */
-export const RECALL_FORM_INDEX = 0;
-export const recallWords = (): string[] => recallForm(RECALL_FORM_INDEX);
+/**
+ * Multilingual recall word bank (3 concrete nouns per form, parallel across languages). A larger
+ * bank means different patients get different words (less practice/coaching), and the words match
+ * the patient's language. PLACEHOLDER clinical content pending clinician + localization review.
+ */
+type WordForm = { en: string[]; es: string[]; fr: string[]; de: string[] };
+const RECALL_BANK: WordForm[] = [
+  { en: ["banana", "sunrise", "chair"], es: ["plátano", "amanecer", "silla"], fr: ["banane", "aurore", "chaise"], de: ["Banane", "Sonnenaufgang", "Stuhl"] },
+  { en: ["leader", "season", "table"], es: ["líder", "estación", "mesa"], fr: ["chef", "saison", "table"], de: ["Anführer", "Jahreszeit", "Tisch"] },
+  { en: ["village", "kitchen", "baby"], es: ["pueblo", "cocina", "bebé"], fr: ["village", "cuisine", "bébé"], de: ["Dorf", "Küche", "Baby"] },
+  { en: ["river", "nation", "finger"], es: ["río", "nación", "dedo"], fr: ["rivière", "nation", "doigt"], de: ["Fluss", "Nation", "Finger"] },
+  { en: ["captain", "garden", "picture"], es: ["capitán", "jardín", "cuadro"], fr: ["capitaine", "jardin", "image"], de: ["Kapitän", "Garten", "Bild"] },
+  { en: ["daughter", "mountain", "sky"], es: ["hija", "montaña", "cielo"], fr: ["fille", "montagne", "ciel"], de: ["Tochter", "Berg", "Himmel"] },
+  { en: ["apple", "candle", "window"], es: ["manzana", "vela", "ventana"], fr: ["pomme", "bougie", "fenêtre"], de: ["Apfel", "Kerze", "Fenster"] },
+  { en: ["doctor", "bridge", "flower"], es: ["médico", "puente", "flor"], fr: ["médecin", "pont", "fleur"], de: ["Arzt", "Brücke", "Blume"] },
+  { en: ["train", "letter", "forest"], es: ["tren", "carta", "bosque"], fr: ["train", "lettre", "forêt"], de: ["Zug", "Brief", "Wald"] },
+  { en: ["clock", "market", "island"], es: ["reloj", "mercado", "isla"], fr: ["horloge", "marché", "île"], de: ["Uhr", "Markt", "Insel"] },
+];
+
+const LANG_KEYS = ["en", "es", "fr", "de"] as const;
+type LangKey = (typeof LANG_KEYS)[number];
+const asLang = (l: string | undefined): LangKey => (LANG_KEYS.includes(l as LangKey) ? (l as LangKey) : "en");
+
+/** Stable per-screening form: derived from the (random) token, so GET and scoring agree with no extra storage. */
+function formIndexFor(token: string): number {
+  let sum = 0;
+  for (let i = 0; i < token.length; i++) sum = (sum + token.charCodeAt(i)) % 1_000_000;
+  return sum % RECALL_BANK.length;
+}
+
+/** The full {en,es,fr,de} word set for a screening — returned to the client so it can show the active language. */
+export function recallWordSetForToken(token: string): WordForm {
+  return RECALL_BANK[formIndexFor(token)]!;
+}
+
+/** The words to score against, in the language the patient used. */
+export function recallWordsForToken(token: string, lang: string | undefined): string[] {
+  return recallWordSetForToken(token)[asLang(lang)];
+}
+
+/** Case- and accent-insensitive normalization so "rio" matches "río", "kuche" matches "Küche", etc. */
+const norm = (s: string): string =>
+  s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim();
 
 export function buildIntake(answers: QuestionnaireAnswers, ageBand: AgeBand | null): Intake {
   const conditions = answers.conditions ?? [];
@@ -77,10 +118,13 @@ export function buildIntake(answers: QuestionnaireAnswers, ageBand: AgeBand | nu
 export function scoreQuestionnaire(
   answers: QuestionnaireAnswers,
   ageBand: AgeBand | null,
+  targetWords: string[],
 ): QuestionnaireResult {
   const intake = buildIntake(answers, ageBand);
-  const target = recallWords();
-  const recalled = (answers.recalledWords ?? []).filter((w): w is string => typeof w === "string");
+  const target = targetWords.map(norm);
+  const recalled = (answers.recalledWords ?? [])
+    .filter((w): w is string => typeof w === "string")
+    .map(norm);
   const recall = scoreWordRecall(target, recalled);
   const testPositive = isRecallPositive(recall.correct);
   const post = computePostTest(intake, testPositive);

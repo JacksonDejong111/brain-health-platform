@@ -92,7 +92,13 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .navitem { display: flex; align-items: center; gap: 10px; padding: 9px 11px; border-radius: var(--r-chip); font: 500 14px var(--sans); color: var(--side-nav); }
 .navitem .ico { width: 16px; height: 16px; }
 .navitem--on { font-weight: 600; color: var(--side-nav-active); background: var(--side-active-bg); box-shadow: inset 3px 0 0 var(--side-active-bar); }
-.side__profile { margin-top: auto; display: flex; align-items: center; gap: 11px; padding-top: 16px; border-top: 1px solid var(--side-divider); }
+.side__bottom { margin-top: auto; display: flex; flex-direction: column; gap: 14px; }
+.side__lang { display: flex; flex-direction: column; gap: 6px; padding: 0 4px; }
+.side__langlabel { font: 600 10px var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--side-label); }
+.langsel { width: 100%; background: rgba(255, 255, 255, 0.06); color: #e6eaf0; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: var(--r-control); padding: 9px 10px; font: 500 13px var(--sans); cursor: pointer; }
+.langsel:focus { outline: none; border-color: var(--side-active-bar); }
+.langsel option { color: #1b2330; }
+.side__profile { display: flex; align-items: center; gap: 11px; padding-top: 14px; border-top: 1px solid var(--side-divider); }
 .side__avatar { width: 36px; height: 36px; border-radius: var(--r-control); background: var(--side-avatar-bg); color: var(--side-avatar-fg); font: 600 13px var(--mono); display: grid; place-items: center; flex: none; }
 .side__who { flex: 1; min-width: 0; }
 .side__name { font: 600 13px var(--sans); color: var(--side-name); }
