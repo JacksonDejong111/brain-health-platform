@@ -606,6 +606,12 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
           )
           .then((r) => r.rows),
       );
+      await auditStore?.record({
+        actor: principal.clinicianId,
+        action: "phi_read",
+        entity: "clinician_referrals",
+        detail: { count: rows.length },
+      });
       return reply.code(200).send({ referrals: rows });
     });
 
@@ -976,6 +982,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       const patientDob = typeof body.patientDob === "string" && body.patientDob ? body.patientDob : null;
       const token = randomUUID().replace(/-/g, "");
       const row = await clinicStore.create({ clinicianId: principal.clinicianId, patientLabel, patientDob, token });
+      await auditStore?.record({ actor: principal.clinicianId, action: "screening_create", entity: "clinic_screenings", entityId: row.id });
       return reply.code(201).send({ id: row.id, token: row.token, path: `/screen?token=${row.token}` });
     });
 
@@ -986,6 +993,13 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         return reply.code(401).send({ error: "unauthenticated" });
       }
       const rows = await clinicStore.listByClinician(principal.clinicianId);
+      const exporting = (request.query as { export?: string } | undefined)?.export === "1";
+      await auditStore?.record({
+        actor: principal.clinicianId,
+        action: exporting ? "phi_export" : "phi_read",
+        entity: "clinic_screenings",
+        detail: { count: rows.length },
+      });
       return reply.code(200).send({ screenings: rows.map(clinicSummary) });
     });
 
@@ -997,6 +1011,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       }
       const row = await clinicStore.getByIdForClinician(request.params.id, principal.clinicianId);
       if (!row) return reply.code(404).send({ error: "not_found" });
+      await auditStore?.record({ actor: principal.clinicianId, action: "phi_read", entity: "clinic_screenings", entityId: row.id });
       return reply.code(200).send(clinicDetail(row));
     });
 
@@ -1018,6 +1033,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       const ageBand = band === "below-55" ? null : (band as AgeBand);
       const result = scoreQuestionnaire(answers, ageBand);
       await clinicStore.complete(request.params.token, answers, result);
+      await auditStore?.record({ actor: "patient", action: "phi_write", entity: "clinic_screenings", entityId: row.id, detail: { via: "questionnaire" } });
       return reply.code(200).send({ ok: true });
     });
   }

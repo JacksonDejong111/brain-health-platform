@@ -90,3 +90,48 @@ export async function authHeaders() {
   const token = await freshAccessToken();
   return token ? { Authorization: `Bearer ${token}` } : null;
 }
+
+// ---- Self-service password reset (Supabase Auth recovery) ----
+
+// Send a recovery email. GoTrue returns 200 even for unknown emails (anti-enumeration), so a
+// success here just means "if that account exists, a link is on its way". The link returns to
+// redirect_to with `#access_token=...&type=recovery` — that URL must be allow-listed in Supabase
+// (Auth -> URL Configuration -> Redirect URLs).
+export async function requestPasswordReset(email) {
+  const { supabaseUrl, supabaseAnonKey } = _config;
+  const redirectTo = encodeURIComponent(window.location.origin + window.location.pathname);
+  const res = await fetch(`${supabaseUrl}/auth/v1/recover?redirect_to=${redirectTo}`, {
+    method: "POST",
+    headers: { apikey: supabaseAnonKey, "content-type": "application/json" },
+    body: JSON.stringify({ email }),
+  });
+  if (!res.ok) {
+    let msg = "Couldn't send the reset email. Please try again.";
+    try { const e = await res.json(); msg = e.msg || e.error_description || e.error || msg; } catch { /* default */ }
+    throw new Error(msg);
+  }
+}
+
+// If the page was opened from a recovery link, return the access token from the URL hash.
+export function recoveryToken() {
+  const h = window.location.hash || "";
+  if (!h.includes("type=recovery")) return null;
+  const params = new URLSearchParams(h.replace(/^#/, ""));
+  const accessToken = params.get("access_token");
+  return accessToken ? { accessToken } : null;
+}
+
+// Set a new password using the recovery access token.
+export async function setPassword(accessToken, password) {
+  const { supabaseUrl, supabaseAnonKey } = _config;
+  const res = await fetch(`${supabaseUrl}/auth/v1/user`, {
+    method: "PUT",
+    headers: { apikey: supabaseAnonKey, authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
+    body: JSON.stringify({ password }),
+  });
+  if (!res.ok) {
+    let msg = "Couldn't update the password. The reset link may have expired — request a new one.";
+    try { const e = await res.json(); msg = e.msg || e.error_description || e.error || msg; } catch { /* default */ }
+    throw new Error(msg);
+  }
+}

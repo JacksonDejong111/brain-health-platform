@@ -18,17 +18,49 @@
           <span class="logo__mark" aria-hidden="true"><i class="logo__v"></i><i class="logo__h"></i></span>
           <span class="logo__word">Cognivia</span>
         </div>
-        <p class="signin__sub">Clinician workspace · cognitive screening</p>
-        <form id="loginForm" class="form">
-          <label class="field"><span>Email</span>
-            <input id="email" type="email" autocomplete="username" required /></label>
-          <label class="field"><span>Password</span>
-            <input id="password" type="password" autocomplete="current-password" required /></label>
-          <button id="loginBtn" class="btn btn--primary btn--block" type="submit">Sign in</button>
-        </form>
-        <p id="loginError" class="error" aria-live="polite"></p>
+        <div id="loginView">
+          <p class="signin__sub">Clinician workspace · cognitive screening</p>
+          <form id="loginForm" class="form">
+            <label class="field"><span>Email</span>
+              <input id="email" type="email" autocomplete="username" required /></label>
+            <label class="field"><span>Password</span>
+              <input id="password" type="password" autocomplete="current-password" required /></label>
+            <button id="loginBtn" class="btn btn--primary btn--block" type="submit">Sign in</button>
+          </form>
+          <button id="forgotLink" class="link signin__forgot" type="button" hidden>Forgot password?</button>
+          <p id="loginError" class="error" aria-live="polite"></p>
+        </div>
+        <div id="forgotView" hidden>
+          <p class="signin__sub">Enter your email and we'll send a reset link.</p>
+          <form id="forgotForm" class="form">
+            <label class="field"><span>Email</span>
+              <input id="forgotEmail" type="email" autocomplete="username" required /></label>
+            <button id="forgotBtn" class="btn btn--primary btn--block" type="submit">Send reset link</button>
+          </form>
+          <button id="forgotBack" class="link signin__forgot" type="button">← Back to sign in</button>
+          <p id="forgotMsg" class="msg" aria-live="polite"></p>
+        </div>
       </div>
       <p id="signinNote" class="muted small"></p>
+    </section>
+
+    <!-- Password reset landing (opened from the recovery email link) -->
+    <section id="reset" class="signin" hidden>
+      <div class="signin__card">
+        <div class="logo logo--lg">
+          <span class="logo__mark" aria-hidden="true"><i class="logo__v"></i><i class="logo__h"></i></span>
+          <span class="logo__word">Cognivia</span>
+        </div>
+        <p class="signin__sub">Choose a new password</p>
+        <form id="resetForm" class="form">
+          <label class="field"><span>New password</span>
+            <input id="newPassword" type="password" minlength="8" autocomplete="new-password" required /></label>
+          <label class="field"><span>Confirm password</span>
+            <input id="newPassword2" type="password" minlength="8" autocomplete="new-password" required /></label>
+          <button id="resetBtn" class="btn btn--primary btn--block" type="submit">Save password</button>
+        </form>
+        <p id="resetMsg" class="msg" aria-live="polite"></p>
+      </div>
     </section>
 
     <!-- App shell: dark sidebar + main -->
@@ -67,6 +99,10 @@
             </div>
             <div class="head__actions">
               <input id="search" class="search" type="search" placeholder="Search patients" aria-label="Search patients" />
+              <button id="exportBtn" class="btn btn--ghost" type="button">
+                <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M12 3v12"/><path d="M8 11l4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+                Export CSV
+              </button>
               <button id="newBtn" class="btn btn--primary" type="button">
                 <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
                 New screening

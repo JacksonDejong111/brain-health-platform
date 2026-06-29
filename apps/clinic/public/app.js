@@ -2,7 +2,10 @@
 // analysis when they complete it. Dependency-free. The risk band, probability, and contributing
 // factors all come from the deterministic engine (server-side), not the client and not an LLM.
 
-import { authHeaders, isLive, isLoggedIn, loadConfig, login, logout } from "./auth.js";
+import {
+  authHeaders, isLive, isLoggedIn, loadConfig, login, logout,
+  requestPasswordReset, recoveryToken, setPassword,
+} from "./auth.js";
 
 const $ = (id) => document.getElementById(id);
 const signin = $("signin");
@@ -10,6 +13,8 @@ const app = $("app");
 const dashboard = $("dashboard");
 const detail = $("detail");
 const modal = $("modal");
+const reset = $("reset");
+let recoveryAccess = null;
 
 // Tier -> semantic risk band (Direction A: Low / Some / Elevated). Routing label, NOT a diagnosis.
 const BAND = {
@@ -51,6 +56,41 @@ function gaugeConic(prob, color) {
   </div>`;
 }
 
+// ---- Export (CSV + print/PDF) ----
+const csvCell = (v) => {
+  const s = String(v ?? "");
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+function download(name, content, type) {
+  const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+async function exportCsv() {
+  if (!allScreenings.length) return;
+  // Re-fetch with ?export=1 so the server records a phi_export audit event for this action.
+  try { await api("/clinic/screenings?export=1"); } catch { /* export still proceeds from cache */ }
+  const head = ["Patient", "Created", "Completed", "Status", "Risk %", "Risk band"];
+  const lines = [head];
+  for (const s of allScreenings) {
+    const done = s.status === "completed";
+    const b = bandOf(done && s.result ? s.result.tier : null);
+    lines.push([
+      s.patientLabel,
+      fmtDate(s.createdAt),
+      done ? fmtDate(s.completedAt) : "",
+      done ? "Completed" : "Awaiting",
+      done && s.result ? `${Math.round((s.result.postTestProb || 0) * 100)}%` : "",
+      done ? b.label : "",
+    ]);
+  }
+  download("cognivia-screenings.csv", lines.map((r) => r.map(csvCell).join(",")).join("\r\n"), "text/csv");
+}
+
 async function api(path, options = {}) {
   const auth = await authHeaders();
   if (!auth) {
@@ -71,12 +111,34 @@ async function api(path, options = {}) {
 let allScreenings = [];
 let query = "";
 
+const SKEL_ROW = `<div class="trow">
+  <div class="cell cell--patient"><div class="skel skel--avatar"></div><div class="skel skel--line"></div></div>
+  <div class="cell"><div class="skel skel--sm"></div></div>
+  <div class="cell"><div class="skel skel--sm"></div></div>
+  <div class="cell"><div class="skel skel--bar"></div></div>
+  <div class="cell cell--action"><div class="skel skel--btn"></div></div>
+</div>`;
+function skeleton() {
+  const stat = `<div class="stat"><div class="skel skel--sm"></div><div class="skel skel--num"></div></div>`;
+  return `<div class="stats">${stat.repeat(4)}</div>
+    <div class="panel">
+      <div class="thead"><span>Patient</span><span>Date</span><span>Status</span><span>Risk</span><span>Action</span></div>
+      <div class="tbody">${SKEL_ROW.repeat(4)}</div>
+    </div>`;
+}
+function emptyCard(title, body) {
+  return `<div class="panel"><div class="empty">
+    <svg viewBox="0 0 24 24" class="empty__ico" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9z"/><path d="M9 12h6M9 16h4"/></svg>
+    <div class="empty__title">${title}</div><p>${body}</p>
+  </div></div>`;
+}
+
 async function load() {
-  $("list").innerHTML = '<p class="muted">Loading…</p>';
+  $("list").innerHTML = skeleton();
   try {
     const res = await api("/clinic/screenings");
     if (!res.ok) {
-      $("list").innerHTML = `<div class="panel"><div class="empty">Couldn't load screenings (${res.status}).</div></div>`;
+      $("list").innerHTML = emptyCard("Couldn't load screenings", `The service returned an error (${res.status}). Please try again.`);
       return;
     }
     const { screenings } = await res.json();
@@ -84,7 +146,7 @@ async function load() {
     renderList();
   } catch (err) {
     if (err && (err.message === "auth_required" || err.message === "session_expired")) return;
-    $("list").innerHTML = `<div class="panel"><div class="empty">Couldn't reach the service.</div></div>`;
+    $("list").innerHTML = emptyCard("Couldn't reach the service", "Check your connection and try again.");
   }
 }
 
@@ -127,9 +189,9 @@ function renderList() {
 
   let body;
   if (total === 0) {
-    body = `<div class="panel"><div class="empty">No screenings yet. Click <strong>New screening</strong> to register a patient and generate their secure link.</div></div>`;
+    body = emptyCard("No screenings yet", "Click <strong>New screening</strong> to register a patient and generate their secure questionnaire link.");
   } else if (items.length === 0) {
-    body = `<div class="panel"><div class="empty">No patients match “${esc(query)}”.</div></div>`;
+    body = emptyCard("No matches", `No patients match “${esc(query)}”.`);
   } else {
     body = `<div class="panel">
       <div class="thead"><span>Patient</span><span>Date</span><span>Status</span><span>Risk</span><span>Action</span></div>
@@ -180,7 +242,10 @@ function renderDetail(s) {
           <p class="dmeta">Born ${fmtDate(s.patientDob)} · Screened ${fmtDate(s.completedAt)}</p>
         </div>
       </div>
-      <span class="riskband riskband--${b.cls}">${esc(b.label)}</span>
+      <div class="dhead__actions">
+        <span class="riskband riskband--${b.cls}">${esc(b.label)}</span>
+        <button class="btn btn--ghost btn--sm" data-print="1" type="button">Print / Save PDF</button>
+      </div>
     </div>
 
     <div class="dgrid">
@@ -274,6 +339,10 @@ $("search").addEventListener("input", (e) => {
   query = e.target.value;
   renderList();
 });
+$("exportBtn").addEventListener("click", () => void exportCsv());
+$("detailBody").addEventListener("click", (e) => {
+  if (e.target.closest("[data-print]")) window.print();
+});
 
 // Event delegation for the dynamic table.
 $("list").addEventListener("click", async (e) => {
@@ -301,16 +370,81 @@ $("backBtn").addEventListener("click", () => {
 // ---- Auth views ----
 function showSignin() {
   app.hidden = true;
+  reset.hidden = true;
   signin.hidden = false;
+  $("loginView").hidden = false;
+  $("forgotView").hidden = true;
+  $("forgotLink").hidden = !isLive(); // password reset only works against real Supabase auth
   $("email").focus();
 }
 function showApp() {
   signin.hidden = true;
+  reset.hidden = true;
   app.hidden = false;
   detail.hidden = true;
   dashboard.hidden = false;
   void load();
 }
+function showReset(rec) {
+  recoveryAccess = rec.accessToken;
+  signin.hidden = true;
+  app.hidden = true;
+  reset.hidden = false;
+  $("newPassword").focus();
+}
+
+// Forgot-password (request a reset email)
+$("forgotLink").addEventListener("click", () => {
+  $("loginView").hidden = true;
+  $("forgotView").hidden = false;
+  $("forgotEmail").value = $("email").value;
+  $("forgotEmail").focus();
+});
+$("forgotBack").addEventListener("click", () => {
+  $("forgotView").hidden = true;
+  $("loginView").hidden = false;
+});
+$("forgotForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const m = $("forgotMsg");
+  m.className = "msg";
+  m.textContent = "";
+  $("forgotBtn").disabled = true;
+  try {
+    await requestPasswordReset($("forgotEmail").value.trim());
+    m.className = "msg msg--ok";
+    m.textContent = "If that email has an account, a reset link is on its way. Check your inbox.";
+  } catch (err) {
+    m.className = "msg msg--err";
+    m.textContent = (err && err.message) || "Couldn't send the reset email.";
+  } finally {
+    $("forgotBtn").disabled = false;
+  }
+});
+
+// Set a new password (landed here from the recovery email link)
+$("resetForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const m = $("resetMsg");
+  m.className = "msg";
+  const p1 = $("newPassword").value;
+  const p2 = $("newPassword2").value;
+  if (p1.length < 8) { m.className = "msg msg--err"; m.textContent = "Use at least 8 characters."; return; }
+  if (p1 !== p2) { m.className = "msg msg--err"; m.textContent = "Those passwords don't match."; return; }
+  $("resetBtn").disabled = true;
+  try {
+    await setPassword(recoveryAccess, p1);
+    history.replaceState(null, "", window.location.pathname); // drop the recovery hash
+    m.className = "msg msg--ok";
+    m.textContent = "Password updated. Taking you to sign in…";
+    setTimeout(showSignin, 1300);
+  } catch (err) {
+    m.className = "msg msg--err";
+    m.textContent = (err && err.message) || "Couldn't update the password.";
+  } finally {
+    $("resetBtn").disabled = false;
+  }
+});
 
 $("loginForm").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -335,6 +469,12 @@ $("logout").addEventListener("click", () => {
 async function init() {
   await loadConfig();
   $("signinNote").textContent = isLive() ? "Secure clinician access." : "Prototype — dev mode.";
+  // Opened from a password-reset email? Land on the set-new-password screen.
+  const rec = recoveryToken();
+  if (rec && isLive()) {
+    showReset(rec);
+    return;
+  }
   if (isLive()) {
     if (isLoggedIn()) showApp();
     else showSignin();
