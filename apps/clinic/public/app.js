@@ -1,5 +1,5 @@
-// Clinician portal — register a patient, get a secure questionnaire link, review the engine's
-// analysis when they complete it. Dependency-free. The risk tier, probability, and contributing
+// Clinician workspace — register a patient, get a secure questionnaire link, review the engine's
+// analysis when they complete it. Dependency-free. The risk band, probability, and contributing
 // factors all come from the deterministic engine (server-side), not the client and not an LLM.
 
 import { authHeaders, isLive, isLoggedIn, loadConfig, login, logout } from "./auth.js";
@@ -11,14 +11,15 @@ const dashboard = $("dashboard");
 const detail = $("detail");
 const modal = $("modal");
 
-// Tier -> clinician-facing routing label (NOT a diagnosis). Mirrors the deterministic triage tiers.
-const TIER = {
-  0: { level: "Low", action: "Routine monitoring", cls: "t0" },
-  1: { level: "Some risk factors", action: "Primary-care follow-up", cls: "t1" },
-  2: { level: "Some risk factors", action: "Primary-care follow-up", cls: "t1" },
-  3: { level: "Elevated", action: "Prompt clinical evaluation", cls: "t3" },
+// Tier -> semantic risk band (Direction A: Low / Some / Elevated). Routing label, NOT a diagnosis.
+const BAND = {
+  0: { label: "Low risk", color: "var(--risk-low)", cls: "low", action: "Routine monitoring" },
+  1: { label: "Some risk factors", color: "var(--risk-some)", cls: "some", action: "Primary-care follow-up" },
+  2: { label: "Some risk factors", color: "var(--risk-some)", cls: "some", action: "Primary-care follow-up" },
+  3: { label: "Elevated risk", color: "var(--risk-elevated)", cls: "elev", action: "Prompt clinical evaluation" },
 };
-const tierInfo = (t) => TIER[t] ?? { level: "Pending", action: "Awaiting completion", cls: "tn" };
+const bandOf = (t) =>
+  t == null ? { label: "—", color: "var(--text-disabled)", cls: "none", action: "Awaiting completion" } : BAND[t] || BAND[1];
 
 const pct = (p) => (p == null ? "—" : `${Math.round(Number(p) * 100)}%`);
 const fmtDate = (s) => {
@@ -27,30 +28,27 @@ const fmtDate = (s) => {
   return isNaN(d) ? "—" : d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 };
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-
-// ---- UI helpers (gauge, icon chips, initials) ----
-const TONE = { t0: "#00b42a", t1: "#ff7d00", t3: "#f53f3f", tn: "#86909c" };
-const ico = (p) => `<svg viewBox="0 0 24 24" class="ico">${p}</svg>`;
-const ICO = {
-  pulse: '<path d="M3 12h4l3 8 4-16 3 8h4"/>',
-  list: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 5.5l1 1 2-2M4 11.5l1 1 2-2M4 17.5l1 1 2-2"/>',
-  mood: '<circle cx="12" cy="12" r="9"/><path d="M8 14.5s1.5 2 4 2 4-2 4-2"/><path d="M9 9.5h.01M15 9.5h.01"/>',
-  cal: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
-};
 const initials = (s) =>
   String(s || "?").replace(/[^a-zA-Z ]/g, " ").trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase() || "?";
 
-// Semicircular SVG gauge (the analysis signature). frac 0–1 fills the arc; color shifts by tier.
-function gaugeSvg(frac, color, big, sub) {
-  const f = Math.max(0, Math.min(1, Number(frac) || 0));
-  const len = 270.18; // π·86
-  return `<svg class="gauge" viewBox="0 0 200 126" role="img" aria-label="${esc(big)} ${esc(sub)}">
-    <path class="gauge__bg" d="M14,110 A86,86 0 0 1 186,110" />
-    <path class="gauge__val" d="M14,110 A86,86 0 0 1 186,110" stroke="${color}"
-      style="stroke-dasharray:${len};stroke-dashoffset:${len * (1 - f)}" />
-    <text class="gauge__big" x="100" y="94" text-anchor="middle">${esc(big)}</text>
-    <text class="gauge__sub" x="100" y="114" text-anchor="middle">${esc(sub)}</text>
-  </svg>`;
+// Semantic risk bar (table cell): track + semantic fill + mono % + labeled band.
+function riskBar(prob, b) {
+  const p = Math.round((Number(prob) || 0) * 100);
+  return `<div class="risk">
+    <div class="risk__row">
+      <div class="risk__track"><div class="risk__fill" style="width:${p}%;background:${b.color}"></div></div>
+      <span class="risk__pct">${p}%</span>
+    </div>
+    <span class="risk__label" style="color:${b.color}">${esc(b.label)}</span>
+  </div>`;
+}
+
+// Radial gauge (detail view) — pure CSS conic-gradient, semantic fill, mono % in the hole.
+function gaugeConic(prob, color) {
+  const p = Math.round((Number(prob) || 0) * 100);
+  return `<div class="gauge" style="background:conic-gradient(${color} 0% ${p}%, var(--risk-track) ${p}% 100%)">
+    <div class="gauge__hole"><span class="gauge__pct">${p}%</span><span class="gauge__cap">likelihood</span></div>
+  </div>`;
 }
 
 async function api(path, options = {}) {
@@ -69,50 +67,76 @@ async function api(path, options = {}) {
   return res;
 }
 
-// ---- Dashboard list ----
+// ---- Dashboard: stat strip + patient table ----
+let allScreenings = [];
+let query = "";
+
 async function load() {
-  const list = $("list");
-  list.innerHTML = '<p class="muted">Loading…</p>';
+  $("list").innerHTML = '<p class="muted">Loading…</p>';
   try {
     const res = await api("/clinic/screenings");
     if (!res.ok) {
-      list.innerHTML = `<p class="muted">Couldn't load screenings (${res.status}).</p>`;
+      $("list").innerHTML = `<div class="panel"><div class="empty">Couldn't load screenings (${res.status}).</div></div>`;
       return;
     }
     const { screenings } = await res.json();
-    if (!screenings || screenings.length === 0) {
-      list.innerHTML = `<div class="empty">No screenings yet. Click <strong>New screening</strong> to register a patient and generate their secure link.</div>`;
-      return;
-    }
-    const rows = screenings
-      .map((s) => {
-        const t = tierInfo(s.result ? s.result.tier : null);
-        const status =
-          s.status === "completed"
-            ? `<span class="chip ${t.cls}">${esc(t.level)}</span>`
-            : `<span class="chip chip--wait">Awaiting patient</span>`;
-        const right =
-          s.status === "completed"
-            ? `<button class="btn btn--sm btn--primary" data-view="${esc(s.id)}">View analysis</button>`
-            : `<button class="btn btn--sm btn--ghost" data-link="${esc(window.location.origin + s.path)}">Copy link</button>`;
-        return `<div class="row">
-            <div class="row__id">
-              <span class="avatar avatar--sm" aria-hidden="true">${initials(s.patientLabel)}</span>
-              <div class="row__main">
-                <div class="row__name">${esc(s.patientLabel)}</div>
-                <div class="row__meta">Created ${fmtDate(s.createdAt)}${s.completedAt ? " · Completed " + fmtDate(s.completedAt) : ""}</div>
-              </div>
-            </div>
-            <div class="row__status">${status}${s.result ? `<span class="row__pct">${pct(s.result.postTestProb)}</span>` : ""}</div>
-            <div class="row__action">${right}</div>
-          </div>`;
-      })
-      .join("");
-    list.innerHTML = `<div class="rows">${rows}</div>`;
+    allScreenings = Array.isArray(screenings) ? screenings : [];
+    renderList();
   } catch (err) {
     if (err && (err.message === "auth_required" || err.message === "session_expired")) return;
-    list.innerHTML = `<p class="muted">Couldn't reach the service.</p>`;
+    $("list").innerHTML = `<div class="panel"><div class="empty">Couldn't reach the service.</div></div>`;
   }
+}
+
+function rowHtml(s) {
+  const done = s.status === "completed";
+  const b = bandOf(done && s.result ? s.result.tier : null);
+  const status = done
+    ? `<span class="chip chip--done">Completed</span>`
+    : `<span class="chip chip--wait">Awaiting</span>`;
+  const risk = done && s.result ? riskBar(s.result.postTestProb, b) : `<span class="empty-dash">—</span>`;
+  const action = done
+    ? `<button class="btn btn--ghost btn--sm" data-view="${esc(s.id)}">View</button>`
+    : `<button class="btn btn--ghost btn--sm" data-link="${esc(window.location.origin + s.path)}">Copy link</button>`;
+  const date = fmtDate(done ? s.completedAt : s.createdAt);
+  return `<div class="trow">
+    <div class="cell cell--patient"><div class="ptile">${initials(s.patientLabel)}</div><div class="pname">${esc(s.patientLabel)}</div></div>
+    <div class="cell cell--date">${date}</div>
+    <div class="cell">${status}</div>
+    <div class="cell">${risk}</div>
+    <div class="cell cell--action">${action}</div>
+  </div>`;
+}
+
+function renderList() {
+  const list = $("list");
+  const total = allScreenings.length;
+  const completed = allScreenings.filter((s) => s.status === "completed").length;
+  const awaiting = total - completed;
+  const elevated = allScreenings.filter((s) => s.result && s.result.tier === 3).length;
+
+  const stats = `<div class="stats">
+    <div class="stat"><div class="microlabel">Total patients</div><div class="stat__n">${total}</div></div>
+    <div class="stat"><div class="microlabel">Completed</div><div class="stat__n">${completed}</div></div>
+    <div class="stat"><div class="microlabel">Awaiting</div><div class="stat__n">${awaiting}</div></div>
+    <div class="stat"><div class="microlabel">Elevated risk</div><div class="stat__n" style="color:var(--risk-elevated)">${elevated}</div></div>
+  </div>`;
+
+  const q = query.trim().toLowerCase();
+  const items = q ? allScreenings.filter((s) => String(s.patientLabel || "").toLowerCase().includes(q)) : allScreenings;
+
+  let body;
+  if (total === 0) {
+    body = `<div class="panel"><div class="empty">No screenings yet. Click <strong>New screening</strong> to register a patient and generate their secure link.</div></div>`;
+  } else if (items.length === 0) {
+    body = `<div class="panel"><div class="empty">No patients match “${esc(query)}”.</div></div>`;
+  } else {
+    body = `<div class="panel">
+      <div class="thead"><span>Patient</span><span>Date</span><span>Status</span><span>Risk</span><span>Action</span></div>
+      <div class="tbody">${items.map(rowHtml).join("")}</div>
+    </div>`;
+  }
+  list.innerHTML = stats + body;
 }
 
 // ---- Detail / analysis ----
@@ -135,70 +159,63 @@ async function showDetail(id) {
 
 function renderDetail(s) {
   const r = s.result || {};
-  const t = tierInfo(r.tier);
-  const tone = TONE[t.cls] || "#165dff";
+  const b = bandOf(r.tier);
   const tr = r.trace || {};
+  const p = Math.round((Number(r.postTestProb) || 0) * 100);
   const factors = (tr.factors || [])
-    .map((f) => `<li><span>${esc(f.label)}</span><span class="mono">×${f.multiplier}</span></li>`)
-    .join("");
+    .map((f) => `<li><span>${esc(f.label)}</span><span class="mono">×${f.multiplier}</span></li>`).join("");
   const signals = (tr.signals || [])
-    .map((g) => `<li><span>${esc(g.label)}</span><span class="mono">×${g.lr}</span></li>`)
-    .join("");
+    .map((g) => `<li><span>${esc(g.label)}</span><span class="mono">×${g.lr}</span></li>`).join("");
   const recall = r.recall ? `${r.recall.correct}/${r.recall.total}` : "—";
   const mood = r.mood ? (r.mood.positive ? "Positive" : "Negative") : "—";
-  const moodSub = r.mood ? `score ${r.mood.phq2}/6` : "";
+  const moodH = r.mood ? `PHQ-2 ${r.mood.phq2}/6` : "";
   const ageBand = tr.ageBand || "—";
 
   return `
-    <div class="detail__head">
+    <div class="dhead">
       <div class="who">
-        <span class="avatar avatar--lg" aria-hidden="true">${initials(s.patientLabel)}</span>
+        <div class="ptile ptile--lg">${initials(s.patientLabel)}</div>
         <div>
-          <h1 class="page__title">${esc(s.patientLabel)}</h1>
-          <p class="muted small">Born ${fmtDate(s.patientDob)} · Screened ${fmtDate(s.completedAt)} · Screening &amp; triage only — not a diagnosis.</p>
+          <h1 class="h1">${esc(s.patientLabel)}</h1>
+          <p class="dmeta">Born ${fmtDate(s.patientDob)} · Screened ${fmtDate(s.completedAt)}</p>
         </div>
       </div>
-      <span class="chip ${t.cls} chip--lg">${esc(t.level)} risk</span>
+      <span class="riskband riskband--${b.cls}">${esc(b.label)}</span>
     </div>
 
-    <div class="grid">
-      <section class="card card--gauge">
-        <div class="card__head">
-          <span class="chip2 chip2--blue">${ico(ICO.pulse)}</span>
-          <div><div class="card__title">Risk estimate</div><div class="muted xsmall">post-screening, this individual</div></div>
+    <div class="dgrid">
+      <div class="card card--gauge">
+        <div class="microlabel">Risk estimate</div>
+        <div class="gaugewrap">${gaugeConic(r.postTestProb, b.color)}</div>
+        <span class="riskband riskband--${b.cls}">${esc(b.label)}</span>
+      </div>
+      <div class="dcol">
+        <div class="statrow">
+          <div class="dstat"><div class="microlabel">Word recall</div><div class="dstat__v">${recall}</div><div class="dstat__h">delayed memory</div></div>
+          <div class="dstat"><div class="microlabel">Mood</div><div class="dstat__v">${mood}</div><div class="dstat__h">${esc(moodH)}</div></div>
+          <div class="dstat"><div class="microlabel">Age band</div><div class="dstat__v">${esc(ageBand)}</div><div class="dstat__h">prior anchor</div></div>
         </div>
-        ${gaugeSvg(r.postTestProb, tone, pct(r.postTestProb), "estimated likelihood")}
-        <div class="gauge__foot"><span class="chip ${t.cls}">${esc(t.level)} risk</span></div>
-      </section>
-
-      <div class="col">
-        <div class="tiles">
-          <div class="tile"><span class="chip2 chip2--violet">${ico(ICO.list)}</span><div class="tile__v">${recall}</div><div class="tile__l">Word recall</div><div class="muted xsmall">delayed memory</div></div>
-          <div class="tile"><span class="chip2 chip2--green">${ico(ICO.mood)}</span><div class="tile__v">${mood}</div><div class="tile__l">Mood (PHQ-2)</div><div class="muted xsmall">${esc(moodSub)}</div></div>
-          <div class="tile"><span class="chip2 chip2--amber">${ico(ICO.cal)}</span><div class="tile__v">${esc(ageBand)}</div><div class="tile__l">Age band</div><div class="muted xsmall">prior anchor</div></div>
+        <div class="card reco reco--${b.cls}">
+          <div class="microlabel">Recommended next step</div>
+          <div class="reco__action">${esc(b.action)}</div>
+          <div class="reco__hint">Decision support for the clinician — not a diagnosis or an automated verdict.</div>
         </div>
-        <section class="feature feature--${t.cls}">
-          <div class="feature__bg" aria-hidden="true"></div>
-          <div class="feature__label">Recommended next step</div>
-          <div class="feature__action">${esc(t.action)}</div>
-          <div class="feature__hint">Decision support for the clinician — not a diagnosis or an automated verdict.</div>
-        </section>
       </div>
     </div>
 
-    <section class="panel">
-      <h2 class="panel__title">How the estimate was reached</h2>
-      <p class="muted small">A transparent, deterministic breakdown — every input and how it moved the estimate. No black box.</p>
-      <div class="trace">
-        <div class="trace__step"><span>Age-group baseline</span><span class="mono">${tr.baselinePercent != null ? tr.baselinePercent + "%" : "—"}</span></div>
-        ${factors ? `<div class="trace__group"><div class="trace__h">Risk factors</div><ul class="trace__list">${factors}</ul></div>` : ""}
-        <div class="trace__step trace__step--mid"><span>Pre-screening estimate</span><span class="mono">${tr.preTestPercent != null ? tr.preTestPercent + "%" : "—"}</span></div>
-        ${signals ? `<div class="trace__group"><div class="trace__h">Screening signals</div><ul class="trace__list">${signals}</ul></div>` : ""}
-        <div class="trace__step trace__step--final"><span>Post-screening estimate</span><span class="mono">${tr.postTestPercent != null ? tr.postTestPercent + "%" : pct(r.postTestProb)}</span></div>
+    <div class="card">
+      <div class="section">How the estimate was reached</div>
+      <p class="sub" style="margin-top:6px">A transparent, deterministic breakdown — every input and how it moved the estimate.</p>
+      <div class="bd">
+        <div class="bd__step"><span>Age-group baseline</span><span class="mono">${tr.baselinePercent != null ? tr.baselinePercent + "%" : "—"}</span></div>
+        ${factors ? `<div class="bd__h">Risk factors</div><ul class="bd__list">${factors}</ul>` : ""}
+        <div class="bd__step"><span>Pre-screening estimate</span><span class="mono">${tr.preTestPercent != null ? tr.preTestPercent + "%" : "—"}</span></div>
+        ${signals ? `<div class="bd__h">Screening signals</div><ul class="bd__list">${signals}</ul>` : ""}
+        <div class="bd__step bd__step--final"><span>Post-screening estimate</span><span class="mono">${tr.postTestPercent != null ? tr.postTestPercent + "%" : p + "%"}</span></div>
       </div>
-    </section>
+    </div>
 
-    <p class="muted small">Placeholder model pending calibration and clinical sign-off. Decision support for a clinician; not a diagnosis or an automated verdict.</p>
+    <p class="muted small" style="margin-top:16px">Placeholder model pending calibration and clinical sign-off. Decision support for a clinician; not a diagnosis.</p>
   `;
 }
 
@@ -253,8 +270,12 @@ $("copyLink").addEventListener("click", async () => {
 $("newBtn").addEventListener("click", openModal);
 $("modalCancel").addEventListener("click", closeModal);
 $("modalDone").addEventListener("click", closeModal);
+$("search").addEventListener("input", (e) => {
+  query = e.target.value;
+  renderList();
+});
 
-// Event delegation for the dynamic list.
+// Event delegation for the dynamic table.
 $("list").addEventListener("click", async (e) => {
   const view = e.target.closest("[data-view]");
   if (view) return void showDetail(view.getAttribute("data-view"));
@@ -288,7 +309,6 @@ function showApp() {
   app.hidden = false;
   detail.hidden = true;
   dashboard.hidden = false;
-  $("logout").hidden = !isLive();
   void load();
 }
 
@@ -314,9 +334,7 @@ $("logout").addEventListener("click", () => {
 
 async function init() {
   await loadConfig();
-  $("signinNote").textContent = isLive()
-    ? "Secure clinician access."
-    : "Prototype — dev mode.";
+  $("signinNote").textContent = isLive() ? "Secure clinician access." : "Prototype — dev mode.";
   if (isLive()) {
     if (isLoggedIn()) showApp();
     else showSignin();

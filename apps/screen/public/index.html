@@ -3,37 +3,45 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#165dff" />
+    <meta name="theme-color" content="#f4f2ee" />
     <title>Cognivia — Cognitive Screening</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/screen/styles.css" />
   </head>
   <body>
     <header class="topbar">
-      <div class="brand"><span class="brand__mark" aria-hidden="true">✛</span> Cognivia</div>
-      <div class="brand__tag">Cognitive screening</div>
+      <div class="logo">
+        <span class="logo__mark" aria-hidden="true"><i class="logo__v"></i><i class="logo__h"></i></span>
+        <span class="logo__word">Cognivia</span>
+      </div>
+      <span class="tag">Cognitive screening</span>
     </header>
 
     <main class="wrap">
       <!-- Invalid / used link -->
-      <section id="invalid" class="card center" hidden>
-        <h1 class="h1">This link isn't available</h1>
-        <p class="muted">It may have already been completed or is no longer valid. Please contact your clinic for a new link.</p>
+      <section id="invalid" class="screen" hidden>
+        <div class="body"><div class="col">
+          <div class="card center">
+            <h1 class="h1">This link isn't available</h1>
+            <p class="lead">It may have already been completed or is no longer valid. Please contact your clinic for a new link.</p>
+          </div>
+        </div></div>
       </section>
 
       <!-- Questionnaire -->
-      <section id="quiz" class="quiz" hidden>
-        <div class="progress"><div id="bar" class="progress__bar"></div></div>
-        <div id="stepBody" class="card"></div>
-        <div class="nav">
-          <button id="backBtn" class="btn btn--ghost" type="button" hidden>Back</button>
-          <button id="nextBtn" class="btn btn--primary" type="button">Continue</button>
-        </div>
+      <section id="quiz" class="screen" hidden>
+        <div class="progresswrap"><div class="progress"><div id="bar" class="progress__bar"></div></div></div>
+        <div class="body"><div class="col">
+          <div id="stepBody" class="card"></div>
+          <div class="nav">
+            <button id="backBtn" class="btn btn--ghost" type="button" hidden>Back</button>
+            <button id="nextBtn" class="btn btn--primary" type="button">Continue</button>
+          </div>
+          <p class="foot">Screening only — not a diagnosis. Your answers go to your care team to review with you.</p>
+        </div></div>
       </section>
-
-      <p class="foot muted small">Screening only — not a diagnosis. Your answers go to your care team to review with you.</p>
     </main>
 
     <script type="module" src="/screen/app.js"></script>

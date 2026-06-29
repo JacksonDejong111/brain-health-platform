@@ -3,19 +3,22 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#eef1f6" />
-    <title>Cognivia — Clinician Portal</title>
+    <meta name="theme-color" content="#1e2836" />
+    <title>Cognivia — Clinician Workspace</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/clinic/styles.css" />
   </head>
   <body>
     <!-- Sign in -->
     <section id="signin" class="signin" hidden>
       <div class="signin__card">
-        <div class="brand brand--lg"><span class="brand__mark" aria-hidden="true">✛</span> Cognivia</div>
-        <p class="signin__sub">Clinician portal · cognitive screening</p>
+        <div class="logo logo--lg">
+          <span class="logo__mark" aria-hidden="true"><i class="logo__v"></i><i class="logo__h"></i></span>
+          <span class="logo__word">Cognivia</span>
+        </div>
+        <p class="signin__sub">Clinician workspace · cognitive screening</p>
         <form id="loginForm" class="form">
           <label class="field"><span>Email</span>
             <input id="email" type="email" autocomplete="username" required /></label>
@@ -28,49 +31,58 @@
       <p id="signinNote" class="muted small"></p>
     </section>
 
-    <!-- App shell -->
+    <!-- App shell: dark sidebar + main -->
     <div id="app" class="shell" hidden>
-      <header class="nav">
-        <div class="nav__pill">
-          <div class="brand"><span class="brand__mark" aria-hidden="true">✛</span> Cognivia</div>
-          <span class="nav__divide" aria-hidden="true"></span>
-          <nav class="nav__items">
-            <span class="nav__item nav__item--on">
-              <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M3 11l9-8 9 8" /><path d="M5 10v10h14V10" /></svg>
-              Dashboard
-            </span>
-          </nav>
+      <aside class="side">
+        <div class="logo">
+          <span class="logo__mark" aria-hidden="true"><i class="logo__v"></i><i class="logo__h"></i></span>
+          <span class="logo__word">Cognivia</span>
         </div>
-        <div class="nav__user">
-          <div id="avatar" class="avatar" aria-hidden="true">C</div>
-          <div class="nav__who"><span id="whoName" class="nav__name">Clinician</span><span class="nav__role">Care team</span></div>
-          <button id="logout" class="iconbtn" type="button" title="Sign out" aria-label="Sign out">
-            <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="M16 17l5-5-5-5" /><path d="M21 12H9" /></svg>
-          </button>
-        </div>
-      </header>
-
-      <!-- Dashboard -->
-      <main id="dashboard" class="page" hidden>
-        <div class="page__head">
-          <div>
-            <h1 class="page__title">Patient screenings</h1>
-            <p class="muted">Send a patient a secure link before their visit. Completed screenings appear here with an analysis.</p>
+        <div class="side__label">Workspace</div>
+        <nav class="side__nav">
+          <span class="navitem navitem--on">
+            <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>
+            Dashboard
+          </span>
+        </nav>
+        <div class="side__profile">
+          <div id="avatar" class="side__avatar" aria-hidden="true">C</div>
+          <div class="side__who">
+            <div id="whoName" class="side__name">Clinician</div>
+            <div class="side__sub">Care team</div>
           </div>
-          <button id="newBtn" class="btn btn--primary" type="button">
-            <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M12 5v14" /><path d="M5 12h14" /></svg>
-            New screening
+          <button id="logout" class="side__signout" type="button" title="Sign out" aria-label="Sign out">
+            <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
           </button>
         </div>
-        <section id="list" class="list" aria-live="polite"><p class="muted">Loading…</p></section>
-      </main>
+      </aside>
 
-      <!-- Detail / analysis -->
-      <main id="detail" class="page" hidden>
-        <button id="backBtn" class="link link--back" type="button">
-          <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg> All patients
-        </button>
-        <div id="detailBody"></div>
+      <main class="main">
+        <!-- Dashboard -->
+        <section id="dashboard" hidden>
+          <div class="head">
+            <div>
+              <h1 class="h1">Patient screenings</h1>
+              <p class="sub">Send a patient a secure link before their visit. Completed screenings appear here with an analysis.</p>
+            </div>
+            <div class="head__actions">
+              <input id="search" class="search" type="search" placeholder="Search patients" aria-label="Search patients" />
+              <button id="newBtn" class="btn btn--primary" type="button">
+                <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+                New screening
+              </button>
+            </div>
+          </div>
+          <section id="list" class="list" aria-live="polite"><p class="muted">Loading…</p></section>
+        </section>
+
+        <!-- Detail / analysis -->
+        <section id="detail" hidden>
+          <button id="backBtn" class="link link--back" type="button">
+            <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg> All patients
+          </button>
+          <div id="detailBody"></div>
+        </section>
       </main>
     </div>
 
@@ -91,7 +103,7 @@
         <div id="linkBox" class="linkbox" hidden>
           <p class="muted small">Secure link — send this to the patient. It opens the questionnaire (no login needed).</p>
           <div class="linkbox__row">
-            <input id="linkInput" class="linkbox__input" type="text" readonly />
+            <input id="linkInput" class="linkbox__input mono" type="text" readonly />
             <button id="copyLink" class="btn btn--primary btn--sm" type="button">Copy</button>
           </div>
           <button id="modalDone" class="btn btn--ghost btn--block" type="button">Done</button>
