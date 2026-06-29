@@ -16,7 +16,10 @@
         <span class="logo__mark" aria-hidden="true"><i class="logo__v"></i><i class="logo__h"></i></span>
         <span class="logo__word">Cognivia</span>
       </div>
-      <span class="tag">Cognitive screening</span>
+      <div class="topbar__right">
+        <span class="tag" data-i18n="tag">Cognitive screening</span>
+        <select id="lang" class="langsel" aria-label="Language"></select>
+      </div>
     </header>
 
     <main class="wrap">
@@ -24,8 +27,8 @@
       <section id="invalid" class="screen" hidden>
         <div class="body"><div class="col">
           <div class="card center">
-            <h1 class="h1">This link isn't available</h1>
-            <p class="lead">It may have already been completed or is no longer valid. Please contact your clinic for a new link.</p>
+            <h1 class="h1" data-i18n="invalidTitle">This link isn't available</h1>
+            <p class="lead" data-i18n="invalidBody">It may have already been completed or is no longer valid. Please contact your clinic for a new link.</p>
           </div>
         </div></div>
       </section>
@@ -39,7 +42,7 @@
             <button id="backBtn" class="btn btn--ghost" type="button" hidden>Back</button>
             <button id="nextBtn" class="btn btn--primary" type="button">Continue</button>
           </div>
-          <p class="foot">Screening only — not a diagnosis. Your answers go to your care team to review with you.</p>
+          <p class="foot" data-i18n="foot">Screening only — not a diagnosis. Your answers go to your care team to review with you.</p>
         </div></div>
       </section>
     </main>

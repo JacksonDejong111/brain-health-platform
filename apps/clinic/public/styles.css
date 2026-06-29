@@ -52,7 +52,7 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .signin .logo__mark { background: var(--primary); }
 
 /* ---- Buttons ---- */
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 38px; padding: 0 16px; font: 600 14px var(--sans); border: 1px solid transparent; border-radius: var(--r-control); cursor: pointer; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 38px; padding: 0 16px; font: 600 14px var(--sans); white-space: nowrap; border: 1px solid transparent; border-radius: var(--r-control); cursor: pointer; }
 .btn--primary { background: var(--primary); color: #fff; }
 .btn--primary:hover { background: #27405d; }
 .btn--primary:disabled { opacity: 0.5; cursor: default; }
