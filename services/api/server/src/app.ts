@@ -1046,11 +1046,10 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   if (clinicianClientDir) registerStaticClient(app, clinicianClientDir, "/clinician-app");
   if (clinicClientDir) registerStaticClient(app, clinicClientDir, "/clinic");
   if (screenClientDir) registerStaticClient(app, screenClientDir, "/screen");
-  if (demoClientDir) {
-    registerStaticClient(app, demoClientDir, "/demo");
-    // Root → the demo hub, so a reviewer opens one URL and walks every surface from there.
-    app.get("/", (_req, reply) => reply.redirect("/demo"));
-  }
+  // The demo hub + old benefit-platform surfaces stay served but dormant (not maintained).
+  if (demoClientDir) registerStaticClient(app, demoClientDir, "/demo");
+  // The product is the clinical workspace — the site root lands there.
+  if (clinicClientDir) app.get("/", (_req, reply) => reply.redirect("/clinic"));
 
   return app;
 }
