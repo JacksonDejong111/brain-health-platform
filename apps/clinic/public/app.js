@@ -49,6 +49,42 @@ const ageFromDob = (dob) => {
   return a;
 };
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const decOf = (n) => { const s = String(n); const i = s.indexOf("."); return i < 0 ? 0 : s.length - i - 1; };
+const prefersReduce = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// Animate the analysis page when it opens: count every [data-count] up to its value, and fill the
+// gauge arc. Respects prefers-reduced-motion (jumps straight to final values).
+function animateDetail() {
+  const root = $("detailBody");
+  const reduce = prefersReduce();
+  // Gauge arc: empty -> value (CSS transitions stroke-dashoffset). Double rAF so the 100 paints first.
+  root.querySelectorAll(".gaugearc__val[data-fill]").forEach((el) => {
+    const f = el.getAttribute("data-fill");
+    if (reduce) { el.style.strokeDashoffset = f; return; }
+    requestAnimationFrame(() => requestAnimationFrame(() => { el.style.strokeDashoffset = f; }));
+  });
+  // Count-ups.
+  root.querySelectorAll("[data-count]").forEach((el) => {
+    const target = parseFloat(el.getAttribute("data-count"));
+    if (!isFinite(target)) return;
+    const dec = parseInt(el.getAttribute("data-count-dec") || "0", 10);
+    const pre = el.getAttribute("data-count-prefix") || "";
+    const suf = el.getAttribute("data-count-suffix") || "";
+    const fmt = (v) => `${pre}${v.toFixed(dec)}${suf}`;
+    if (reduce || target === 0) { el.textContent = fmt(target); return; }
+    const dur = 750;
+    const ease = (x) => 1 - Math.pow(1 - x, 3);
+    let start = null;
+    const step = (ts) => {
+      if (start == null) start = ts;
+      const x = Math.min(1, (ts - start) / dur);
+      el.textContent = fmt(target * ease(x));
+      if (x < 1) requestAnimationFrame(step);
+      else el.textContent = fmt(target);
+    };
+    requestAnimationFrame(step);
+  });
+}
 const initials = (s) =>
   String(s || "?").replace(/[^a-zA-Z ]/g, " ").trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase() || "?";
 
@@ -63,16 +99,17 @@ function riskBar(prob, b) {
   </div>`;
 }
 // Semicircle "speedometer" arc gauge — rounded caps, our risk colorway. pathLength=100 lets the
-// dash offset map directly to the percentage.
+// dash offset map directly to the percentage. Rendered EMPTY (offset 100) with data-fill = target so
+// animateDetail() can transition it to value; the % counts up via data-count.
 function gaugeArc(prob, color) {
   const p = Math.round((Number(prob) || 0) * 100);
   const d = "M6 52 A44 44 0 0 1 94 52";
   return `<div class="gaugearc">
     <svg class="gaugearc__svg" viewBox="0 0 100 58" aria-hidden="true">
       <path class="gaugearc__track" d="${d}" pathLength="100"></path>
-      <path class="gaugearc__val" d="${d}" pathLength="100" style="stroke:${color};stroke-dashoffset:${100 - p}"></path>
+      <path class="gaugearc__val" d="${d}" pathLength="100" data-fill="${100 - p}" style="stroke:${color};stroke-dashoffset:100"></path>
     </svg>
-    <div class="gaugearc__center"><span class="gauge__pct">${p}%</span><span class="gauge__cap">${esc(t("gaugeCap"))}</span></div>
+    <div class="gaugearc__center"><span class="gauge__pct" data-count="${p}" data-count-suffix="%">0%</span><span class="gauge__cap">${esc(t("gaugeCap"))}</span></div>
   </div>`;
 }
 
@@ -405,6 +442,7 @@ async function showDetail(id) {
     }
     currentDetail = await res.json();
     body.innerHTML = renderDetail(currentDetail);
+    animateDetail();
   } catch {
     body.innerHTML = emptyCard(t("errReachTitle"), esc(t("errReachBody")));
   }
@@ -474,9 +512,11 @@ function renderDetail(s) {
   const tr = r.trace || {};
   const p = Math.round((Number(r.postTestProb) || 0) * 100);
   const factors = (tr.factors || [])
-    .map((f) => `<li><span>${esc(f.label)}</span><span class="mono">×${f.multiplier}</span></li>`).join("");
+    .map((f) => `<li><span>${esc(f.label)}</span><span class="mono" data-count="${f.multiplier}" data-count-prefix="×" data-count-dec="${decOf(f.multiplier)}">×0</span></li>`).join("");
   const signals = (tr.signals || [])
-    .map((g) => `<li><span>${esc(g.label)}</span><span class="mono">×${g.lr}</span></li>`).join("");
+    .map((g) => `<li><span>${esc(g.label)}</span><span class="mono" data-count="${g.lr}" data-count-prefix="×" data-count-dec="${decOf(g.lr)}">×0</span></li>`).join("");
+  // Count-up span for a percent value (or em-dash when missing).
+  const pctSpan = (v) => (v != null ? `<span class="mono" data-count="${v}" data-count-dec="${decOf(v)}" data-count-suffix="%">0%</span>` : `<span class="mono">—</span>`);
   const ageBand = tr.ageBand || "—";
 
   // ---- Component scores (the primary clinical read) ----
@@ -485,15 +525,15 @@ function renderDetail(s) {
   if (mem) {
     const patternKey = { intact: "memIntact", retrieval: "memRetrieval", storage: "memStorage" }[mem.pattern];
     const enc = typeof mem.encoding === "number" ? ` · ${esc(t("detMemEncoded", { n: mem.encoding }))}` : "";
-    tiles.push(`<div class="dstat"><div class="microlabel">${esc(t("detMemory"))}</div><div class="dstat__v">${mem.totalRecall}/${mem.max}</div><div class="dstat__h">${esc(t(patternKey))} · ${esc(t("detMemFree", { n: mem.freeRecall }))}${enc}</div></div>`);
+    tiles.push(`<div class="dstat"><div class="microlabel">${esc(t("detMemory"))}</div><div class="dstat__v"><span data-count="${mem.totalRecall}">0</span>/${mem.max}</div><div class="dstat__h">${esc(t(patternKey))} · ${esc(t("detMemFree", { n: mem.freeRecall }))}${enc}</div></div>`);
   } else if (r.recall) {
     // Backward compatibility with screenings scored before the Five-Word Test.
-    tiles.push(`<div class="dstat"><div class="microlabel">${esc(t("detRecall"))}</div><div class="dstat__v">${r.recall.correct}/${r.recall.total}</div><div class="dstat__h">${esc(t("detRecallHint"))}</div></div>`);
+    tiles.push(`<div class="dstat"><div class="microlabel">${esc(t("detRecall"))}</div><div class="dstat__v"><span data-count="${r.recall.correct}">0</span>/${r.recall.total}</div><div class="dstat__h">${esc(t("detRecallHint"))}</div></div>`);
   }
   const flu = r.fluency;
   if (flu) {
     const bandKey = { within: "fluencyWithin", borderline: "fluencyBorderline", below: "fluencyBelow" }[flu.band];
-    tiles.push(`<div class="dstat"><div class="microlabel">${esc(t("detFluency"))}</div><div class="dstat__v">${flu.count}</div><div class="dstat__h">${esc(t(bandKey))} · ${esc(t("fluencyExpected", { n: flu.expectedMean }))}</div></div>`);
+    tiles.push(`<div class="dstat"><div class="microlabel">${esc(t("detFluency"))}</div><div class="dstat__v"><span data-count="${flu.count}">0</span></div><div class="dstat__h">${esc(t(bandKey))} · ${esc(t("fluencyExpected", { n: flu.expectedMean }))}</div></div>`);
   }
   if (r.mood) {
     tiles.push(`<div class="dstat"><div class="microlabel">${esc(t("detMood"))}</div><div class="dstat__v">${r.mood.positive ? "PHQ-2 +" : "PHQ-2 −"}</div><div class="dstat__h">PHQ-2 ${r.mood.phq2}/6</div></div>`);
@@ -548,11 +588,11 @@ function renderDetail(s) {
       <div class="section">${esc(t("detHowTitle"))}</div>
       <p class="sub" style="margin-top:6px">${esc(t("detHowSub"))}</p>
       <div class="bd">
-        <div class="bd__step"><span>${esc(t("detBaseline"))}</span><span class="mono">${tr.baselinePercent != null ? tr.baselinePercent + "%" : "—"}</span></div>
+        <div class="bd__step"><span>${esc(t("detBaseline"))}</span>${pctSpan(tr.baselinePercent)}</div>
         ${factors ? `<div class="bd__h">${esc(t("detRiskFactors"))}</div><ul class="bd__list">${factors}</ul>` : ""}
-        <div class="bd__step"><span>${esc(t("detPreEst"))}</span><span class="mono">${tr.preTestPercent != null ? tr.preTestPercent + "%" : "—"}</span></div>
+        <div class="bd__step"><span>${esc(t("detPreEst"))}</span>${pctSpan(tr.preTestPercent)}</div>
         ${signals ? `<div class="bd__h">${esc(t("detSignals"))}</div><ul class="bd__list">${signals}</ul>` : ""}
-        <div class="bd__step bd__step--final"><span>${esc(t("detPostEst"))}</span><span class="mono">${tr.postTestPercent != null ? tr.postTestPercent + "%" : p + "%"}</span></div>
+        <div class="bd__step bd__step--final"><span>${esc(t("detPostEst"))}</span>${pctSpan(tr.postTestPercent != null ? tr.postTestPercent : p)}</div>
       </div>
     </div>
 
@@ -695,7 +735,10 @@ function applyLang() {
   applyStatic();
   setSigninNote();
   if (!dashboard.hidden) renderView();
-  if (!detail.hidden && currentDetail) $("detailBody").innerHTML = renderDetail(currentDetail);
+  if (!detail.hidden && currentDetail) {
+    $("detailBody").innerHTML = renderDetail(currentDetail);
+    animateDetail();
+  }
 }
 document.querySelector(".side__nav").addEventListener("click", (e) => {
   if (e.target.closest("[data-nav-action='add']")) return void openModal();
