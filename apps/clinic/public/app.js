@@ -299,6 +299,43 @@ async function showDetail(id) {
   }
 }
 
+// Patient's raw questionnaire answers, mapped to localized labels (clinician's language).
+function qaPanel(a) {
+  if (!a || typeof a !== "object") return "";
+  const NR = t("vNR");
+  const MAP = {
+    sex: { F: "vFemale", M: "vMale", other: "vSexOther" },
+    memoryConcern: { none: "vNone", mild: "vMild", definite: "vMarked" },
+    familyHistory: { yes: "vYes", no: "vNo" },
+    functionalDifficulty: { none: "vNoDiff", one: "vOneArea", multi: "vSeveral" },
+    hearing: { ok: "vHearOk", untreated: "vHearReduced" },
+  };
+  const val = (field, raw) => (MAP[field] && MAP[field][raw] ? t(MAP[field][raw]) : NR);
+  const conditions = Array.isArray(a.conditions) && a.conditions.length
+    ? a.conditions.map((c) => (c === "hypertension" ? t("vHtn") : c === "diabetes" ? t("vDiabetes") : String(c))).join(", ")
+    : t("vNone");
+  const words = Array.isArray(a.recalledWords)
+    ? a.recalledWords.map((w) => (w && String(w).trim() ? String(w) : "—")).join(", ")
+    : NR;
+  const phq = (v) => (typeof v === "number" ? `${v}/3` : NR);
+  const rows = [
+    [t("qaSex"), val("sex", a.sex)],
+    [t("qaEducation"), typeof a.educationYears === "number" ? String(a.educationYears) : NR],
+    [t("qaMemory"), val("memoryConcern", a.memoryConcern)],
+    [t("qaFamily"), val("familyHistory", a.familyHistory)],
+    [t("qaFunctional"), val("functionalDifficulty", a.functionalDifficulty)],
+    [t("qaConditions"), conditions],
+    [t("qaHearing"), val("hearing", a.hearing)],
+    [t("qaPhqInterest"), phq(a.phq2LittleInterest)],
+    [t("qaPhqLow"), phq(a.phq2Down)],
+    [t("qaWords"), words],
+  ];
+  const lis = rows.map(([k, v]) => `<li><span>${esc(k)}</span><span class="qa__v">${esc(String(v))}</span></li>`).join("");
+  return `<div class="card"><div class="section">${esc(t("qaTitle"))}</div>
+    <p class="sub" style="margin-top:6px">${esc(t("qaSub"))}</p>
+    <ul class="qa">${lis}</ul></div>`;
+}
+
 function renderDetail(s) {
   const r = s.result || {};
   const b = bandOf(r.tier);
@@ -359,6 +396,8 @@ function renderDetail(s) {
         <div class="bd__step bd__step--final"><span>${esc(t("detPostEst"))}</span><span class="mono">${tr.postTestPercent != null ? tr.postTestPercent + "%" : p + "%"}</span></div>
       </div>
     </div>
+
+    ${qaPanel(s.answers)}
 
     <p class="muted small" style="margin-top:16px">${esc(t("detPlaceholder"))}</p>
   `;

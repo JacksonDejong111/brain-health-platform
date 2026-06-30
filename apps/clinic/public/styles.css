@@ -136,6 +136,12 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .recent__id { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .recent .ptile { width: 30px; height: 30px; font-size: 11px; }
 .setlist { display: flex; flex-direction: column; gap: 16px; }
+
+/* ---- Questionnaire responses (per-patient analysis) ---- */
+.qa { list-style: none; margin: 14px 0 0; padding: 0; }
+.qa li { display: flex; justify-content: space-between; gap: 16px; padding: 11px 0; border-bottom: 1px solid var(--row-divider); font: 400 14px var(--sans); color: var(--text-muted); }
+.qa li:last-child { border-bottom: none; }
+.qa__v { font: 600 14px var(--sans); color: var(--text); text-align: right; }
 .set__role { font: 600 16px var(--sans); color: var(--text); margin-top: 10px; }
 @media (max-width: 720px) { .ovgrid { grid-template-columns: 1fr; } }
 
