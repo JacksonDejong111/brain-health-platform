@@ -395,13 +395,9 @@ function calendarCard() {
     const k = dayKey(dd);
     const c = counts[k];
     const cls = `cal__cell${dd.getTime() === now.getTime() ? " cal__cell--today" : ""}${calDayKey === k ? " cal__cell--sel" : ""}${c ? " cal__cell--has" : ""}`;
-    if (c) {
-      const n = c.due + c.overdue;
-      const dot = `<i class="cal__dot${c.overdue ? " cal__dot--over" : ""}"></i>`;
-      cells += `<button class="${cls}" type="button" data-cal-day="${k}" title="${esc(t("calDue", { n }))}">${d}${dot}</button>`;
-    } else {
-      cells += `<span class="${cls}">${d}</span>`;
-    }
+    const dot = c ? `<i class="cal__dot${c.overdue ? " cal__dot--over" : ""}"></i>` : "";
+    const title = c ? ` title="${esc(t("calDue", { n: c.due + c.overdue }))}"` : "";
+    cells += `<button class="${cls}" type="button" data-cal-day="${k}"${title}>${d}${dot}</button>`;
   }
   return `<div class="card railcard">
     <div class="cal__head"><button class="cal__nav" type="button" data-cal="prev" aria-label="Previous month">‹</button><span class="cal__month">${esc(monthName)}</span><button class="cal__nav" type="button" data-cal="next" aria-label="Next month">›</button></div>
