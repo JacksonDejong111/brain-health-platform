@@ -449,39 +449,61 @@ function completionCard(rate, completed, total) {
 // HTML overlays (an SVG circle would distort under preserveAspectRatio="none"). Hover reads each day.
 const TREND_PAD_T = 6, TREND_PAD_B = 6, TREND_H = 52; // viewBox units; geometry shared with wireTrend
 let trendRange = 30; // days: 10 | 30 | 180 | 365
-function trendCard(done) {
+// Bucket completed screenings over the selected range: daily (≤30d), weekly (≤180d) or monthly (1y).
+function trendData(done) {
   const days = trendRange;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const start = new Date(today);
-  start.setDate(today.getDate() - (days - 1));
-  const counts = new Array(days).fill(0);
-  const idx = {};
-  for (let i = 0; i < days; i++) {
-    const d = new Date(start);
-    d.setDate(start.getDate() + i);
-    idx[`${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`] = i;
+  const lang = getLang();
+  const DAY = 86400000;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  let unit, n;
+  if (days <= 30) { unit = "day"; n = days; }
+  else if (days <= 180) { unit = "week"; n = Math.ceil(days / 7); }
+  else { unit = "month"; n = 12; }
+  // Bucket end-points, oldest -> newest, aligned so the last bucket includes today.
+  const ends = [];
+  for (let i = 0; i < n; i++) {
+    let d;
+    if (unit === "day") { d = new Date(today); d.setDate(today.getDate() - (n - 1 - i)); }
+    else if (unit === "week") { d = new Date(today); d.setDate(today.getDate() - (n - 1 - i) * 7); }
+    else { d = new Date(today.getFullYear(), today.getMonth() - (n - 1 - i), 1); }
+    ends.push(d);
   }
+  const counts = new Array(n).fill(0);
   for (const s of done) {
     const c = s.completedAt ? new Date(s.completedAt) : null;
     if (!c || isNaN(c)) continue;
-    const key = `${c.getFullYear()}-${c.getMonth()}-${c.getDate()}`;
-    if (key in idx) counts[idx[key]]++;
+    c.setHours(0, 0, 0, 0);
+    let i;
+    if (unit === "day") i = (n - 1) - Math.round((today - c) / DAY);
+    else if (unit === "week") i = (n - 1) - Math.floor((today - c) / DAY / 7);
+    else i = (n - 1) - ((today.getFullYear() * 12 + today.getMonth()) - (c.getFullYear() * 12 + c.getMonth()));
+    if (i >= 0 && i < n) counts[i]++;
   }
-  const max = Math.max(1, ...counts);
+  const labelOf = (d) => (unit === "month"
+    ? d.toLocaleDateString(lang, { month: "short", year: "numeric" })
+    : d.toLocaleDateString(lang, { month: "short", day: "numeric" }));
+  return {
+    counts,
+    labels: ends.map(labelOf),
+    axisStart: labelOf(ends[0]),
+    axisMid: labelOf(ends[Math.floor(n / 2)]),
+    axisEnd: labelOf(ends[n - 1]),
+  };
+}
+function trendCard(done) {
+  const { counts, labels, axisStart, axisMid, axisEnd } = trendData(done);
+  const n = counts.length, max = Math.max(1, ...counts);
   const W = 100, plotH = TREND_H - TREND_PAD_T - TREND_PAD_B;
-  const xAt = (i) => (days === 1 ? 0 : (i / (days - 1)) * W);
+  const xAt = (i) => (n === 1 ? 0 : (i / (n - 1)) * W);
   const yAt = (v) => TREND_PAD_T + (1 - v / max) * plotH;
   const line = counts.map((v, i) => `${xAt(i).toFixed(2)},${yAt(v).toFixed(2)}`).join(" ");
   const base = (TREND_PAD_T + plotH).toFixed(2);
   const area = `0,${base} ${line} ${W},${base}`;
-  const fmtDay = (d) => d.toLocaleDateString(getLang(), { month: "short", day: "numeric" });
-  const mid = new Date(start); mid.setDate(start.getDate() + Math.floor(days / 2));
   const ranges = [[10, "r10"], [30, "r30"], [180, "r6m"], [365, "r1y"]];
-  const seg = ranges.map(([d, k]) => `<button class="trseg__b${d === days ? " trseg__b--on" : ""}" data-range="${d}" type="button">${esc(t(k))}</button>`).join("");
+  const seg = ranges.map(([d, k]) => `<button class="trseg__b${d === trendRange ? " trseg__b--on" : ""}" data-range="${d}" type="button">${esc(t(k))}</button>`).join("");
   return `<div class="card" id="trendCard">
     <div class="trend__head"><div class="microlabel">${esc(t("repOverTime"))}</div><div class="trseg">${seg}</div></div>
-    <div class="trend" data-counts='${JSON.stringify(counts)}' data-start="${start.toISOString()}">
+    <div class="trend" data-counts='${JSON.stringify(counts)}' data-labels='${JSON.stringify(labels)}'>
       <svg class="trend__svg" viewBox="0 0 ${W} ${TREND_H}" preserveAspectRatio="none" aria-hidden="true">
         <defs><linearGradient id="trendGrad" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stop-color="var(--primary)" stop-opacity="0.20"></stop>
@@ -494,17 +516,19 @@ function trendCard(done) {
       <div class="trend__dot"></div>
       <div class="trend__tip" hidden></div>
     </div>
-    <div class="trend__axis"><span>${esc(fmtDay(start))}</span><span>${esc(fmtDay(mid))}</span><span>${esc(fmtDay(today))}</span></div>
+    <div class="trend__axis"><span>${esc(axisStart)}</span><span>${esc(axisMid)}</span><span>${esc(axisEnd)}</span></div>
   </div>`;
 }
-// Position the resting dot at the latest day + wire hover read-out (date + count for the hovered day).
+// Resting dot on the latest bucket + hover read-out (bucket label + count).
 function wireTrend() {
   const el = $("list").querySelector(".trend");
   if (!el) return;
-  let counts;
-  try { counts = JSON.parse(el.getAttribute("data-counts") || "[]"); } catch { return; }
+  let counts, labels;
+  try {
+    counts = JSON.parse(el.getAttribute("data-counts") || "[]");
+    labels = JSON.parse(el.getAttribute("data-labels") || "[]");
+  } catch { return; }
   if (!counts.length) return;
-  const start = new Date(el.getAttribute("data-start"));
   const max = Math.max(1, ...counts);
   const cursor = el.querySelector(".trend__cursor");
   const dot = el.querySelector(".trend__dot");
@@ -516,20 +540,19 @@ function wireTrend() {
     const yPx = (TREND_PAD_T / TREND_H) * h + (1 - counts[i] / max) * (plotFrac * h);
     dot.style.left = `${xPct}%`;
     dot.style.top = `${yPx}px`;
-    return { xPct, yPx };
+    return xPct;
   };
-  let last = counts.length - 1;
-  place(last); // resting dot on the latest value
+  const last = counts.length - 1;
+  place(last);
   el.addEventListener("mousemove", (e) => {
     const r = el.getBoundingClientRect();
     const fx = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
     const i = Math.round(fx * (counts.length - 1));
-    const { xPct } = place(i);
-    const d = new Date(start); d.setDate(start.getDate() + i);
+    const xPct = place(i);
     cursor.hidden = tip.hidden = false;
     cursor.style.left = `${xPct}%`;
     tip.style.left = `${Math.min(92, Math.max(8, xPct))}%`;
-    tip.textContent = `${d.toLocaleDateString(getLang(), { month: "short", day: "numeric" })}: ${counts[i]}`;
+    tip.textContent = `${labels[i]}: ${counts[i]}`;
   });
   el.addEventListener("mouseleave", () => { cursor.hidden = tip.hidden = true; place(last); });
 }
