@@ -39,6 +39,17 @@ const PROFILES = [
   { name: "Henry Abbott", dob: "1953-02-19", awaiting: true },
 ];
 
+// Patients with several visits, to demo the trend chart + confirmed-decline flag. Risk factors stay
+// constant; recall/fluency change across visits. (All complete "now" — see note in main.)
+const LONGITUDINAL = [
+  // Declining: free recall 5 -> 3 -> 2, fluency 20 -> 14 -> 9  => triggers the decline flag.
+  { name: "Walter Brennan", dob: "1946-04-10", sex: "M", edu: 12, concern: "mild", famhx: "yes", func: "one", cond: ["hypertension"], hearing: "ok", phqA: 0, phqB: 0,
+    visits: [{ free: 5, cued: 0, animals: 20 }, { free: 3, cued: 0, animals: 14 }, { free: 2, cued: 0, animals: 9 }] },
+  // Stable: recall 5/5/4, fluency steady => no decline flag.
+  { name: "Grace Tan", dob: "1951-09-02", sex: "F", edu: 16, concern: "none", famhx: "no", func: "none", cond: [], hearing: "ok", phqA: 0, phqB: 0,
+    visits: [{ free: 5, cued: 0, animals: 22 }, { free: 5, cued: 0, animals: 21 }, { free: 4, cued: 0, animals: 20 }] },
+];
+
 async function getAuth() {
   if (process.env.SEED_BEARER) return { Authorization: `Bearer ${process.env.SEED_BEARER}` };
 
@@ -106,33 +117,58 @@ async function main() {
       continue;
     }
 
-    // Fetch the patient's Five-Word Test form, then answer it to the configured performance.
-    const spec = await (await fetch(`${BASE}/screening/${token}`)).json();
-    const words = spec.words.en;
-    const free = words.map((w, i) => (i < p.free ? w : ""));
-    const cued = words.map((w, i) => (i >= p.free && i - p.free < p.cued ? w : ""));
-    const payload = {
-      sex: p.sex, educationYears: p.edu, memoryConcern: p.concern, familyHistory: p.famhx,
-      functionalDifficulty: p.func, conditions: p.cond, hearing: p.hearing,
-      phq2LittleInterest: p.phqA, phq2Down: p.phqB,
-      immediateCued: words.slice(), freeRecall: free, delayedCued: cued,
-      fluencyAnimals: ANIMALS.slice(0, p.animals), lang: "en",
-    };
-    const submit = await fetch(`${BASE}/screening/${token}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    if (submit.ok) {
+    if (await completeScreening(token, p, {})) {
       console.log(`✓ ${p.name} — completed`);
       completed++;
     } else {
-      console.error(`✗ submit failed for ${p.name}: ${submit.status} ${await submit.text()}`);
+      console.error(`✗ submit failed for ${p.name}`);
       failed++;
     }
   }
 
+  // Longitudinal patients: multiple visits so the trend chart + decline flag are demoable.
+  // (All visits complete "now" — true backdated dates need direct DB access; the trend shape + decline
+  // flag still render from the per-visit scores.)
+  for (const p of LONGITUDINAL) {
+    const created = await fetch(`${BASE}/clinic/screenings`, {
+      method: "POST",
+      headers: { ...auth, "content-type": "application/json" },
+      body: JSON.stringify({ patientLabel: p.name, patientDob: p.dob }),
+    });
+    if (!created.ok) { console.error(`✗ create failed for ${p.name}: ${created.status}`); failed++; continue; }
+    const { token, patientId } = await created.json();
+    let visits = (await completeScreening(token, p, p.visits[0])) ? 1 : 0;
+    for (let i = 1; i < p.visits.length; i++) {
+      const re = await fetch(`${BASE}/clinic/patients/${patientId}/screen`, { method: "POST", headers: auth });
+      if (!re.ok) break;
+      if (await completeScreening((await re.json()).token, p, p.visits[i])) visits++;
+    }
+    console.log(`✓ ${p.name} — ${visits} visits`);
+    completed += visits;
+  }
+
   console.log(`\nDone. ${completed} completed, ${awaiting} awaiting, ${failed} failed. Open /clinic to view.`);
+}
+
+// Complete a screening's Five-Word Test to a given performance (perf overrides the profile defaults).
+async function completeScreening(token, p, perf) {
+  const spec = await (await fetch(`${BASE}/screening/${token}`)).json();
+  const words = spec.words.en;
+  const free = Number.isInteger(perf.free) ? perf.free : p.free;
+  const cuedN = Number.isInteger(perf.cued) ? perf.cued : p.cued;
+  const animals = Number.isInteger(perf.animals) ? perf.animals : p.animals;
+  const payload = {
+    sex: p.sex, educationYears: p.edu, memoryConcern: p.concern, familyHistory: p.famhx,
+    functionalDifficulty: p.func, conditions: p.cond, hearing: p.hearing,
+    phq2LittleInterest: p.phqA, phq2Down: p.phqB,
+    immediateCued: words.slice(),
+    freeRecall: words.map((w, i) => (i < free ? w : "")),
+    delayedCued: words.map((w, i) => (i >= free && i - free < cuedN ? w : "")),
+    fluencyAnimals: ANIMALS.slice(0, animals),
+    lang: "en",
+  };
+  const r = await fetch(`${BASE}/screening/${token}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
+  return r.ok;
 }
 
 main().catch((e) => {

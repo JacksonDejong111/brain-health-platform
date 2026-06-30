@@ -16,7 +16,9 @@ const detail = $("detail");
 const modal = $("modal");
 const reset = $("reset");
 let recoveryAccess = null;
-let currentDetail = null; // cached so a language switch re-renders the open analysis
+let currentDetail = null; // cached single screening (Recent) — language switch re-renders it
+let currentPatient = null; // cached patient-detail payload (timeline page)
+let selectedVisitId = null; // which completed visit's analysis is shown on the patient page
 
 // Tier -> semantic risk band. Labels/actions are i18n keys, resolved via t() at render time so a
 // language switch re-translates everything. Routing label, NOT a diagnosis.
@@ -198,10 +200,12 @@ async function api(path, options = {}) {
 }
 
 // ---- Dashboard: stat strip + patient table ----
-let allScreenings = [];
+let allScreenings = []; // screening-level rows (Reports/Overview aggregates)
+let allPatients = []; // patient-level rows (the main list)
 let query = "";
 let view = "patients"; // patients (workstation) | dashboard (overview) | reports | settings
 let listMode = "list"; // list | grid
+let dueFilter = "all"; // all | due (due_soon + overdue)
 const selected = new Set(); // patient ids ticked for export
 
 const SKEL_ROW = `<div class="trow">
@@ -210,6 +214,7 @@ const SKEL_ROW = `<div class="trow">
   <div class="cell"><div class="skel skel--sm"></div></div>
   <div class="cell"><div class="skel skel--bar"></div></div>
   <div class="cell"><div class="skel skel--sm"></div></div>
+  <div class="cell"><div class="skel skel--sm"></div></div>
 </div>`;
 function thead() {
   return `<div class="thead">
@@ -217,6 +222,7 @@ function thead() {
     <span>${esc(t("thPatient"))}</span>
     <span>${esc(t("thDetail"))}</span>
     <span>${esc(t("thRisk"))}</span>
+    <span>${esc(t("thNext"))}</span>
     <span>${esc(t("thStatus"))}</span>
   </div>`;
 }
@@ -233,13 +239,13 @@ function emptyCard(title, bodyHtml) {
 async function load() {
   $("list").innerHTML = skeleton();
   try {
-    const res = await api("/clinic/screenings");
-    if (!res.ok) {
-      $("list").innerHTML = emptyCard(t("errLoadTitle"), esc(t("errLoadBody", { code: res.status })));
+    const [pRes, sRes] = await Promise.all([api("/clinic/patients"), api("/clinic/screenings")]);
+    if (!pRes.ok) {
+      $("list").innerHTML = emptyCard(t("errLoadTitle"), esc(t("errLoadBody", { code: pRes.status })));
       return;
     }
-    const { screenings } = await res.json();
-    allScreenings = Array.isArray(screenings) ? screenings : [];
+    allPatients = ((await pRes.json()).patients) || [];
+    allScreenings = sRes.ok ? (((await sRes.json()).screenings) || []) : [];
     renderView();
   } catch (err) {
     if (err && (err.message === "auth_required" || err.message === "session_expired")) return;
@@ -253,45 +259,70 @@ function riskCell(prob, b) {
   return `<div class="riskcell"><div class="riskcell__track"><div class="riskcell__fill" data-grow="w:${p}" style="width:0;background:${b.color}"></div></div><span class="riskcell__pct" data-count="${p}" data-count-suffix="%">0%</span></div>`;
 }
 
-function rowHtml(s) {
-  const done = s.status === "completed";
-  const b = bandOf(done && s.result ? s.result.tier : null);
-  const sel = selected.has(s.id);
-  const risk = done && s.result ? riskCell(s.result.postTestProb, b) : `<span class="empty-dash">—</span>`;
-  const last = done
+// "Next screening" badge (clickable -> cadence override). Drives the recall workflow.
+function dueBadge(p) {
+  const s = p.dueStatus;
+  let cls = "wait", label = t("dueAwaiting");
+  if (s === "pending") { cls = "pending"; label = t("duePending"); }
+  else if (s === "up_to_date") { cls = "ok"; label = t("dueUpToDate"); }
+  else if (s === "due_soon" || s === "overdue") {
+    const days = p.nextDue ? Math.round((new Date(p.nextDue).getTime() - Date.now()) / 86400000) : 0;
+    if (s === "overdue") { cls = "over"; label = t("dueOverdue", { n: Math.abs(days) }); }
+    else { cls = "soon"; label = days <= 0 ? t("dueNow") : t("dueIn", { n: days }); }
+  }
+  return `<button class="due due--${cls}" type="button" data-interval="${esc(p.id)}" title="${esc(t("setCadence"))}">${esc(label)}</button>`;
+}
+
+// A patient row: latest COMPLETED screening drives risk/last-screened; a pending invite shows as such.
+function rowHtml(p) {
+  const lc = p.latestCompleted;
+  const done = !!lc;
+  const pending = !!(p.latest && p.latest.status === "invited" && (!lc || p.latest.id !== lc.id));
+  const b = bandOf(done && lc.result ? lc.result.tier : null);
+  const sel = selected.has(p.id);
+  const risk = done && lc.result ? riskCell(lc.result.postTestProb, b) : `<span class="empty-dash">—</span>`;
+  const lastScreened = done ? fmtDate(lc.completedAt) : esc(t("never"));
+  const action = pending
+    ? `<button class="linkbtn" type="button" data-link="${esc(window.location.origin + p.latest.path)}">${esc(t("btnCopyLink"))}</button>`
+    : `<button class="linkbtn" type="button" data-screen="${esc(p.id)}">${esc(t("screenAgain"))}</button>`;
+  const status = done
     ? `<span class="chip chip--done">${esc(t("chipCompleted"))}</span>`
-    : `<button class="linkbtn" type="button" data-link="${esc(window.location.origin + s.path)}">${esc(t("btnCopyLink"))}</button>`;
-  const when = done ? fmtDate(s.completedAt) : esc(t("chipAwaiting"));
-  return `<div class="trow${done ? " trow--click" : ""}"${done ? ` data-view="${esc(s.id)}"` : ""}>
-    <div class="cell cell--cbx"><label class="cbx"><input type="checkbox" data-select="${esc(s.id)}" ${sel ? "checked" : ""} aria-label="Select" /></label></div>
-    <div class="cell cell--patient"><div class="ptile">${initials(s.patientLabel)}</div><div class="pname">${esc(s.patientLabel)}</div></div>
-    <div class="cell cell--detail"><span class="detail-when">${when}</span></div>
+    : `<span class="chip chip--wait">${esc(t("chipAwaiting"))}</span>`;
+  return `<div class="trow trow--click" data-patient="${esc(p.id)}">
+    <div class="cell cell--cbx"><label class="cbx"><input type="checkbox" data-select="${esc(p.id)}" ${sel ? "checked" : ""} aria-label="Select" /></label></div>
+    <div class="cell cell--patient"><div class="ptile">${initials(p.label)}</div><div class="pcol"><div class="pname">${esc(p.label)}</div><div class="psub">${esc(t("screeningsN", { n: p.screeningCount }))}</div></div></div>
+    <div class="cell cell--detail"><span class="detail-when">${lastScreened}</span></div>
     <div class="cell">${risk}</div>
-    <div class="cell cell--status">${last}</div>
+    <div class="cell cell--due">${dueBadge(p)}</div>
+    <div class="cell cell--status">${status}${action}</div>
   </div>`;
 }
 
-function gridCard(s) {
-  const done = s.status === "completed";
-  const b = bandOf(done && s.result ? s.result.tier : null);
-  const sel = selected.has(s.id);
-  const foot = done && s.result
-    ? `${riskCell(s.result.postTestProb, b)}<span class="riskband riskband--${b.cls}" style="margin-top:8px">${esc(b.label)}</span>`
-    : `<button class="linkbtn" type="button" data-link="${esc(window.location.origin + s.path)}">${esc(t("btnCopyLink"))}</button>`;
-  return `<div class="pcard${done ? " trow--click" : ""}"${done ? ` data-view="${esc(s.id)}"` : ""}>
-    <label class="cbx pcard__cbx"><input type="checkbox" data-select="${esc(s.id)}" ${sel ? "checked" : ""} aria-label="Select" /></label>
-    <div class="ptile ptile--lg">${initials(s.patientLabel)}</div>
-    <div class="pcard__name">${esc(s.patientLabel)}</div>
-    <div class="pcard__meta">${done ? `${esc(t("detScreened"))} ${fmtDate(s.completedAt)}` : esc(t("chipAwaiting"))}</div>
+function gridCard(p) {
+  const lc = p.latestCompleted;
+  const done = !!lc;
+  const pending = !!(p.latest && p.latest.status === "invited" && (!lc || p.latest.id !== lc.id));
+  const b = bandOf(done && lc.result ? lc.result.tier : null);
+  const sel = selected.has(p.id);
+  const foot = done && lc.result
+    ? `${riskCell(lc.result.postTestProb, b)}<span class="riskband riskband--${b.cls}" style="margin-top:8px">${esc(b.label)}</span>`
+    : pending
+      ? `<button class="linkbtn" type="button" data-link="${esc(window.location.origin + p.latest.path)}">${esc(t("btnCopyLink"))}</button>`
+      : "";
+  return `<div class="pcard trow--click" data-patient="${esc(p.id)}">
+    <label class="cbx pcard__cbx"><input type="checkbox" data-select="${esc(p.id)}" ${sel ? "checked" : ""} aria-label="Select" /></label>
+    <div class="ptile ptile--lg">${initials(p.label)}</div>
+    <div class="pcard__name">${esc(p.label)}</div>
+    <div class="pcard__meta">${dueBadge(p)}</div>
     <div class="pcard__foot">${foot}</div>
   </div>`;
 }
 
 function statsHtml() {
-  const total = allScreenings.length;
-  const completed = allScreenings.filter((s) => s.status === "completed").length;
+  const total = allPatients.length;
+  const completed = allPatients.filter((p) => p.completedCount > 0).length;
   const awaiting = total - completed;
-  const elevated = allScreenings.filter((s) => s.result && s.result.tier === 3).length;
+  const elevated = allPatients.filter((p) => p.latest && p.latest.result && p.latest.result.tier === 3).length;
   return `<div class="stats">
     <div class="stat"><div class="microlabel">${esc(t("statTotal"))}</div><div class="stat__n">${countSpan(total)}</div></div>
     <div class="stat"><div class="microlabel">${esc(t("statCompleted"))}</div><div class="stat__n">${countSpan(completed)}</div></div>
@@ -301,11 +332,16 @@ function statsHtml() {
 }
 
 function listBodyHtml() {
-  const total = allScreenings.length;
+  const total = allPatients.length;
   const q = query.trim().toLowerCase();
-  const items = q ? allScreenings.filter((s) => String(s.patientLabel || "").toLowerCase().includes(q)) : allScreenings;
+  let items = q ? allPatients.filter((p) => String(p.label || "").toLowerCase().includes(q)) : allPatients;
+  if (dueFilter === "due") items = items.filter((p) => p.dueStatus === "due_soon" || p.dueStatus === "overdue");
   if (total === 0) return emptyCard(t("emptyNoneTitle"), t("emptyNoneBody"));
-  if (items.length === 0) return emptyCard(t("emptyNoMatchTitle"), t("emptyNoMatchBody", { q: esc(query) }));
+  if (items.length === 0) {
+    return dueFilter === "due"
+      ? emptyCard(t("emptyNoDueTitle"), t("emptyNoDueBody"))
+      : emptyCard(t("emptyNoMatchTitle"), t("emptyNoMatchBody", { q: esc(query) }));
+  }
   if (listMode === "grid") return `<div class="pgrid">${items.map(gridCard).join("")}</div>`;
   return `<div class="panel">${thead()}<div class="tbody">${items.map(rowHtml).join("")}</div></div>`;
 }
@@ -719,6 +755,7 @@ function setView(v) {
   syncNav();
   detail.hidden = true;
   currentDetail = null;
+  currentPatient = null;
   dashboard.hidden = false;
   renderView();
 }
@@ -741,6 +778,120 @@ async function showDetail(id) {
   } catch {
     body.innerHTML = emptyCard(t("errReachTitle"), esc(t("errReachBody")));
   }
+}
+
+// ---- Patient timeline page (trend + visit selector + the selected visit's analysis) ----
+async function showPatient(id) {
+  dashboard.hidden = true;
+  detail.hidden = false;
+  currentDetail = null;
+  const body = $("detailBody");
+  body.innerHTML = `<p class="muted">${esc(t("detRiskEstimate"))}…</p>`;
+  try {
+    const res = await api(`/clinic/patients/${encodeURIComponent(id)}`);
+    if (!res.ok) { body.innerHTML = emptyCard(t("errLoadTitle"), esc(t("errLoadBody", { code: res.status }))); return; }
+    currentPatient = await res.json();
+    const completed = (currentPatient.screenings || []).filter((s) => s.status === "completed");
+    selectedVisitId = completed.length ? completed[completed.length - 1].id : null;
+    renderPatient();
+    animateDetail();
+  } catch (err) {
+    if (err && (err.message === "auth_required" || err.message === "session_expired")) return;
+    body.innerHTML = emptyCard(t("errReachTitle"), esc(t("errReachBody")));
+  }
+}
+
+// A tiny inline sparkline for a numeric series (latest point highlighted).
+function sparkline(values) {
+  const vals = values.filter((v) => v != null);
+  if (vals.length < 2) return `<span class="spark spark--flat"></span>`;
+  const min = Math.min(...vals), max = Math.max(...vals), span = max - min || 1;
+  const n = values.length;
+  const pts = values.map((v, i) => {
+    const x = (i / (n - 1)) * 100;
+    const y = v == null ? 50 : 26 - ((v - min) / span) * 22 - 2;
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  });
+  const lastY = 26 - ((values[n - 1] - min) / span) * 22 - 2;
+  const topPct = (lastY / 26) * 100;
+  return `<span class="spark"><svg viewBox="0 0 100 26" preserveAspectRatio="none" aria-hidden="true">
+    <polyline points="${pts.join(" ")}" fill="none" stroke="var(--primary)" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"></polyline>
+  </svg><i class="spark__dot" style="left:98%;top:${topPct.toFixed(1)}%"></i></span>`;
+}
+
+function trendRow(labelKey, series, fmtVal) {
+  const baseline = series.find((v) => v != null);
+  const latest = [...series].reverse().find((v) => v != null);
+  return `<div class="trow2">
+    <div class="trow2__label">${esc(t(labelKey))}</div>
+    <div class="trow2__spark">${sparkline(series)}</div>
+    <div class="trow2__vals"><span class="mono">${baseline != null ? esc(fmtVal(baseline)) : "—"}</span><span class="trow2__arrow">→</span><span class="mono trow2__latest">${latest != null ? esc(fmtVal(latest)) : "—"}</span></div>
+  </div>`;
+}
+
+function renderPatient() {
+  const pt = currentPatient;
+  if (!pt) return;
+  const sList = (pt.screenings || []).slice().sort((a, b) => new Date(b.completedAt || b.createdAt) - new Date(a.completedAt || a.createdAt));
+  const completedDesc = sList.filter((s) => s.status === "completed");
+  const sel = (pt.screenings || []).find((s) => s.id === selectedVisitId) || completedDesc[0] || null;
+
+  // Trend (oldest -> newest), ≥2 completed visits needed.
+  const tr = pt.trend || [];
+  const trendCardHtml = tr.length >= 2
+    ? `<div class="card">
+        <div class="section">${esc(t("trendTitle"))}</div>
+        <p class="sub" style="margin-top:6px">${esc(t("trendSub", { n: tr.length }))}</p>
+        <div class="trends">
+          ${trendRow("detMemory", tr.map((v) => v.totalRecall), (v) => `${v}/${tr[0].recallMax || 5}`)}
+          ${trendRow("detFluency", tr.map((v) => v.fluencyCount), (v) => `${v}`)}
+          ${trendRow("trendRisk", tr.map((v) => v.postPct), (v) => `${v}%`)}
+        </div>
+      </div>`
+    : `<div class="card"><div class="section">${esc(t("trendTitle"))}</div><p class="muted small" style="margin-top:8px">${esc(t("trendNeedMore"))}</p></div>`;
+
+  const decline = pt.decline && pt.decline.confirmed
+    ? `<div class="card caution"><span class="caution__ico" aria-hidden="true">!</span><div><div class="caution__t">${esc(t("declineTitle"))}</div><div class="caution__b">${esc(t(pt.decline.metric === "recall" ? "declineRecall" : "declineRisk"))}</div></div></div>`
+    : "";
+
+  // Visit selector chips (most recent first).
+  const chips = completedDesc.map((s) =>
+    `<button class="vchip${s.id === (sel && sel.id) ? " vchip--on" : ""}" type="button" data-visit="${esc(s.id)}">${fmtDate(s.completedAt)}</button>`,
+  ).join("");
+  const pending = sList[0] && sList[0].status === "invited";
+
+  const analysis = sel
+    ? analysisCards({ ...sel, patientLabel: pt.label, patientDob: pt.dob })
+    : `<div class="card"><p class="muted small">${esc(t("noVisitYet"))}</p></div>`;
+
+  $("detailBody").innerHTML = `
+    <div class="dhead">
+      <div class="who">
+        <div class="ptile ptile--lg">${initials(pt.label)}</div>
+        <div>
+          <h1 class="h1">${esc(pt.label)}</h1>
+          <p class="dmeta">${esc(t("detBorn"))} ${fmtDate(pt.dob)} · ${esc(t("screeningsN", { n: pt.screeningCount }))}</p>
+        </div>
+      </div>
+      <div class="dhead__actions">
+        ${dueBadge(pt)}
+        <button class="btn btn--ghost btn--sm" data-screen="${esc(pt.id)}" type="button">${esc(t("screenAgain"))}</button>
+        <button class="btn btn--ghost btn--sm" data-print="1" type="button">${esc(t("printPdf"))}</button>
+      </div>
+    </div>
+
+    ${decline}
+    ${trendCardHtml}
+
+    <div class="card">
+      <div class="section">${esc(t("visitsTitle"))}</div>
+      <div class="vchips">${chips || `<span class="muted small">${esc(t("noVisitYet"))}</span>`}${pending ? `<span class="vchip vchip--pending">${esc(t("duePending"))}</span>` : ""}</div>
+    </div>
+
+    ${analysis}
+
+    <p class="muted small">${esc(t("detPlaceholder"))}</p>
+  `;
 }
 
 // Patient's questionnaire answers, mapped to localized labels — with a per-response educational note
@@ -801,7 +952,9 @@ function qaPanel(s) {
     <ul class="qa">${lis}</ul></div>`;
 }
 
-function renderDetail(s) {
+// The analysis cards for a single screening (no patient header — reused by the single-screening view
+// and embedded under the patient timeline header).
+function analysisCards(s) {
   const r = s.result || {};
   const b = bandOf(r.tier);
   const tr = r.trace || {};
@@ -842,20 +995,6 @@ function renderDetail(s) {
     : "";
 
   return `
-    <div class="dhead">
-      <div class="who">
-        <div class="ptile ptile--lg">${initials(s.patientLabel)}</div>
-        <div>
-          <h1 class="h1">${esc(s.patientLabel)}</h1>
-          <p class="dmeta">${esc(t("detBorn"))} ${fmtDate(s.patientDob)} · ${esc(t("detScreened"))} ${fmtDate(s.completedAt)}</p>
-        </div>
-      </div>
-      <div class="dhead__actions">
-        <span class="riskband riskband--${b.cls}">${esc(b.label)}</span>
-        <button class="btn btn--ghost btn--sm" data-print="1" type="button">${esc(t("printPdf"))}</button>
-      </div>
-    </div>
-
     ${ageCaution}
 
     <div class="card">
@@ -897,6 +1036,26 @@ function renderDetail(s) {
   `;
 }
 
+// Single-screening view (header + cards) — used when opening a screening directly (e.g. from Recent).
+function renderDetail(s) {
+  const b = bandOf((s.result || {}).tier);
+  return `
+    <div class="dhead">
+      <div class="who">
+        <div class="ptile ptile--lg">${initials(s.patientLabel)}</div>
+        <div>
+          <h1 class="h1">${esc(s.patientLabel)}</h1>
+          <p class="dmeta">${esc(t("detBorn"))} ${fmtDate(s.patientDob)} · ${esc(t("detScreened"))} ${fmtDate(s.completedAt)}</p>
+        </div>
+      </div>
+      <div class="dhead__actions">
+        <span class="riskband riskband--${b.cls}">${esc(b.label)}</span>
+        <button class="btn btn--ghost btn--sm" data-print="1" type="button">${esc(t("printPdf"))}</button>
+      </div>
+    </div>
+    ${analysisCards(s)}`;
+}
+
 // ---- New screening ----
 function openModal() {
   $("newForm").reset();
@@ -909,6 +1068,62 @@ function openModal() {
 function closeModal() {
   modal.hidden = true;
 }
+// Show a secure link in the modal's link box (used by re-invite "Screen again").
+function showLink(url) {
+  $("newForm").hidden = true;
+  $("linkBox").hidden = false;
+  $("linkInput").value = url;
+  modal.hidden = false;
+}
+
+// ---- Retest-cadence override ----
+let intervalPatientId = null;
+function openInterval(p) {
+  intervalPatientId = p.id;
+  $("intervalTitle").textContent = `${t("cadenceTitle")} — ${p.label}`;
+  const due = p.nextDue ? fmtDate(p.nextDue) : "—";
+  const months = p.intervalDays ? Math.round(p.intervalDays / 30) : null;
+  $("intervalSub").textContent = p.dueStatus === "awaiting_first"
+    ? t("cadenceAwaiting")
+    : t("cadenceCurrent", { date: due, n: months ?? "?" });
+  document.querySelectorAll("#ivopts .ivopt").forEach((el) => {
+    const v = el.getAttribute("data-ivset");
+    const on = (p.intervalOverride == null && v === "default") || String(p.intervalOverride) === v;
+    el.classList.toggle("ivopt--on", on);
+  });
+  $("intervalModal").hidden = false;
+}
+async function applyInterval(value) {
+  if (!intervalPatientId) return;
+  const intervalDays = value === "default" ? null : Number(value);
+  try {
+    const res = await api(`/clinic/patients/${encodeURIComponent(intervalPatientId)}/interval`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ intervalDays }),
+    });
+    if (res.ok) {
+      $("intervalModal").hidden = true;
+      if (!detail.hidden && currentPatient) await showPatient(currentPatient.id);
+      else await load();
+    }
+  } catch (err) {
+    if (err && (err.message === "auth_required" || err.message === "session_expired")) return;
+  }
+}
+$("intervalCancel").addEventListener("click", () => { $("intervalModal").hidden = true; });
+$("intervalModal").addEventListener("click", (e) => {
+  if (e.target === $("intervalModal")) { $("intervalModal").hidden = true; return; }
+  const opt = e.target.closest("[data-ivset]");
+  if (opt) void applyInterval(opt.getAttribute("data-ivset"));
+});
+$("dueFilter").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-due]");
+  if (!btn) return;
+  dueFilter = btn.getAttribute("data-due");
+  document.querySelectorAll("#dueFilter .trseg__b").forEach((el) => el.classList.toggle("trseg__b--on", el.getAttribute("data-due") === dueFilter));
+  renderList(false);
+});
 
 // Parse a typed day/month/year string (dd/mm/yyyy, Spanish order) into an ISO date for the API.
 function parseDob(s) {
@@ -981,7 +1196,7 @@ async function performDelete() {
   closeConfirm();
   if (!ids.length) return;
   try {
-    const res = await api("/clinic/screenings/delete", {
+    const res = await api("/clinic/patients/delete", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ ids }),
@@ -1006,8 +1221,24 @@ $("search").addEventListener("input", (e) => {
   query = e.target.value;
   renderList(false);
 });
-$("detailBody").addEventListener("click", (e) => {
-  if (e.target.closest("[data-print]")) window.print();
+$("detailBody").addEventListener("click", async (e) => {
+  if (e.target.closest("[data-print]")) return void window.print();
+  // Switch which visit's analysis is shown.
+  const visit = e.target.closest("[data-visit]");
+  if (visit) { selectedVisitId = visit.getAttribute("data-visit"); renderPatient(); animateDetail(); return; }
+  // Due badge -> cadence override modal (patient page header).
+  const iv = e.target.closest("[data-interval]");
+  if (iv) { if (currentPatient) openInterval(currentPatient); return; }
+  // Re-invite from the patient page.
+  const screen = e.target.closest("[data-screen]");
+  if (screen) {
+    try {
+      const res = await api(`/clinic/patients/${encodeURIComponent(screen.getAttribute("data-screen"))}/screen`, { method: "POST" });
+      if (res.ok) showLink(window.location.origin + (await res.json()).path);
+    } catch (err) {
+      if (err && (err.message === "auth_required" || err.message === "session_expired")) return;
+    }
+  }
 });
 
 // Event delegation for the dynamic table.
@@ -1022,6 +1253,24 @@ $("list").addEventListener("click", async (e) => {
   const range = e.target.closest("[data-range]");
   if (range) { trendRange = Number(range.getAttribute("data-range")); refreshTrend(); return; }
   if (e.target.closest("#delBtn")) return void openConfirmDelete();
+  // Due badge -> cadence override modal.
+  const iv = e.target.closest("[data-interval]");
+  if (iv) {
+    const p = allPatients.find((x) => x.id === iv.getAttribute("data-interval"));
+    if (p) openInterval(p);
+    return;
+  }
+  // Re-invite: mint a fresh screening link for an existing patient.
+  const screen = e.target.closest("[data-screen]");
+  if (screen) {
+    try {
+      const res = await api(`/clinic/patients/${encodeURIComponent(screen.getAttribute("data-screen"))}/screen`, { method: "POST" });
+      if (res.ok) showLink(window.location.origin + (await res.json()).path);
+    } catch (err) {
+      if (err && (err.message === "auth_required" || err.message === "session_expired")) return;
+    }
+    return;
+  }
   // Row selection (checkbox) — toggle without opening the detail.
   const cb = e.target.closest("[data-select]");
   if (cb) {
@@ -1043,14 +1292,18 @@ $("list").addEventListener("click", async (e) => {
     }
     return;
   }
-  // A click anywhere on a completed row opens the analysis (controls above returned already).
+  // Recent-screenings row (Overview) opens that single screening's analysis.
   const viewEl = e.target.closest("[data-view]");
-  if (viewEl) showDetail(viewEl.getAttribute("data-view"));
+  if (viewEl) return void showDetail(viewEl.getAttribute("data-view"));
+  // A patient row opens that patient's timeline page.
+  const patEl = e.target.closest("[data-patient]");
+  if (patEl) showPatient(patEl.getAttribute("data-patient"));
 });
 
 $("backBtn").addEventListener("click", () => {
   detail.hidden = true;
   currentDetail = null;
+  currentPatient = null;
   dashboard.hidden = false;
   void load();
 });
@@ -1063,7 +1316,8 @@ function applyLang() {
   applyStatic();
   setSigninNote();
   if (!dashboard.hidden) renderView(false);
-  if (!detail.hidden && currentDetail) {
+  if (!detail.hidden && currentPatient) { renderPatient(); settle($("detailBody"), false); }
+  else if (!detail.hidden && currentDetail) {
     $("detailBody").innerHTML = renderDetail(currentDetail);
     settle($("detailBody"), false);
   }

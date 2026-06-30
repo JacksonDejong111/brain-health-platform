@@ -221,6 +221,9 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .ptile { width: 34px; height: 34px; border-radius: var(--r-control); background: var(--avatar-bg); color: var(--avatar-fg); font: 600 12px var(--mono); display: grid; place-items: center; flex: none; }
 .ptile--lg { width: 46px; height: 46px; font-size: 15px; }
 .pname { font: 600 14px var(--sans); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pcol { min-width: 0; }
+.psub { font: 500 12px var(--sans); color: var(--text-faint); margin-top: 1px; }
+.cell--status { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .pmeta { font: 400 12px var(--sans); color: var(--text-faint); margin-top: 1px; }
 .empty { padding: 48px 20px; text-align: center; color: var(--text-muted); }
 .empty p { margin: 0; max-width: 42ch; margin-inline: auto; }
@@ -283,6 +286,25 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .dstat__v { font: 600 22px var(--mono); color: var(--text); margin-top: 9px; }
 .dstat__l { font: 600 13px var(--sans); color: var(--text); margin-top: 6px; }
 .dstat__h { font: 400 12px var(--sans); color: var(--text-faint); margin-top: 1px; }
+
+/* Patient timeline page: trend sparklines + visit chips */
+.trends { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; }
+.trow2 { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.5fr) auto; align-items: center; gap: 16px; }
+.trow2__label { font: 600 13px var(--sans); color: var(--text); }
+.trow2__spark { min-width: 0; }
+.trow2__vals { display: flex; align-items: center; gap: 8px; font: 600 13px var(--mono); color: var(--text-muted); white-space: nowrap; }
+.trow2__arrow { color: var(--text-faint); }
+.trow2__latest { color: var(--text); }
+.spark { position: relative; display: block; height: 26px; }
+.spark svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.spark--flat { border-top: 2px dashed var(--border-strong); margin-top: 12px; height: 0; }
+.spark__dot { position: absolute; width: 7px; height: 7px; border-radius: 50%; background: var(--primary); border: 1.5px solid var(--surface); transform: translate(-50%, -50%); box-shadow: 0 0 0 1px var(--primary); }
+.vchips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.vchip { padding: 7px 12px; border: var(--hairline); border-radius: var(--r-control); background: var(--surface); color: var(--text); font: 600 13px var(--mono); cursor: pointer; }
+.vchip:hover { background: var(--hover); }
+.vchip--on { background: var(--primary); color: #fff; border-color: var(--primary); }
+.vchip--pending { background: var(--chip-neutral-bg); color: var(--text-muted); cursor: default; font-family: var(--sans); }
+@media (max-width: 560px) { .trow2 { grid-template-columns: 1fr auto; } .trow2__spark { display: none; } }
 
 /* Under-55 (low base rate) caution banner. */
 /* Uniform vertical gap between the stacked analysis cards. */
@@ -413,8 +435,26 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .dleg { display: inline-flex; align-items: center; gap: 5px; font: 500 11px var(--sans); color: var(--text-muted); }
 .dleg__sw { width: 9px; height: 9px; border-radius: 2px; }
 
-/* Patient table — new column grid (overrides the base .thead/.trow rule above) */
-.thead, .trow { grid-template-columns: 24px minmax(0, 1.4fr) minmax(0, 1.2fr) 180px 120px; column-gap: 14px; }
+/* Patient table — column grid (checkbox · Name · Last screened · Risk · Next · Status) */
+.thead, .trow { grid-template-columns: 24px minmax(0, 1.3fr) minmax(0, 0.85fr) 150px 132px 120px; column-gap: 14px; }
+.cell--due { display: flex; }
+
+/* "Next screening" due badge (clickable -> cadence override) */
+.due { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--r-chip); border: 1px solid transparent; font: 600 12px var(--sans); cursor: pointer; white-space: nowrap; }
+.due::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: 0.9; }
+.due--ok { background: var(--chip-done-bg); color: var(--risk-low); }
+.due--soon { background: #f6edda; color: #8a5a14; }
+.due--over { background: #f6e3dd; color: var(--risk-elevated); }
+.due--pending { background: var(--chip-neutral-bg); color: var(--text-muted); }
+.due--wait { background: var(--chip-neutral-bg); color: var(--text-muted); }
+[data-theme="dark"] .due--soon { background: #2c2519; color: #d8a24a; }
+[data-theme="dark"] .due--over { background: #2e1f1b; color: #d8866f; }
+
+/* Cadence-override modal options */
+.ivopts { display: flex; flex-direction: column; gap: 8px; margin: 16px 0; }
+.ivopt { text-align: left; padding: 12px 14px; border: var(--hairline); border-radius: var(--r-control); background: var(--surface); color: var(--text); font: 500 14px var(--sans); cursor: pointer; }
+.ivopt:hover { background: var(--hover); }
+.ivopt--on { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); color: var(--primary); font-weight: 600; }
 .thead span:last-child, .cell--action { justify-self: start; }
 .cell--cbx, .th-cbx { display: flex; align-items: center; }
 .cbx { display: inline-flex; cursor: pointer; }
@@ -497,6 +537,8 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
   .dgrid { grid-template-columns: 1fr; }
   .stats { grid-template-columns: repeat(2, 1fr); }
   .topbar__who { display: none; }
-  .thead, .trow { grid-template-columns: 24px minmax(0,1fr) 120px; column-gap: 12px; }
-  .thead span:nth-child(3), .thead span:nth-child(5), .cell--detail, .cell--status { display: none; }
+  /* Mobile: keep checkbox · Name · Next (the key indicator); hide last-screened, risk, status. */
+  .thead, .trow { grid-template-columns: 24px minmax(0,1fr) 132px; column-gap: 12px; }
+  .thead span:nth-child(3), .thead span:nth-child(4), .thead span:nth-child(6),
+  .cell--detail, .trow .cell:nth-child(4), .cell--status { display: none; }
 }

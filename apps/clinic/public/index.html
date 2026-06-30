@@ -156,6 +156,10 @@
               <p class="sub" id="pageSub"></p>
             </div>
             <div class="head__actions" id="headActions">
+              <div class="trseg" id="dueFilter" role="group" aria-label="Filter">
+                <button class="trseg__b trseg__b--on" data-due="all" type="button" data-i18n="filterAll">All</button>
+                <button class="trseg__b" data-due="due" type="button" data-i18n="filterDue">Due</button>
+              </div>
               <div class="viewtoggle" id="viewToggle" role="group" aria-label="View">
                 <button class="vt vt--on" data-listmode="list" type="button" aria-label="List view"><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></button>
                 <button class="vt" data-listmode="grid" type="button" aria-label="Grid view"><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg></button>
@@ -217,6 +221,23 @@
         <div class="modal__actions">
           <button type="button" id="confirmCancel" class="btn btn--ghost" data-i18n="cancel">Cancel</button>
           <button type="button" id="confirmOk" class="btn btn--danger" data-i18n="confirmDelOk">Delete</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Retest-cadence override modal -->
+    <div id="intervalModal" class="modal" hidden>
+      <div class="modal__card">
+        <h2 class="modal__title" id="intervalTitle" data-i18n="cadenceTitle">Next screening</h2>
+        <p class="muted small" id="intervalSub"></p>
+        <div class="ivopts" id="ivopts">
+          <button class="ivopt" data-ivset="default" type="button" data-i18n="cadenceDefault">Default for risk</button>
+          <button class="ivopt" data-ivset="90" type="button" data-i18n="cadence3">Every 3 months</button>
+          <button class="ivopt" data-ivset="180" type="button" data-i18n="cadence6">Every 6 months</button>
+          <button class="ivopt" data-ivset="365" type="button" data-i18n="cadence12">Every 12 months</button>
+        </div>
+        <div class="modal__actions">
+          <button id="intervalCancel" class="btn btn--ghost" type="button" data-i18n="done">Done</button>
         </div>
       </div>
     </div>

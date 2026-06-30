@@ -27,7 +27,7 @@ import {
   type LlmMessage,
   type SafetyClassifier,
 } from "@dp/conversation";
-import { ACTIVE_VERSION, getCognitiveTasksConfig, getConsentCopy, getInstrumentsConfig, getScoringConfig } from "@dp/config";
+import { ACTIVE_VERSION, getCognitiveTasksConfig, getConsentCopy, getInstrumentsConfig, getMonitoringConfig, getScoringConfig } from "@dp/config";
 import type {
   AgeBand,
   AuditStore,
@@ -186,6 +186,131 @@ function clinicSummary(row: import("@dp/db").ClinicScreening) {
 /** Full clinic screening for the doctor's detail view (analysis + raw answers). */
 function clinicDetail(row: import("@dp/db").ClinicScreening) {
   return { ...clinicSummary(row), result: row.result, answers: row.answers };
+}
+
+function briefOut(b: import("@dp/db").ScreeningBrief | null) {
+  if (!b) return null;
+  const r = (b.result ?? null) as { tier?: number; zone?: string; postTestProb?: number; memory?: { pattern?: string } } | null;
+  return {
+    id: b.id,
+    status: b.status,
+    createdAt: b.createdAt,
+    completedAt: b.completedAt,
+    token: b.token,
+    path: `/screen?token=${b.token}`,
+    result: r ? { tier: r.tier, zone: r.zone, postTestProb: r.postTestProb, memoryPattern: r.memory?.pattern ?? null } : null,
+  };
+}
+
+/** Retest cadence: next-due date + status from the latest COMPLETED screening's band + any override. */
+function dueInfo(p: import("@dp/db").PatientSummary, now = Date.now()) {
+  const cfg = getMonitoringConfig();
+  const lc = p.latestCompleted;
+  // Default band interval (used when no completed screening yet, just to show the override default).
+  const bandOf = (tier: number | undefined) => (tier === 0 ? "low" : tier === 3 ? "elevated" : "some");
+  if (!lc || !lc.completedAt) {
+    return { nextDue: null, dueStatus: "awaiting_first" as const, intervalDays: p.intervalDays };
+  }
+  const tier = (lc.result as { tier?: number } | null)?.tier;
+  const interval = Math.max(cfg.minIntervalDays, p.intervalDays ?? cfg.intervalDaysByBand[bandOf(tier)]);
+  const next = new Date(lc.completedAt);
+  next.setDate(next.getDate() + interval);
+  // An outstanding re-invite (newer than the last completed) means a screening is already pending.
+  const pending = !!(p.latest && p.latest.status === "invited" && p.latest.id !== lc.id);
+  const days = Math.ceil((next.getTime() - now) / 86_400_000);
+  const dueStatus = pending ? ("pending" as const) : days < 0 ? ("overdue" as const) : days <= cfg.dueSoonWindowDays ? ("due_soon" as const) : ("up_to_date" as const);
+  return { nextDue: next.toISOString(), dueStatus, intervalDays: interval, dueInDays: days };
+}
+
+/** Shape a patient (latest + latest-completed + retest cadence) for the dashboard list. */
+function patientSummary(p: import("@dp/db").PatientSummary) {
+  const due = dueInfo(p);
+  return {
+    id: p.id,
+    label: p.label,
+    dob: p.dob,
+    intervalOverride: p.intervalDays,
+    createdAt: p.createdAt,
+    screeningCount: p.screeningCount,
+    completedCount: p.completedCount,
+    latest: briefOut(p.latest),
+    latestCompleted: briefOut(p.latestCompleted),
+    nextDue: due.nextDue,
+    dueStatus: due.dueStatus,
+    intervalDays: due.intervalDays,
+  };
+}
+
+type ClinicResultShape = {
+  tier?: number;
+  postTestProb?: number;
+  memory?: { totalRecall?: number; freeRecall?: number; max?: number; pattern?: string };
+  fluency?: { count?: number } | null;
+};
+
+/** Patient detail: timeline + per-visit trend metrics + a confirmed-decline flag (placeholder heuristic). */
+function patientDetailPayload(patient: import("@dp/db").ClinicPatient, screenings: import("@dp/db").ClinicScreening[]) {
+  const briefs = screenings.map((s) => ({ id: s.id, status: s.status, result: s.result, createdAt: s.createdAt, completedAt: s.completedAt, token: s.token }));
+  const newest = (a: { completedAt: string | null; createdAt: string }, b: { completedAt: string | null; createdAt: string }) =>
+    new Date(b.completedAt ?? b.createdAt).getTime() - new Date(a.completedAt ?? a.createdAt).getTime();
+  const latest = [...briefs].sort(newest)[0] ?? null;
+  const completedAsc = briefs
+    .filter((b) => b.status === "completed" && b.completedAt)
+    .sort((a, b) => new Date(a.completedAt!).getTime() - new Date(b.completedAt!).getTime());
+  const latestCompleted = completedAsc[completedAsc.length - 1] ?? null;
+
+  const summaryLike: import("@dp/db").PatientSummary = {
+    id: patient.id, label: patient.label, dob: patient.dob, intervalDays: patient.intervalDays,
+    createdAt: patient.createdAt, screeningCount: briefs.length, completedCount: completedAsc.length,
+    latest, latestCompleted,
+  };
+  const due = dueInfo(summaryLike);
+
+  const metric = (b: { id: string; completedAt: string | null; result: unknown }) => {
+    const r = (b.result ?? null) as ClinicResultShape | null;
+    return {
+      id: b.id,
+      date: b.completedAt,
+      totalRecall: r?.memory?.totalRecall ?? null,
+      freeRecall: r?.memory?.freeRecall ?? null,
+      recallMax: r?.memory?.max ?? 5,
+      fluencyCount: r?.fluency ? r.fluency.count ?? null : null,
+      postPct: r?.postTestProb != null ? Math.round(r.postTestProb * 100) : null,
+      pattern: r?.memory?.pattern ?? null,
+    };
+  };
+  const trend = completedAsc.map(metric);
+
+  // Confirmed decline: sustained drop vs baseline across the last `confirmConsecutive` visits. PLACEHOLDER.
+  const rc = getMonitoringConfig().reliableChange;
+  let declineConfirmed = false;
+  let declineMetric: "recall" | "risk" | null = null;
+  if (trend.length >= rc.confirmConsecutive + 1) {
+    const base = trend[0]!;
+    const below = (v: (typeof trend)[number]) =>
+      (base.totalRecall != null && v.totalRecall != null && base.totalRecall - v.totalRecall >= rc.recallDropPoints) ||
+      (base.postPct != null && v.postPct != null && v.postPct - base.postPct >= rc.postProbRisePct);
+    declineConfirmed = trend.slice(-rc.confirmConsecutive).every(below);
+    if (declineConfirmed) {
+      const last = trend[trend.length - 1]!;
+      declineMetric = base.totalRecall != null && last.totalRecall != null && base.totalRecall - last.totalRecall >= rc.recallDropPoints ? "recall" : "risk";
+    }
+  }
+
+  return {
+    id: patient.id,
+    label: patient.label,
+    dob: patient.dob,
+    intervalOverride: patient.intervalDays,
+    intervalDays: due.intervalDays,
+    nextDue: due.nextDue,
+    dueStatus: due.dueStatus,
+    screeningCount: briefs.length,
+    completedCount: completedAsc.length,
+    decline: { confirmed: declineConfirmed, metric: declineMetric },
+    trend,
+    screenings: screenings.map((s) => ({ id: s.id, status: s.status, createdAt: s.createdAt, completedAt: s.completedAt, result: s.result, answers: s.answers })),
+  };
 }
 
 /** Assemble the full scored payload for a screening record whose test has run. */
@@ -991,7 +1116,78 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       const token = randomUUID().replace(/-/g, "");
       const row = await clinicStore.create({ clinicianId: principal.clinicianId, patientLabel, patientDob, token });
       await auditStore?.record({ actor: principal.clinicianId, action: "screening_create", entity: "clinic_screenings", entityId: row.id });
-      return reply.code(201).send({ id: row.id, token: row.token, path: `/screen?token=${row.token}` });
+      return reply.code(201).send({ id: row.id, patientId: row.patientId, token: row.token, path: `/screen?token=${row.token}` });
+    });
+
+    // Patients (own only), each with their latest screening + counts — the dashboard list.
+    app.get("/clinic/patients", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "clinician" || !principal.clinicianId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      const patients = await clinicStore.listPatientsByClinician(principal.clinicianId);
+      const exporting = (request.query as { export?: string } | undefined)?.export === "1";
+      await auditStore?.record({
+        actor: principal.clinicianId,
+        action: exporting ? "phi_export" : "phi_read",
+        entity: "patients",
+        detail: { count: patients.length },
+      });
+      return reply.code(200).send({ patients: patients.map(patientSummary) });
+    });
+
+    // One patient's timeline + trend metrics + confirmed-decline flag (the patient detail page).
+    app.get<{ Params: { id: string } }>("/clinic/patients/:id", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "clinician" || !principal.clinicianId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      const detail = await clinicStore.getPatientDetail(request.params.id, principal.clinicianId);
+      if (!detail) return reply.code(404).send({ error: "not_found" });
+      await auditStore?.record({ actor: principal.clinicianId, action: "phi_read", entity: "patients", entityId: request.params.id });
+      return reply.code(200).send(patientDetailPayload(detail.patient, detail.screenings));
+    });
+
+    // Re-invite: mint a new screening link for an existing patient (joins their timeline).
+    app.post<{ Params: { id: string } }>("/clinic/patients/:id/screen", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "clinician" || !principal.clinicianId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      const token = randomUUID().replace(/-/g, "");
+      const row = await clinicStore.createScreeningForPatient(request.params.id, principal.clinicianId, token);
+      if (!row) return reply.code(404).send({ error: "not_found" });
+      await auditStore?.record({ actor: principal.clinicianId, action: "screening_create", entity: "clinic_screenings", entityId: row.id, detail: { reinvite: true } });
+      return reply.code(201).send({ id: row.id, patientId: row.patientId, token: row.token, path: `/screen?token=${row.token}` });
+    });
+
+    // Set/clear a patient's retest-cadence override (interval in days, or null for the band default).
+    app.post<{ Params: { id: string }; Body: { intervalDays?: unknown } }>("/clinic/patients/:id/interval", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "clinician" || !principal.clinicianId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      const raw = (request.body ?? {}).intervalDays;
+      const intervalDays = raw === null ? null : typeof raw === "number" && raw > 0 ? Math.round(raw) : undefined;
+      if (intervalDays === undefined) return reply.code(400).send({ error: "invalid_interval" });
+      const ok = await clinicStore.setPatientInterval(request.params.id, principal.clinicianId, intervalDays);
+      if (!ok) return reply.code(404).send({ error: "not_found" });
+      await auditStore?.record({ actor: principal.clinicianId, action: "phi_write", entity: "patients", entityId: request.params.id, detail: { intervalDays } });
+      return reply.code(200).send({ ok: true });
+    });
+
+    // Delete patients (cascades their screenings), scoped to the clinician.
+    app.post<{ Body: { ids?: unknown } }>("/clinic/patients/delete", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "clinician" || !principal.clinicianId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      const raw = (request.body ?? {}).ids;
+      const ids = Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : [];
+      if (!ids.length) return reply.code(400).send({ error: "no_ids" });
+      const deleted = await clinicStore.deletePatientsByIdsForClinician(ids, principal.clinicianId);
+      await auditStore?.record({ actor: principal.clinicianId, action: "phi_delete", entity: "patients", detail: { requested: ids.length, deleted } });
+      return reply.code(200).send({ deleted });
     });
 
     // Clinician's screenings (own only).

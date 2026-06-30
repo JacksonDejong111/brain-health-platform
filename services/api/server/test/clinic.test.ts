@@ -141,6 +141,109 @@ describe("clinical product — register patient, screen by link, review analysis
     expect(empty.statusCode).toBe(400);
   });
 
+  it("groups screenings under a patient, supports re-invite, and scopes patient delete", async () => {
+    const create = await app.inject({
+      method: "POST", url: "/clinic/screenings", headers: clinician("clinician-001"),
+      payload: { patientLabel: "Repeat Visitor", patientDob: "1950-01-01" },
+    });
+    const { patientId } = create.json();
+    expect(typeof patientId).toBe("string");
+
+    // Patients list: one patient, one screening so far.
+    const findP = async (cid: string) =>
+      (await app.inject({ method: "GET", url: "/clinic/patients", headers: clinician(cid) })).json()
+        .patients.find((x: { id: string }) => x.id === patientId);
+    expect((await findP("clinician-001")).screeningCount).toBe(1);
+
+    // Re-invite -> a second screening joins the same patient's timeline.
+    const re = await app.inject({ method: "POST", url: `/clinic/patients/${patientId}/screen`, headers: clinician("clinician-001") });
+    expect(re.statusCode).toBe(201);
+    expect(re.json().patientId).toBe(patientId);
+    expect((await findP("clinician-001")).screeningCount).toBe(2);
+
+    // A different clinician can neither re-invite nor delete this patient.
+    const wrongRe = await app.inject({ method: "POST", url: `/clinic/patients/${patientId}/screen`, headers: clinician("clinician-002") });
+    expect(wrongRe.statusCode).toBe(404);
+    const wrongDel = await app.inject({ method: "POST", url: "/clinic/patients/delete", headers: clinician("clinician-002"), payload: { ids: [patientId] } });
+    expect(wrongDel.json().deleted).toBe(0);
+
+    // The owner deletes -> patient and its screenings are gone (cascade).
+    const del = await app.inject({ method: "POST", url: "/clinic/patients/delete", headers: clinician("clinician-001"), payload: { ids: [patientId] } });
+    expect(del.json().deleted).toBe(1);
+    expect(await findP("clinician-001")).toBeUndefined();
+    const screenings = (await app.inject({ method: "GET", url: "/clinic/screenings", headers: clinician("clinician-001") })).json().screenings;
+    expect(screenings.length).toBe(0);
+  });
+
+  it("computes next-due from the latest completed screening and supports a cadence override", async () => {
+    const create = await app.inject({
+      method: "POST", url: "/clinic/screenings", headers: clinician("clinician-001"),
+      payload: { patientLabel: "Cadence Test", patientDob: "1950-05-05" },
+    });
+    const { token, patientId } = create.json();
+    const words = (await app.inject({ method: "GET", url: `/screening/${token}` })).json().words.en;
+    await app.inject({
+      method: "POST", url: `/screening/${token}`,
+      payload: {
+        sex: "F", educationYears: 12, memoryConcern: "none", familyHistory: "no", functionalDifficulty: "none",
+        conditions: [], hearing: "ok", phq2LittleInterest: 0, phq2Down: 0,
+        immediateCued: words, freeRecall: words, delayedCued: ["", "", "", "", ""],
+        fluencyAnimals: ["dog", "cat", "cow", "pig", "hen", "ox", "ewe", "ram", "sow", "fox", "owl", "bee", "ant", "eel", "cod", "elk", "doe", "jay", "yak", "asp"],
+        lang: "en",
+      },
+    });
+
+    const findP = async () =>
+      (await app.inject({ method: "GET", url: "/clinic/patients", headers: clinician("clinician-001") })).json()
+        .patients.find((x: { id: string }) => x.id === patientId);
+
+    let p = await findP();
+    expect(typeof p.nextDue).toBe("string");
+    expect(["up_to_date", "due_soon", "overdue"]).toContain(p.dueStatus);
+    expect(p.intervalDays).toBeGreaterThan(0);
+
+    // Override the cadence to 90 days.
+    const ov = await app.inject({ method: "POST", url: `/clinic/patients/${patientId}/interval`, headers: clinician("clinician-001"), payload: { intervalDays: 90 } });
+    expect(ov.statusCode).toBe(200);
+    p = await findP();
+    expect(p.intervalDays).toBe(90);
+
+    // Scoping: another clinician can't change it.
+    const wrong = await app.inject({ method: "POST", url: `/clinic/patients/${patientId}/interval`, headers: clinician("clinician-002"), payload: { intervalDays: 180 } });
+    expect(wrong.statusCode).toBe(404);
+  });
+
+  it("returns a patient detail with timeline + trend metrics", async () => {
+    const create = await app.inject({
+      method: "POST", url: "/clinic/screenings", headers: clinician("clinician-001"),
+      payload: { patientLabel: "Detail Test", patientDob: "1948-01-01" },
+    });
+    const { token, patientId } = create.json();
+    const words = (await app.inject({ method: "GET", url: `/screening/${token}` })).json().words.en;
+    await app.inject({
+      method: "POST", url: `/screening/${token}`,
+      payload: {
+        sex: "F", educationYears: 12, memoryConcern: "none", familyHistory: "no", functionalDifficulty: "none",
+        conditions: [], hearing: "ok", phq2LittleInterest: 0, phq2Down: 0,
+        immediateCued: words, freeRecall: words, delayedCued: ["", "", "", "", ""], fluencyAnimals: ["dog", "cat", "cow"], lang: "en",
+      },
+    });
+
+    const det = await app.inject({ method: "GET", url: `/clinic/patients/${patientId}`, headers: clinician("clinician-001") });
+    expect(det.statusCode).toBe(200);
+    const d = det.json();
+    expect(d.screeningCount).toBe(1);
+    expect(Array.isArray(d.trend)).toBe(true);
+    expect(d.trend.length).toBe(1);
+    expect(typeof d.trend[0].totalRecall).toBe("number");
+    expect(d.decline.confirmed).toBe(false);
+    expect(d.screenings[0].result).toBeTruthy();
+
+    // Another clinician can't read this patient's detail.
+    const wrong = await app.inject({ method: "GET", url: `/clinic/patients/${patientId}`, headers: clinician("clinician-002") });
+    expect(wrong.statusCode).toBe(404);
+  });
+
   it("rejects an unauthenticated clinician and an unknown token", async () => {
     const noAuth = await app.inject({ method: "GET", url: "/clinic/screenings" });
     expect(noAuth.statusCode).toBe(401);

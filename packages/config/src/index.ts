@@ -8,6 +8,7 @@ import rawSafetyV0_1 from "./safety-interrupt.v0_1.json" with { type: "json" };
 import rawCrisisResourcesV0_1 from "./crisis-resources.v0_1.json" with { type: "json" };
 import rawCognitiveTasksV0_1 from "./cognitive-tasks.v0_1.json" with { type: "json" };
 import rawInstrumentsV0_1 from "./instruments.v0_1.json" with { type: "json" };
+import rawMonitoringV0_1 from "./monitoring.v0_1.json" with { type: "json" };
 import type { ScoringConfig } from "./schema.js";
 
 export type { ScoringConfig, Stage1Outcome } from "./schema.js";
@@ -235,6 +236,28 @@ const COGNITIVE_TASKS_CONFIGS: Record<string, CognitiveTasksConfig> = {
 export function getCognitiveTasksConfig(version: string = "0.1.0"): CognitiveTasksConfig {
   const config = COGNITIVE_TASKS_CONFIGS[version];
   if (!config) throw new Error(`Unknown cognitive-tasks config version: ${version}`);
+  return config;
+}
+
+/**
+ * Retest cadence for longitudinal monitoring. Interval by risk band, a minimum-interval floor (guards
+ * against practice effects on early retest), and the "due soon" window. PLACEHOLDER intervals pending
+ * clinical sign-off; clinician-overridable per patient.
+ */
+export interface MonitoringConfig {
+  version: string;
+  status: string;
+  intervalDaysByBand: { low: number; some: number; elevated: number };
+  minIntervalDays: number;
+  dueSoonWindowDays: number;
+  reliableChange: { recallDropPoints: number; postProbRisePct: number; confirmConsecutive: number };
+}
+const MONITORING_CONFIGS: Record<string, MonitoringConfig> = {
+  "0.1.0": rawMonitoringV0_1 as MonitoringConfig,
+};
+export function getMonitoringConfig(version: string = "0.1.0"): MonitoringConfig {
+  const config = MONITORING_CONFIGS[version];
+  if (!config) throw new Error(`Unknown monitoring config version: ${version}`);
   return config;
 }
 

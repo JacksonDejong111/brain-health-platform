@@ -1,0 +1,10 @@
+{
+  "version": "v0_1",
+  "status": "placeholder",
+  "_note": "Retest cadence + due-window. PLACEHOLDER intervals pending clinical sign-off. Cadence is clinician-overridable per patient; the minimum interval guards against practice effects on early retest.",
+  "intervalDaysByBand": { "low": 365, "some": 180, "elevated": 90 },
+  "minIntervalDays": 90,
+  "dueSoonWindowDays": 14,
+  "_reliableChangeNote": "PLACEHOLDER decline heuristic (NOT a calibrated Reliable Change Index). Flags a sustained drop confirmed across consecutive visits. Pending calibration + clinical sign-off.",
+  "reliableChange": { "recallDropPoints": 2, "postProbRisePct": 10, "confirmConsecutive": 2 }
+}
