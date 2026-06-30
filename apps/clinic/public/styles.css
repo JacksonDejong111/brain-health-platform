@@ -448,17 +448,19 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .card--center { display: flex; flex-direction: column; align-items: center; text-align: center; }
 .card--center .microlabel { align-self: flex-start; }
 .card--center .gaugearc { margin-top: 6px; }
-.mchart { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; margin-top: 18px; }
-.mbar { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.mbar__track { width: 100%; max-width: 40px; height: 96px; display: flex; align-items: flex-end; background: var(--risk-track); border-radius: 4px; overflow: hidden; }
-.mbar__fill { width: 100%; background: var(--primary); border-radius: 4px 4px 0 0; min-height: 2px; }
-.mbar__n { font-size: 12px; color: var(--text); }
-.mbar__l { font: 600 10px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-faint); }
+/* Screenings-over-time line chart (stock-style area + line, hover read-out) */
+.trend { position: relative; height: 130px; margin-top: 16px; }
+.trend__svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.anim-on .trend__line { transition: stroke-dashoffset 0.9s ease; }
+.trend__cursor { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--border-strong); transform: translateX(-0.5px); pointer-events: none; }
+.trend__dot { position: absolute; width: 9px; height: 9px; border-radius: 50%; background: var(--primary); border: 2px solid var(--surface); transform: translate(-50%, -50%); pointer-events: none; box-shadow: 0 0 0 1px var(--primary); }
+.trend__tip { position: absolute; top: -4px; transform: translate(-50%, -100%); background: var(--ink); color: #fff; font: 600 11px var(--sans); padding: 4px 8px; border-radius: 6px; white-space: nowrap; pointer-events: none; }
+.trend__axis { display: flex; justify-content: space-between; margin-top: 8px; }
+.trend__axis span { font: 600 10px var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-faint); }
 
 /* Scroll-into-view animations (bars fill, donut reveals). Gated by .anim-on so search / language
    re-renders settle instantly without re-firing. Numbers count up via JS (data-count). */
 .anim-on .riskcell__fill, .anim-on .risk__fill { transition: width 0.7s cubic-bezier(0.2, 0.8, 0.2, 1); }
-.anim-on .mbar__fill { transition: height 0.65s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .donut[data-reveal] { opacity: 0; transform: scale(0.92); }
 .donut--anim { transition: opacity 0.5s ease, transform 0.55s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .donut.is-in { opacity: 1; transform: scale(1); }

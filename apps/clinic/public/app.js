@@ -84,15 +84,17 @@ function finalizeEl(el) {
   if (el.matches("[data-count]")) runCount(el, true);
   else if (el.matches("[data-grow]")) applyGrow(el);
   else if (el.matches(".gaugearc__val[data-fill]")) el.style.strokeDashoffset = el.getAttribute("data-fill");
+  else if (el.matches("[data-draw]")) el.style.strokeDashoffset = "0";
   else if (el.matches("[data-reveal]")) el.classList.add("is-in");
 }
 function animateEl(el) {
   if (el.matches("[data-count]")) runCount(el, false);
   else if (el.matches("[data-grow]")) applyGrow(el);
   else if (el.matches(".gaugearc__val[data-fill]")) el.style.strokeDashoffset = el.getAttribute("data-fill");
+  else if (el.matches("[data-draw]")) el.style.strokeDashoffset = "0";
   else if (el.matches("[data-reveal]")) { el.classList.add("donut--anim"); requestAnimationFrame(() => el.classList.add("is-in")); }
 }
-const ANIM_SEL = "[data-count],[data-grow],.gaugearc__val[data-fill],[data-reveal]";
+const ANIM_SEL = "[data-count],[data-grow],.gaugearc__val[data-fill],[data-draw],[data-reveal]";
 
 let viewObserver = null;
 // Settle a freshly-rendered view. animate=true -> each number counts up / each chart fills the moment
@@ -443,28 +445,83 @@ function completionCard(rate, completed, total) {
   </div>`;
 }
 
-// Completed screenings per month over the last 6 months (aggregate, by completion date).
-function monthlyCard(done) {
-  const now = new Date();
-  const buckets = [];
+// Completed screenings per DAY over the last 30 days, as a stock-style area+line chart. Hovering
+// reads off each day's value. (Aggregate, by completion date.)
+const TREND_DAYS = 30;
+function trendCard(done) {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const start = new Date(today);
+  start.setDate(today.getDate() - (TREND_DAYS - 1));
+  const counts = new Array(TREND_DAYS).fill(0);
   const idx = {};
-  for (let i = 5; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const key = `${d.getFullYear()}-${d.getMonth()}`;
-    idx[key] = buckets.length;
-    buckets.push({ label: d.toLocaleDateString(getLang(), { month: "short" }), count: 0 });
+  for (let i = 0; i < TREND_DAYS; i++) {
+    const d = new Date(start);
+    d.setDate(start.getDate() + i);
+    idx[`${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`] = i;
   }
   for (const s of done) {
     const c = s.completedAt ? new Date(s.completedAt) : null;
     if (!c || isNaN(c)) continue;
-    const key = `${c.getFullYear()}-${c.getMonth()}`;
-    if (key in idx) buckets[idx[key]].count++;
+    const key = `${c.getFullYear()}-${c.getMonth()}-${c.getDate()}`;
+    if (key in idx) counts[idx[key]]++;
   }
-  const max = Math.max(1, ...buckets.map((b) => b.count));
-  const bars = buckets
-    .map((b) => `<div class="mbar"><span class="mbar__n mono">${countSpan(b.count)}</span><div class="mbar__track"><div class="mbar__fill" data-grow="h:${Math.round((b.count / max) * 100)}" style="height:0"></div></div><span class="mbar__l">${esc(b.label)}</span></div>`)
-    .join("");
-  return `<div class="card"><div class="microlabel">${esc(t("repOverTime"))}</div><div class="mchart">${bars}</div></div>`;
+  const max = Math.max(1, ...counts);
+  const W = 100, H = 52, padT = 5, padB = 5, plotH = H - padT - padB;
+  const xAt = (i) => (TREND_DAYS === 1 ? 0 : (i / (TREND_DAYS - 1)) * W);
+  const yAt = (v) => padT + (1 - v / max) * plotH;
+  const line = counts.map((v, i) => `${xAt(i).toFixed(2)},${yAt(v).toFixed(2)}`).join(" ");
+  const base = (padT + plotH).toFixed(2);
+  const area = `0,${base} ${line} ${W},${base}`;
+  const lastY = yAt(counts[TREND_DAYS - 1]).toFixed(2);
+  const fmtDay = (d) => d.toLocaleDateString(getLang(), { month: "short", day: "numeric" });
+  const mid = new Date(start); mid.setDate(start.getDate() + Math.floor(TREND_DAYS / 2));
+  return `<div class="card"><div class="microlabel">${esc(t("repOverTime"))}</div>
+    <div class="trend" data-counts='${JSON.stringify(counts)}' data-start="${start.toISOString()}">
+      <svg class="trend__svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+        <defs><linearGradient id="trendGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="var(--primary)" stop-opacity="0.20"></stop>
+          <stop offset="100%" stop-color="var(--primary)" stop-opacity="0"></stop>
+        </linearGradient></defs>
+        <polygon class="trend__area" points="${area}" fill="url(#trendGrad)"></polygon>
+        <polyline class="trend__line" data-draw pathLength="100" points="${line}" fill="none" stroke="var(--primary)" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" style="stroke-dasharray:100;stroke-dashoffset:100"></polyline>
+        <circle class="trend__last" cx="${xAt(TREND_DAYS - 1).toFixed(2)}" cy="${lastY}" r="2.2" fill="var(--primary)" vector-effect="non-scaling-stroke"></circle>
+      </svg>
+      <div class="trend__cursor" hidden></div>
+      <div class="trend__dot" hidden></div>
+      <div class="trend__tip" hidden></div>
+    </div>
+    <div class="trend__axis"><span>${esc(fmtDay(start))}</span><span>${esc(fmtDay(mid))}</span><span>${esc(fmtDay(today))}</span></div>
+  </div>`;
+}
+// Hover read-out for the trend chart (shows each day's date + count).
+function wireTrend() {
+  const el = $("list").querySelector(".trend");
+  if (!el) return;
+  let counts;
+  try { counts = JSON.parse(el.getAttribute("data-counts") || "[]"); } catch { return; }
+  if (!counts.length) return;
+  const start = new Date(el.getAttribute("data-start"));
+  const max = Math.max(1, ...counts);
+  const svg = el.querySelector(".trend__svg");
+  const cursor = el.querySelector(".trend__cursor");
+  const dot = el.querySelector(".trend__dot");
+  const tip = el.querySelector(".trend__tip");
+  const move = (e) => {
+    const r = el.getBoundingClientRect();
+    const fx = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+    const i = Math.round(fx * (counts.length - 1));
+    const xPct = counts.length === 1 ? 0 : (i / (counts.length - 1)) * 100;
+    const svgH = svg.getBoundingClientRect().height;
+    const yPx = (5 / 52) * svgH + (1 - counts[i] / max) * ((42 / 52) * svgH); // mirror padT/plotH
+    const d = new Date(start); d.setDate(start.getDate() + i);
+    cursor.hidden = dot.hidden = tip.hidden = false;
+    cursor.style.left = dot.style.left = tip.style.left = `${xPct}%`;
+    dot.style.top = `${yPx}px`;
+    tip.textContent = `${d.toLocaleDateString(getLang(), { month: "short", day: "numeric" })}: ${counts[i]}`;
+  };
+  el.addEventListener("mousemove", move);
+  el.addEventListener("mouseleave", () => { cursor.hidden = dot.hidden = tip.hidden = true; });
 }
 
 // Distribution of the Five-Word Test storage/retrieval/intact pattern across completed screenings.
@@ -489,8 +546,9 @@ function renderReports(animate = false) {
   const rate = total ? done.length / total : 0;
   $("list").innerHTML = statsHtml()
     + `<div class="ovgrid">${completionCard(rate, done.length, total)}${donutCard()}</div>`
-    + `<div class="ovgrid" style="margin-top:16px">${monthlyCard(done)}${memPatternCard(done)}</div>`;
+    + `<div class="ovgrid" style="margin-top:16px">${trendCard(done)}${memPatternCard(done)}</div>`;
   settle($("list"), animate);
+  wireTrend();
 }
 
 // ---- Clinician profile (stored per-browser for now; see note in renderSettings) ----
