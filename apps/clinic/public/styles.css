@@ -81,10 +81,11 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .logo--lg .logo__h { left: 9px; width: 22px; }
 .logo--lg .logo__word { font-size: 22px; color: var(--ink); }
 .signin .logo__mark { background: var(--primary); }
-/* Sign-in / reset: heart on a navy square, to the left of the wordmark (like the rest of the app). */
-.signin .logo--lg { display: inline-flex; flex-direction: row; align-items: center; gap: 13px; margin-bottom: 6px; }
+/* Sign-in / reset: heart on a navy square, to the left of the wordmark; whole block centered. */
+.signin .logo--lg { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 13px; margin-bottom: 6px; }
 .logo__tile { display: grid; place-items: center; width: 52px; height: 52px; background: var(--side-bg); border-radius: 14px; flex: none; }
-.logo--lg .logo__tile .logo__img { height: 30px; width: auto; }
+.logo--lg .logo__tile .logo__img { height: 30px; width: auto; display: block; }
+.signin .signin__sub { text-align: center; }
 
 /* ---- Buttons ---- */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 38px; padding: 0 16px; font: 600 14px var(--sans); white-space: nowrap; border: 1px solid transparent; border-radius: var(--r-control); cursor: pointer; }
