@@ -257,7 +257,7 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .dhead { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .who { display: flex; align-items: center; gap: 15px; }
 .who .h1 { margin: 0; }
-.dmeta { font: 500 13px var(--sans); color: var(--text-muted); margin: 4px 0 0; }
+.dmeta { font: 500 13px var(--sans); color: var(--text-muted); margin: 9px 0 0; }
 .riskband { font: 600 13px var(--sans); padding: 6px 13px; border-radius: var(--r-chip); }
 .riskband--low { background: var(--chip-done-bg); color: var(--risk-low); }
 .riskband--some { background: #f7f0e3; color: var(--risk-some); }
@@ -278,7 +278,7 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 
 .statrow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 13px; }
 .statrow--2 { grid-template-columns: repeat(2, 1fr); }
-.statrow--auto { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.statrow--auto { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; }
 .dstat { background: var(--surface); border: var(--hairline); border-radius: var(--r-card); padding: 15px 16px; }
 .dstat__v { font: 600 22px var(--mono); color: var(--text); margin-top: 9px; }
 .dstat__l { font: 600 13px var(--sans); color: var(--text); margin-top: 6px; }
