@@ -164,7 +164,9 @@ function ageBandFromDob(dob: string | Date, now = new Date()): string {
 
 /** Shape a clinic screening for the doctor's list (includes the patient link to re-copy). */
 function clinicSummary(row: import("@dp/db").ClinicScreening) {
-  const result = (row.result ?? null) as { tier?: number; zone?: string; postTestProb?: number } | null;
+  const result = (row.result ?? null) as
+    | { tier?: number; zone?: string; postTestProb?: number; memory?: { pattern?: string } }
+    | null;
   return {
     id: row.id,
     patientLabel: row.patientLabel,
@@ -174,7 +176,10 @@ function clinicSummary(row: import("@dp/db").ClinicScreening) {
     completedAt: row.completedAt,
     token: row.token,
     path: `/screen?token=${row.token}`,
-    result: result ? { tier: result.tier, zone: result.zone, postTestProb: result.postTestProb } : null,
+    // Includes memoryPattern (aggregate, like tier) so the Reports memory-pattern chart can summarize it.
+    result: result
+      ? { tier: result.tier, zone: result.zone, postTestProb: result.postTestProb, memoryPattern: result.memory?.pattern ?? null }
+      : null,
   };
 }
 

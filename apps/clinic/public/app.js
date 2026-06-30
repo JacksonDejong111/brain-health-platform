@@ -583,7 +583,7 @@ function memPatternCard(done) {
   const c = { intact: 0, retrieval: 0, storage: 0 };
   let n = 0;
   for (const s of done) {
-    const p = s.result && s.result.memory && s.result.memory.pattern;
+    const p = s.result && s.result.memoryPattern;
     if (p && p in c) { c[p]++; n++; }
   }
   const rows = [["intact", "patIntact", "var(--risk-low)"], ["retrieval", "patRetrieval", "var(--risk-some)"], ["storage", "patStorage", "var(--risk-elevated)"]];
