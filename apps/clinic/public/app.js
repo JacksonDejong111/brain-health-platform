@@ -455,15 +455,94 @@ function renderReports() {
   animateIn($("list"));
 }
 
+// ---- Clinician profile (stored per-browser for now; see note in renderSettings) ----
+const PROFILE_DEFAULTS = {
+  fullName: "Dr. Elena Marsh",
+  credentials: "MD",
+  specialty: "Neurology — Memory Clinic",
+  department: "Cognitive Health Unit",
+  license: "",
+  phone: "",
+  email: "clinician@demo.co",
+};
+function loadProfile() {
+  try { return { ...PROFILE_DEFAULTS, ...JSON.parse(localStorage.getItem("dp_clinician_profile") || "{}") }; }
+  catch { return { ...PROFILE_DEFAULTS }; }
+}
+function saveProfile(p) { localStorage.setItem("dp_clinician_profile", JSON.stringify(p)); }
+// Reflect the profile in the top bar (name + avatar initials).
+function applyProfile() {
+  const p = loadProfile();
+  const name = p.fullName || "Clinician";
+  if ($("whoName")) $("whoName").textContent = name;
+  if ($("avatar")) $("avatar").textContent = initials(name);
+}
+
 function renderSettings() {
+  const p = loadProfile();
+  const fld = (id, label, val) => `<label class="field"><span>${esc(label)}</span><input id="${id}" value="${esc(val)}" autocomplete="off" /></label>`;
   $("list").innerHTML = `<div class="setlist">
+    <div class="card">
+      <div class="microlabel">${esc(t("setProfileTitle"))}</div>
+      <p class="sub" style="margin-top:4px">${esc(t("setProfileSub"))}</p>
+      <form id="profileForm" class="pform">
+        <div class="pform__grid">
+          ${fld("pf_fullName", t("pfName"), p.fullName)}
+          ${fld("pf_credentials", t("pfCredentials"), p.credentials)}
+          ${fld("pf_specialty", t("pfSpecialty"), p.specialty)}
+          ${fld("pf_department", t("pfDepartment"), p.department)}
+          ${fld("pf_license", t("pfLicense"), p.license)}
+          ${fld("pf_phone", t("pfPhone"), p.phone)}
+        </div>
+        <div class="pform__actions"><span id="pfMsg" class="msg"></span><button class="btn btn--primary" type="submit">${esc(t("pfSave"))}</button></div>
+      </form>
+    </div>
     <div class="card"><div class="microlabel">${esc(t("setAccountTitle"))}</div>
-      <div class="set__role">${esc(t("roleCareTeam"))}</div>
-      <p class="muted small" style="margin-top:8px">${esc(t("setLangNote"))}</p></div>
+      <ul class="qa" style="margin-top:8px">
+        <li><div class="qa__row"><span>${esc(t("pfEmail"))}</span><span class="qa__v">${esc(p.email)}</span></div></li>
+        <li><div class="qa__row"><span>${esc(t("pfRole"))}</span><span class="qa__v">${esc(t("roleCareTeam"))}</span></div></li>
+      </ul>
+      <div class="pform__actions" style="margin-top:12px"><span id="pwMsg" class="msg"></span><button id="pfChangePw" class="btn btn--ghost btn--sm" type="button">${esc(t("pfChangePw"))}</button></div>
+    </div>
     <div class="card"><div class="microlabel">${esc(t("setPrivacyTitle"))}</div><p class="muted small" style="margin-top:8px">${esc(t("setPrivacyBody"))}</p></div>
     <div class="card"><div class="microlabel">${esc(t("setAboutTitle"))}</div><p class="muted small" style="margin-top:8px">${esc(t("setAboutBody"))}</p></div>
     <button class="btn btn--ghost" data-action="signout" type="button" style="align-self:flex-start">${esc(t("setSignOut"))}</button>
   </div>`;
+
+  $("profileForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const next = {
+      ...loadProfile(),
+      fullName: $("pf_fullName").value.trim() || PROFILE_DEFAULTS.fullName,
+      credentials: $("pf_credentials").value.trim(),
+      specialty: $("pf_specialty").value.trim(),
+      department: $("pf_department").value.trim(),
+      license: $("pf_license").value.trim(),
+      phone: $("pf_phone").value.trim(),
+    };
+    saveProfile(next);
+    applyProfile();
+    const m = $("pfMsg");
+    m.className = "msg msg--ok";
+    m.textContent = t("pfSaved");
+    setTimeout(() => { const el = $("pfMsg"); if (el) el.textContent = ""; }, 2500);
+  });
+
+  $("pfChangePw").addEventListener("click", async () => {
+    const m = $("pwMsg");
+    if (!isLive()) { m.className = "msg"; m.textContent = t("pfPwDev"); return; }
+    $("pfChangePw").disabled = true;
+    try {
+      await requestPasswordReset(p.email);
+      m.className = "msg msg--ok";
+      m.textContent = t("pfPwSent");
+    } catch {
+      m.className = "msg msg--err";
+      m.textContent = t("resetSendErr");
+    } finally {
+      $("pfChangePw").disabled = false;
+    }
+  });
 }
 
 const VIEW_TITLE = { dashboard: "navDashboard", patients: "patientsTitle", reports: "navReports", settings: "navSettings" };
@@ -812,6 +891,7 @@ document.querySelector(".side__nav").addEventListener("click", (e) => {
   if (item) setView(item.getAttribute("data-nav"));
 });
 $("gearBtn").addEventListener("click", () => setView("settings"));
+document.querySelector(".topbar__profile")?.addEventListener("click", () => setView("settings"));
 
 // ---- Dark mode ----
 function applyTheme(theme) {
@@ -861,6 +941,7 @@ function showApp() {
   dashboard.hidden = false;
   view = "patients";
   selected.clear();
+  applyProfile();
   syncNav();
   void load();
 }
