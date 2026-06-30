@@ -143,8 +143,11 @@ const DEFAULT_TEST: Test = "mini_cog";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Deterministically derive the age band from a date of birth (the engine, never the LLM). */
-function ageBandFromDob(dob: string, now = new Date()): string {
-  const d = new Date(`${dob}T00:00:00Z`);
+function ageBandFromDob(dob: string | Date, now = new Date()): string {
+  // Accept a bare "yyyy-mm-dd" string, a full ISO timestamp, OR a Date object — the Postgres `date`
+  // column comes back from the driver as a Date, so string-concatenating a time onto it broke parsing
+  // and silently fell through to "below-55". new Date(dob) handles all three forms.
+  const d = typeof dob === "string" && /^\d{4}-\d{2}-\d{2}$/.test(dob) ? new Date(`${dob}T00:00:00Z`) : new Date(dob);
   if (Number.isNaN(d.getTime())) return "below-55";
   let age = now.getUTCFullYear() - d.getUTCFullYear();
   const m = now.getUTCMonth() - d.getUTCMonth();
