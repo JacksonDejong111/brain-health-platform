@@ -159,6 +159,11 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 /* ---- Overview / Reports / Settings views ---- */
 .ovgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 18px; }
 .distwrap { display: flex; flex-direction: column; gap: 14px; margin-top: 16px; }
+/* Fill the card height so there's no empty space (the bars spread evenly top-to-bottom). */
+.card--fill { display: flex; flex-direction: column; }
+.card--fill .distwrap { flex: 1; justify-content: space-between; gap: 0; }
+.card--fill .dist__row { margin-bottom: 9px; }
+.card--fill .risk__track { height: 10px; }
 .dist__row { display: flex; justify-content: space-between; font: 600 13px var(--sans); color: var(--text); margin-bottom: 6px; }
 .dist .risk__track { height: 8px; }
 .bignum { font: 600 42px var(--mono); color: var(--text); margin-top: 14px; }

@@ -372,7 +372,7 @@ function riskDistHtml(titleKey = "ovRiskDist") {
     return `<div class="dist"><div class="dist__row"><span>${esc(b.label)}</span><span class="mono">${counts[tier]}</span></div>
       <div class="risk__track"><div class="risk__fill" style="width:${w}%;background:${b.color}"></div></div></div>`;
   };
-  return `<div class="card"><div class="microlabel">${esc(t(titleKey))}</div>
+  return `<div class="card card--fill"><div class="microlabel">${esc(t(titleKey))}</div>
     <div class="distwrap">${bar(0)}${bar(1)}${bar(3)}</div></div>`;
 }
 
