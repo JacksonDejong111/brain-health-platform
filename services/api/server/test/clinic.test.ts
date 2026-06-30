@@ -42,13 +42,18 @@ describe("clinical product — register patient, screen by link, review analysis
     expect(load.statusCode).toBe(200);
     expect(load.json().status).toBe("invited");
     const words = load.json().words;
+    const categories = load.json().categories;
     expect(words && typeof words === "object").toBe(true);
+    expect(categories && typeof categories === "object").toBe(true);
     for (const lang of ["en", "es", "fr", "de"]) {
       expect(Array.isArray(words[lang])).toBe(true);
-      expect(words[lang].length).toBe(3);
+      expect(words[lang].length).toBe(5);
+      // Five-Word Test: each word has a matching category cue.
+      expect(categories[lang].length).toBe(5);
     }
 
-    // 3. Patient submits answers (recall left blank -> 0/3 positive on a high-risk profile).
+    // 3. Patient submits the Five-Word Test on a high-risk profile: encoding fine (all 5 immediate),
+    //    delayed free recall blank, the category cue recovers only 2 -> storage pattern, positive.
     const submit = await app.inject({
       method: "POST",
       url: `/screening/${token}`,
@@ -62,7 +67,11 @@ describe("clinical product — register patient, screen by link, review analysis
         hearing: "untreated",
         phq2LittleInterest: 0,
         phq2Down: 0,
-        recalledWords: ["", "", ""],
+        immediateCued: words.en,
+        freeRecall: ["", "", "", "", ""],
+        delayedCued: [words.en[0], words.en[1], "", "", ""],
+        fluencyAnimals: ["dog", "cat", "horse", "cow"],
+        lang: "en",
       },
     });
     expect(submit.statusCode).toBe(200);
@@ -81,9 +90,16 @@ describe("clinical product — register patient, screen by link, review analysis
       headers: clinician("clinician-001"),
     });
     expect(detail.statusCode).toBe(200);
-    expect(detail.json().result.recall).toEqual({ correct: 0, total: 3 });
-    expect(detail.json().result.trace).toBeTruthy();
-    expect(detail.json().result.trace.postTestPercent).toBeGreaterThan(0);
+    const result = detail.json().result;
+    // Five-Word Test: encoded all 5, free recall 0, cue recovered 2 -> storage pattern, positive.
+    expect(result.memory).toMatchObject({ encoding: 5, freeRecall: 0, totalRecall: 2, cuedRecovery: 2, max: 5, pattern: "storage" });
+    expect(result.testPositive).toBe(true);
+    // Category fluency: 4 unique animals vs the age/education-adjusted norm -> well below expected.
+    expect(result.fluency).toMatchObject({ count: 4, band: "below" });
+    expect(typeof result.fluency.expectedMean).toBe("number");
+    expect(typeof result.fluency.z).toBe("number");
+    expect(result.trace).toBeTruthy();
+    expect(result.trace.postTestPercent).toBeGreaterThan(0);
 
     // 5. A different clinician sees nothing (results are scoped by clinician_id).
     const other = await app.inject({ method: "GET", url: "/clinic/screenings", headers: clinician("clinician-002") });

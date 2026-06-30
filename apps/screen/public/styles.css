@@ -11,7 +11,7 @@
   --word-bg: #eef2f7; --word-border: #dfe6ef;
   --progress-track: #e7e2d9;
   --r-patient: 8px;
-  --sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
@@ -74,6 +74,25 @@ body { margin: 0; min-height: 100dvh; display: flex; flex-direction: column; bac
 .bigInput { width: 100%; height: 56px; font: 500 18px var(--sans); color: var(--text); padding: 0 18px; border: 1px solid var(--border-strong); border-radius: var(--r-patient); background: var(--surface); margin-bottom: 12px; }
 .bigInput:focus { outline: none; border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
 .recall { margin-top: 28px; }
+
+/* ---- Five-Word Test: encoding pairs (word + category cue) ---- */
+.pairs { display: flex; flex-direction: column; gap: 12px; margin: 28px 0 0; }
+.pair { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 16px 20px; background: var(--word-bg); border: 1px solid var(--word-border); border-radius: var(--r-patient); }
+.pair__w { font: 600 22px var(--sans); color: var(--primary); }
+.pair__c { font: 500 15px var(--sans); color: var(--text-muted); }
+
+/* ---- Cued-recall fields (category label above each input) ---- */
+.fld { display: block; margin-bottom: 14px; }
+.fld__l { display: block; font: 600 13px var(--mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 6px; }
+.fld .bigInput { margin-bottom: 0; }
+
+/* ---- Category fluency (timed) ---- */
+.timer { display: flex; align-items: baseline; gap: 8px; margin: 24px 0 14px; }
+.timer__num { font: 600 34px var(--mono); color: var(--primary); font-variant-numeric: tabular-nums; }
+.timer__lbl { font: 500 15px var(--sans); color: var(--text-muted); }
+.bigArea { width: 100%; min-height: 180px; resize: vertical; font: 500 18px var(--sans); line-height: 1.5; color: var(--text); padding: 14px 18px; border: 1px solid var(--border-strong); border-radius: var(--r-patient); background: var(--surface); }
+.bigArea:focus { outline: none; border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
+.fluencylist { margin: 22px 0 6px; padding: 18px 20px; background: var(--word-bg); border: 1px solid var(--word-border); border-radius: var(--r-patient); font: 500 17px var(--sans); color: var(--patient-strong); line-height: 1.6; }
 
 /* ---- Nav buttons (56px, not pills) ---- */
 .nav { display: flex; gap: 14px; margin-top: 20px; }

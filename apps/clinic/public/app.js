@@ -52,10 +52,17 @@ function riskBar(prob, b) {
     <span class="risk__label" style="color:${b.color}">${esc(b.label)}</span>
   </div>`;
 }
-function gaugeConic(prob, color) {
+// Semicircle "speedometer" arc gauge — rounded caps, our risk colorway. pathLength=100 lets the
+// dash offset map directly to the percentage.
+function gaugeArc(prob, color) {
   const p = Math.round((Number(prob) || 0) * 100);
-  return `<div class="gauge" style="background:conic-gradient(${color} 0% ${p}%, var(--risk-track) ${p}% 100%)">
-    <div class="gauge__hole"><span class="gauge__pct">${p}%</span><span class="gauge__cap">${esc(t("gaugeCap"))}</span></div>
+  const d = "M6 52 A44 44 0 0 1 94 52";
+  return `<div class="gaugearc">
+    <svg class="gaugearc__svg" viewBox="0 0 100 58" aria-hidden="true">
+      <path class="gaugearc__track" d="${d}" pathLength="100"></path>
+      <path class="gaugearc__val" d="${d}" pathLength="100" style="stroke:${color};stroke-dashoffset:${100 - p}"></path>
+    </svg>
+    <div class="gaugearc__center"><span class="gauge__pct">${p}%</span><span class="gauge__cap">${esc(t("gaugeCap"))}</span></div>
   </div>`;
 }
 
@@ -299,9 +306,14 @@ async function showDetail(id) {
   }
 }
 
-// Patient's raw questionnaire answers, mapped to localized labels (clinician's language).
-function qaPanel(a) {
+// Patient's questionnaire answers, mapped to localized labels — with a per-response educational note
+// (what the signal does and doesn't tell us) so the clinician can see the areas of struggle and why
+// each one bears on cognitive risk. Notes are NON-DIAGNOSTIC decision support; PLACEHOLDER copy
+// pending clinical sign-off.
+function qaPanel(s) {
+  const a = s && s.answers;
   if (!a || typeof a !== "object") return "";
+  const r = s.result || {};
   const NR = t("vNR");
   const MAP = {
     sex: { F: "vFemale", M: "vMale", other: "vSexOther" },
@@ -314,25 +326,41 @@ function qaPanel(a) {
   const conditions = Array.isArray(a.conditions) && a.conditions.length
     ? a.conditions.map((c) => (c === "hypertension" ? t("vHtn") : c === "diabetes" ? t("vDiabetes") : String(c))).join(", ")
     : t("vNone");
-  const words = Array.isArray(a.recalledWords)
-    ? a.recalledWords.map((w) => (w && String(w).trim() ? String(w) : "—")).join(", ")
-    : NR;
+  const joinOr = (arr) => (Array.isArray(arr) && arr.filter((w) => w && String(w).trim()).length
+    ? arr.filter((w) => w && String(w).trim()).map(String).join(", ")
+    : "—");
   const phq = (v) => (typeof v === "number" ? `${v}/3` : NR);
+
+  const hasCardio = Array.isArray(a.conditions) && a.conditions.some((c) => c === "hypertension" || c === "diabetes");
+  const eduLow = typeof a.educationYears === "number" && a.educationYears < 12;
+  const memPattern = r.memory && r.memory.pattern;
+  const fluBand = r.fluency && r.fluency.band;
+  const note = (k) => (k ? t(k) : "");
+
+  // Backward compatibility: pre-FWT records carried recalledWords; new ones carry freeRecall/delayedCued.
+  const freeWords = Array.isArray(a.freeRecall) ? joinOr(a.freeRecall) : Array.isArray(a.recalledWords) ? joinOr(a.recalledWords) : NR;
+  const cuedWords = Array.isArray(a.delayedCued) ? joinOr(a.delayedCued) : NR;
+
   const rows = [
-    [t("qaSex"), val("sex", a.sex)],
-    [t("qaEducation"), typeof a.educationYears === "number" ? String(a.educationYears) : NR],
-    [t("qaMemory"), val("memoryConcern", a.memoryConcern)],
-    [t("qaFamily"), val("familyHistory", a.familyHistory)],
-    [t("qaFunctional"), val("functionalDifficulty", a.functionalDifficulty)],
-    [t("qaConditions"), conditions],
-    [t("qaHearing"), val("hearing", a.hearing)],
-    [t("qaPhqInterest"), phq(a.phq2LittleInterest)],
-    [t("qaPhqLow"), phq(a.phq2Down)],
-    [t("qaWords"), words],
+    { k: t("qaSex"), v: val("sex", a.sex) },
+    { k: t("qaEducation"), v: typeof a.educationYears === "number" ? String(a.educationYears) : NR, note: note(eduLow ? "noteEduLow" : null) },
+    { k: t("qaMemory"), v: val("memoryConcern", a.memoryConcern), note: note(a.memoryConcern === "definite" ? "noteMemDefinite" : a.memoryConcern === "mild" ? "noteMemMild" : null) },
+    { k: t("qaFamily"), v: val("familyHistory", a.familyHistory), note: note(a.familyHistory === "yes" ? "noteFamYes" : null) },
+    { k: t("qaFunctional"), v: val("functionalDifficulty", a.functionalDifficulty), note: note(a.functionalDifficulty === "multi" ? "noteFuncMulti" : a.functionalDifficulty === "one" ? "noteFuncOne" : null) },
+    { k: t("qaConditions"), v: conditions, note: note(hasCardio ? "noteCardio" : null) },
+    { k: t("qaHearing"), v: val("hearing", a.hearing), note: note(a.hearing === "untreated" ? "noteHearBad" : null) },
+    { k: t("qaPhqInterest"), v: phq(a.phq2LittleInterest) },
+    { k: t("qaPhqLow"), v: phq(a.phq2Down), note: note(r.mood && r.mood.positive ? "notePhqPos" : null) },
+    { k: t("qaFreeRecall"), v: freeWords, note: note(memPattern === "storage" ? "noteMemStorage" : memPattern === "retrieval" ? "noteMemRetrieval" : null) },
+    { k: t("qaCuedRecall"), v: cuedWords },
+    { k: t("qaFluency"), v: joinOr(a.fluencyAnimals), note: note(fluBand === "below" ? "noteFluBelow" : fluBand === "borderline" ? "noteFluBorder" : null) },
   ];
-  const lis = rows.map(([k, v]) => `<li><span>${esc(k)}</span><span class="qa__v">${esc(String(v))}</span></li>`).join("");
+  const lis = rows
+    .map((row) => `<li><div class="qa__row"><span>${esc(row.k)}</span><span class="qa__v">${esc(String(row.v))}</span></div>${row.note ? `<div class="qa__note">${esc(row.note)}</div>` : ""}</li>`)
+    .join("");
   return `<div class="card"><div class="section">${esc(t("qaTitle"))}</div>
     <p class="sub" style="margin-top:6px">${esc(t("qaSub"))}</p>
+    <p class="sub" style="margin-top:2px">${esc(t("qaNotesDisclaimer"))}</p>
     <ul class="qa">${lis}</ul></div>`;
 }
 
@@ -345,10 +373,26 @@ function renderDetail(s) {
     .map((f) => `<li><span>${esc(f.label)}</span><span class="mono">×${f.multiplier}</span></li>`).join("");
   const signals = (tr.signals || [])
     .map((g) => `<li><span>${esc(g.label)}</span><span class="mono">×${g.lr}</span></li>`).join("");
-  const recall = r.recall ? `${r.recall.correct}/${r.recall.total}` : "—";
-  const mood = r.mood ? (r.mood.positive ? "PHQ-2 +" : "PHQ-2 −") : "—";
-  const moodH = r.mood ? `PHQ-2 ${r.mood.phq2}/6` : "";
   const ageBand = tr.ageBand || "—";
+
+  // ---- Component scores (the primary clinical read) ----
+  const tiles = [];
+  const mem = r.memory;
+  if (mem) {
+    const patternKey = { intact: "memIntact", retrieval: "memRetrieval", storage: "memStorage" }[mem.pattern];
+    tiles.push(`<div class="dstat"><div class="microlabel">${esc(t("detMemory"))}</div><div class="dstat__v">${mem.totalRecall}/${mem.max}</div><div class="dstat__h">${esc(t(patternKey))} · ${esc(t("detMemFree", { n: mem.freeRecall }))}</div></div>`);
+  } else if (r.recall) {
+    // Backward compatibility with screenings scored before the Five-Word Test.
+    tiles.push(`<div class="dstat"><div class="microlabel">${esc(t("detRecall"))}</div><div class="dstat__v">${r.recall.correct}/${r.recall.total}</div><div class="dstat__h">${esc(t("detRecallHint"))}</div></div>`);
+  }
+  const flu = r.fluency;
+  if (flu) {
+    const bandKey = { within: "fluencyWithin", borderline: "fluencyBorderline", below: "fluencyBelow" }[flu.band];
+    tiles.push(`<div class="dstat"><div class="microlabel">${esc(t("detFluency"))}</div><div class="dstat__v">${flu.count}</div><div class="dstat__h">${esc(t(bandKey))} · ${esc(t("fluencyExpected", { n: flu.expectedMean }))}</div></div>`);
+  }
+  if (r.mood) {
+    tiles.push(`<div class="dstat"><div class="microlabel">${esc(t("detMood"))}</div><div class="dstat__v">${r.mood.positive ? "PHQ-2 +" : "PHQ-2 −"}</div><div class="dstat__h">PHQ-2 ${r.mood.phq2}/6</div></div>`);
+  }
 
   return `
     <div class="dhead">
@@ -365,23 +409,24 @@ function renderDetail(s) {
       </div>
     </div>
 
-    <div class="dgrid">
-      <div class="card card--gauge">
-        <div class="microlabel">${esc(t("detRiskEstimate"))}</div>
-        <div class="gaugewrap">${gaugeConic(r.postTestProb, b.color)}</div>
-        <span class="riskband riskband--${b.cls}">${esc(b.label)}</span>
-      </div>
-      <div class="dcol">
-        <div class="statrow">
-          <div class="dstat"><div class="microlabel">${esc(t("detRecall"))}</div><div class="dstat__v">${recall}</div><div class="dstat__h">${esc(t("detRecallHint"))}</div></div>
-          <div class="dstat"><div class="microlabel">${esc(t("detMood"))}</div><div class="dstat__v">${esc(mood)}</div><div class="dstat__h">${esc(moodH)}</div></div>
-          <div class="dstat"><div class="microlabel">${esc(t("detAge"))}</div><div class="dstat__v">${esc(ageBand)}</div><div class="dstat__h">${esc(t("detAgeHint"))}</div></div>
-        </div>
-        <div class="card reco reco--${b.cls}">
-          <div class="microlabel">${esc(t("detRecommend"))}</div>
-          <div class="reco__action">${esc(b.action)}</div>
-          <div class="reco__hint">${esc(t("detDecisionSupport"))}</div>
-        </div>
+    <div class="card">
+      <div class="section">${esc(t("detComponentsTitle"))}</div>
+      <p class="sub" style="margin-top:6px">${esc(t("detComponentsSub"))}</p>
+      <div class="statrow statrow--auto" style="margin-top:14px">${tiles.join("")}</div>
+    </div>
+
+    <div class="card reco reco--${b.cls}">
+      <div class="microlabel">${esc(t("detRecommend"))}</div>
+      <div class="reco__action">${esc(b.action)}</div>
+      <div class="reco__hint">${esc(t("detDecisionSupport"))}</div>
+    </div>
+
+    <div class="card est">
+      <div class="est__fig">${gaugeArc(r.postTestProb, b.color)}</div>
+      <div class="est__body">
+        <div class="microlabel">${esc(t("detEstTitle"))}</div>
+        <div class="est__line"><span class="riskband riskband--${b.cls}">${esc(b.label)}</span><span class="est__age">${esc(t("detAge"))}: ${esc(ageBand)}</span></div>
+        <p class="reco__hint" style="margin-top:8px">${esc(t("detEstSupporting"))}</p>
       </div>
     </div>
 
@@ -397,7 +442,7 @@ function renderDetail(s) {
       </div>
     </div>
 
-    ${qaPanel(s.answers)}
+    ${qaPanel(s)}
 
     <p class="muted small" style="margin-top:16px">${esc(t("detPlaceholder"))}</p>
   `;

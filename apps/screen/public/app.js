@@ -2,18 +2,37 @@
 // Loads the screening by ?token=, collects structured answers, submits them; the server scores
 // them with the deterministic engine and posts the result to the clinician. Dependency-free.
 // Fully localized via i18n.js (EN/ES/FR/DE) with a live language switcher.
+//
+// Memory task = Dubois Five-Word Test: encode 5 words WITH category cues -> immediate cued recall
+// (controlled encoding) -> [other questions + a timed fluency task fill the delay] -> delayed FREE
+// recall -> delayed CUED recall (category given). The server scores it deterministically and derives
+// the storage-vs-retrieval pattern; fluency is a supplementary signal.
 
 import { t, getLang, setLang, LANGS, applyStatic } from "./i18n.js";
 
 const $ = (id) => document.getElementById(id);
 const token = new URLSearchParams(location.search).get("token") || "";
+const FLUENCY_SECONDS = 60;
 
-const state = { wordsByLang: {}, answers: { conditions: [], recalledWords: ["", "", ""] }, i: 0 };
+const state = {
+  wordsByLang: {},
+  catsByLang: {},
+  answers: {
+    conditions: [],
+    immediateCued: ["", "", "", "", ""],
+    freeRecall: ["", "", "", "", ""],
+    delayedCued: ["", "", "", "", ""],
+    fluencyAnimals: [],
+  },
+  i: 0,
+  fluencyDone: false,
+};
 
-// Steps reference i18n keys, never literal copy. Word list (shown then recalled) comes from the server.
+// Steps reference i18n keys, never literal copy. Word/category lists come from the server.
 const STEPS = [
   { kind: "intro" },
-  { kind: "words" },
+  { kind: "fwtEncode" },
+  { kind: "fwtImmediate", titleKey: "fwtImmediateTitle" },
   { kind: "single", key: "sex", titleKey: "sexTitle", options: [{ v: "F", k: "sexF" }, { v: "M", k: "sexM" }, { v: "other", k: "sexOther" }] },
   { kind: "number", key: "educationYears", titleKey: "eduTitle", helpKey: "eduHelp", min: 0, max: 30 },
   { kind: "single", key: "memoryConcern", titleKey: "memTitle", options: [{ v: "none", k: "memNone" }, { v: "mild", k: "memMild" }, { v: "definite", k: "memDefinite" }] },
@@ -23,27 +42,48 @@ const STEPS = [
   { kind: "single", key: "hearing", titleKey: "hearTitle", options: [{ v: "ok", k: "hearOk" }, { v: "untreated", k: "hearBad" }] },
   { kind: "scale", key: "phq2LittleInterest", titleKey: "phqInterest" },
   { kind: "scale", key: "phq2Down", titleKey: "phqDown" },
-  { kind: "recall", titleKey: "recallTitle" },
+  { kind: "fluency", titleKey: "fluencyTitle" },
+  { kind: "fwtFree", titleKey: "fwtFreeTitle" },
+  { kind: "fwtCued", titleKey: "fwtCuedTitle" },
 ];
 const SCALE = [{ v: 0, k: "scale0" }, { v: 1, k: "scale1" }, { v: 2, k: "scale2" }, { v: 3, k: "scale3" }];
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const head = (step) => `<h1 class="h1">${esc(t(step.titleKey))}</h1>${step.helpKey ? `<p class="muted">${esc(t(step.helpKey))}</p>` : ""}`;
+const wordsFor = (map) => map[getLang()] || map.en || [];
+const cats = () => wordsFor(state.catsByLang);
+
+// Five inputs, each labelled with its category cue — used for both cued-recall steps.
+function cuedFields(kind, values) {
+  return cats()
+    .map((c, i) => `<label class="fld"><span class="fld__l">${esc(c)}</span><input class="bigInput" data-${kind}="${i}" value="${esc(values[i] || "")}" autocomplete="off" /></label>`)
+    .join("");
+}
+
+let fluencyTimer = null;
+function stopFluencyTimer() {
+  if (fluencyTimer) {
+    clearInterval(fluencyTimer);
+    fluencyTimer = null;
+  }
+}
 
 function nextLabel(step) {
   if (step.kind === "intro") return t("begin");
-  if (step.kind === "words") return t("gotThem");
-  if (step.kind === "recall") return t("submit");
+  if (step.kind === "fwtEncode") return t("gotThem");
+  if (step.kind === "fwtCued") return t("submit");
   return t("continue");
 }
 
 function render() {
   const step = STEPS[state.i];
   const body = $("stepBody");
+  if (step.kind !== "fluency") stopFluencyTimer();
   $("bar").style.width = `${Math.round((state.i / STEPS.length) * 100)}%`;
   $("backBtn").hidden = state.i === 0;
   $("backBtn").textContent = t("back");
   $("nextBtn").textContent = nextLabel(step);
+  $("nextBtn").disabled = false;
 
   if (step.kind === "intro") {
     body.innerHTML = `
@@ -52,12 +92,18 @@ function render() {
       <ul class="ticks"><li>${esc(t("tick1"))}</li><li>${esc(t("tick2"))}</li><li>${esc(t("tick3"))}</li></ul>`;
     return;
   }
-  if (step.kind === "words") {
+  if (step.kind === "fwtEncode") {
+    const w = wordsFor(state.wordsByLang);
+    const c = cats();
     body.innerHTML = `
-      <h1 class="h1">${esc(t("wordsTitle"))}</h1>
-      <p class="lead">${esc(t("wordsLead"))}</p>
-      <div class="words">${(state.wordsByLang[getLang()] || state.wordsByLang.en || []).map((w) => `<span class="word">${esc(w)}</span>`).join("")}</div>
-      <p class="muted small">${esc(t("wordsHint"))}</p>`;
+      <h1 class="h1">${esc(t("fwtEncodeTitle"))}</h1>
+      <p class="lead">${esc(t("fwtEncodeLead"))}</p>
+      <div class="pairs">${w.map((word, i) => `<div class="pair"><span class="pair__w">${esc(word)}</span><span class="pair__c">${esc(c[i] || "")}</span></div>`).join("")}</div>
+      <p class="muted small">${esc(t("fwtEncodeHint"))}</p>`;
+    return;
+  }
+  if (step.kind === "fwtImmediate") {
+    body.innerHTML = head(step) + `<p class="lead">${esc(t("fwtImmediateLead"))}</p><div class="recall">${cuedFields("immediate", state.answers.immediateCued)}</div>`;
     return;
   }
   if (step.kind === "single") {
@@ -85,29 +131,90 @@ function render() {
     body.innerHTML = head(step) + `<input id="numInput" class="bigInput" type="number" inputmode="numeric" min="${step.min}" max="${step.max}" value="${state.answers[step.key] ?? ""}" />`;
     return;
   }
-  if (step.kind === "recall") {
-    const w = state.answers.recalledWords;
-    body.innerHTML = head(step) + `<div class="recall">
-      <input class="bigInput" data-recall="0" placeholder="${esc(t("recall1"))}" value="${esc(w[0])}" autocomplete="off" />
-      <input class="bigInput" data-recall="1" placeholder="${esc(t("recall2"))}" value="${esc(w[1])}" autocomplete="off" />
-      <input class="bigInput" data-recall="2" placeholder="${esc(t("recall3"))}" value="${esc(w[2])}" autocomplete="off" />
-      <p class="muted small">${esc(t("recallHint"))}</p></div>`;
+  if (step.kind === "fluency") {
+    renderFluency(body);
+    return;
+  }
+  if (step.kind === "fwtFree") {
+    const w = state.answers.freeRecall;
+    const inputs = [0, 1, 2, 3, 4]
+      .map((i) => `<input class="bigInput" data-free="${i}" placeholder="${esc(t("recallN", { n: i + 1 }))}" value="${esc(w[i] || "")}" autocomplete="off" />`)
+      .join("");
+    body.innerHTML = head(step) + `<p class="lead">${esc(t("fwtFreeLead"))}</p><div class="recall">${inputs}<p class="muted small">${esc(t("fwtFreeHint"))}</p></div>`;
+    return;
+  }
+  if (step.kind === "fwtCued") {
+    body.innerHTML = head(step) + `<p class="lead">${esc(t("fwtCuedLead"))}</p><div class="recall">${cuedFields("cued", state.answers.delayedCued)}</div><p class="muted small">${esc(t("fwtCuedHint"))}</p>`;
     return;
   }
 }
 
-// Capture inputs that aren't button-picks (number, recall) before navigating or re-rendering.
+// ---- Timed category fluency ----
+function renderFluency(body) {
+  if (state.fluencyDone) {
+    const list = (state.answers.fluencyAnimals || []).join(", ") || "—";
+    body.innerHTML = `<h1 class="h1">${esc(t("fluencyTitle"))}</h1>
+      <p class="lead">${esc(t("fluencyOver"))}</p>
+      <div class="fluencylist">${esc(list)}</div>
+      <p class="muted small">${esc(t("fluencyCount", { n: (state.answers.fluencyAnimals || []).length }))}</p>`;
+    return;
+  }
+  body.innerHTML = `<h1 class="h1">${esc(t("fluencyTitle"))}</h1>
+    <p class="lead">${esc(t("fluencyLead"))}</p>
+    <div class="timer"><span id="timerNum" class="timer__num">${FLUENCY_SECONDS}</span> <span class="timer__lbl">${esc(t("fluencySecondsLbl"))}</span></div>
+    <textarea id="fluencyBox" class="bigArea" placeholder="${esc(t("fluencyPlaceholder"))}" autocomplete="off"></textarea>
+    <p class="muted small" id="fluencyCount">${esc(t("fluencyCount", { n: 0 }))}</p>`;
+  const box = $("fluencyBox");
+  box.focus();
+  box.addEventListener("input", () => {
+    state.answers.fluencyAnimals = parseFluency(box.value);
+    $("fluencyCount").textContent = t("fluencyCount", { n: state.answers.fluencyAnimals.length });
+  });
+  let left = FLUENCY_SECONDS;
+  stopFluencyTimer();
+  fluencyTimer = setInterval(() => {
+    left -= 1;
+    const num = $("timerNum");
+    if (num) num.textContent = String(Math.max(0, left));
+    if (left <= 0) {
+      stopFluencyTimer();
+      state.answers.fluencyAnimals = parseFluency(box.value);
+      state.fluencyDone = true;
+      render(); // re-render into the locked summary; patient presses Continue
+    }
+  }, 1000);
+}
+function parseFluency(text) {
+  const seen = new Set();
+  const out = [];
+  for (const raw of String(text || "").split(/[\n,]+/)) {
+    const w = raw.trim();
+    const key = w.toLowerCase();
+    if (w && !seen.has(key)) {
+      seen.add(key);
+      out.push(w);
+    }
+  }
+  return out;
+}
+
+// Capture text inputs (number, the three FWT recall steps, fluency) before navigating or re-rendering.
 function captureCurrent() {
   const step = STEPS[state.i];
   if (step.kind === "number") {
     const el = $("numInput");
     if (el) state.answers[step.key] = el.value === "" ? undefined : Number(el.value);
   }
-  if (step.kind === "recall") {
-    state.answers.recalledWords = ["0", "1", "2"].map((i) => {
-      const el = document.querySelector(`[data-recall="${i}"]`);
-      return el ? el.value.trim() : "";
-    });
+  const grab = (sel) => [0, 1, 2, 3, 4].map((i) => {
+    const el = document.querySelector(`[data-${sel}="${i}"]`);
+    return el ? el.value.trim() : "";
+  });
+  if (step.kind === "fwtImmediate") state.answers.immediateCued = grab("immediate");
+  if (step.kind === "fwtFree") state.answers.freeRecall = grab("free");
+  if (step.kind === "fwtCued") state.answers.delayedCued = grab("cued");
+  if (step.kind === "fluency") {
+    const box = $("fluencyBox");
+    if (box) state.answers.fluencyAnimals = parseFluency(box.value);
   }
 }
 
@@ -137,6 +244,8 @@ $("stepBody").addEventListener("click", (e) => {
 
 function next() {
   captureCurrent();
+  const step = STEPS[state.i];
+  if (step.kind === "fluency") state.fluencyDone = true; // leaving fluency locks it
   if (state.i < STEPS.length - 1) {
     state.i++;
     render();
@@ -173,6 +282,7 @@ async function submit() {
 }
 
 function thanks() {
+  stopFluencyTimer();
   $("bar").style.width = "100%";
   $("backBtn").hidden = true;
   $("nextBtn").hidden = true;
@@ -207,6 +317,7 @@ async function init() {
     const data = await res.json();
     if (data.status === "completed") return void show("invalid");
     state.wordsByLang = data.words && typeof data.words === "object" ? data.words : {};
+    state.catsByLang = data.categories && typeof data.categories === "object" ? data.categories : {};
     state.label = data.patientLabel;
     show("quiz");
     render();

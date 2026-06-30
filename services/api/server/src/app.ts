@@ -46,7 +46,7 @@ import type {
 } from "@dp/contracts";
 import type { SpeechAnalyticsClient } from "./speech-client.js";
 import { type DbClient, type JobQueue, type PgClinicRepo, withPrincipal } from "@dp/db";
-import { recallWordSetForToken, recallWordsForToken, scoreQuestionnaire, type QuestionnaireAnswers } from "./clinic-scoring.js";
+import { fwtSpecForToken, scoreQuestionnaire, type QuestionnaireAnswers } from "./clinic-scoring.js";
 import {
   chatBodySchema,
   cognitiveBodySchema,
@@ -1020,8 +1020,16 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     app.get<{ Params: { token: string } }>("/screening/:token", async (request, reply) => {
       const row = await clinicStore.getByToken(request.params.token);
       if (!row) return reply.code(404).send({ error: "not_found" });
-      // `words` is the full {en,es,fr,de} set for this screening's form; the client shows the active language.
-      return reply.code(200).send({ patientLabel: row.patientLabel, status: row.status, words: recallWordSetForToken(row.token) });
+      // Dubois Five-Word Test spec: the 5 words to encode + their category cues, as full {en,es,fr,de}
+      // sets for this screening's form; the client shows the active language. `words[i]` belongs to
+      // `categories[i]`.
+      const fwt = fwtSpecForToken(row.token);
+      return reply.code(200).send({
+        patientLabel: row.patientLabel,
+        status: row.status,
+        words: fwt.words,
+        categories: fwt.categories,
+      });
     });
 
     // Patient-side (public, token-gated): submit answers -> deterministic engine -> store result.
@@ -1032,9 +1040,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       const answers = (request.body ?? {}) as QuestionnaireAnswers;
       const band = row.patientDob ? ageBandFromDob(row.patientDob) : "below-55";
       const ageBand = band === "below-55" ? null : (band as AgeBand);
-      // Score recall against the same form + language the patient was shown (derived from the token).
-      const target = recallWordsForToken(row.token, answers.lang);
-      const result = scoreQuestionnaire(answers, ageBand, target);
+      // Score the FWT against the same form + language the patient was shown (the scorer derives the
+      // target words from the token).
+      const result = scoreQuestionnaire(answers, ageBand, row.token);
       await clinicStore.complete(request.params.token, answers, result);
       await auditStore?.record({ actor: "patient", action: "phi_write", entity: "clinic_screenings", entityId: row.id, detail: { via: "questionnaire" } });
       return reply.code(200).send({ ok: true });
