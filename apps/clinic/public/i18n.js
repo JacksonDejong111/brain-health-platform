@@ -82,7 +82,7 @@ const STR = {
     patientsTitle: "Patient list", addPatient: "Add patient", online: "Online", thDetail: "Screened",
     screeningsN: "Screenings: {n}", screenAgain: "Screen again", never: "Never", thNext: "Next screening",
     filterAll: "All", filterDue: "Due",
-    dueAwaiting: "Not screened", duePending: "Re-screen sent", dueUpToDate: "Up to date", dueNow: "Due now", dueIn: "Due in {n}d", dueOverdue: "Overdue {n}d", setCadence: "Set retest schedule",
+    dueAwaiting: "Not screened", duePending: "Invite sent", dueUpToDate: "Up to date", dueNow: "Due now", dueIn: "Due in {n}d", dueOverdue: "Overdue {n}d", setCadence: "Set retest schedule",
     emptyNoDueTitle: "Nobody's due", emptyNoDueBody: "No patients are due or overdue for a screening right now.",
     cadenceTitle: "Next screening", cadenceDefault: "Default for risk", cadence3: "Every 3 months", cadence6: "Every 6 months", cadence12: "Every 12 months",
     cadenceCurrent: "Currently every {n} months. Next due {date}.", cadenceAwaiting: "Set how often this patient should be re-screened.",

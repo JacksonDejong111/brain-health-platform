@@ -436,7 +436,7 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .dleg__sw { width: 9px; height: 9px; border-radius: 2px; }
 
 /* Patient table — column grid (checkbox · Name · Last screened · Risk · Next · Status) */
-.thead, .trow { grid-template-columns: 24px minmax(130px, 1.4fr) 94px 108px 102px minmax(100px, 0.8fr); column-gap: 12px; }
+.thead, .trow { grid-template-columns: 24px minmax(126px, 1.4fr) 92px 100px 132px minmax(100px, 0.8fr); column-gap: 12px; }
 .cell { min-width: 0; overflow: hidden; }
 .cell--due { display: flex; }
 
