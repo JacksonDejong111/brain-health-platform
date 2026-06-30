@@ -52,38 +52,54 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 const decOf = (n) => { const s = String(n); const i = s.indexOf("."); return i < 0 ? 0 : s.length - i - 1; };
 const prefersReduce = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-// Animate the analysis page when it opens: count every [data-count] up to its value, and fill the
-// gauge arc. Respects prefers-reduced-motion (jumps straight to final values).
+// Count one [data-count] element up to its value (ease-out), or set it instantly when `instant`.
+function runCount(el, instant) {
+  const target = parseFloat(el.getAttribute("data-count"));
+  if (!isFinite(target)) return;
+  const dec = parseInt(el.getAttribute("data-count-dec") || "0", 10);
+  const pre = el.getAttribute("data-count-prefix") || "";
+  const suf = el.getAttribute("data-count-suffix") || "";
+  const fmt = (v) => `${pre}${v.toFixed(dec)}${suf}`;
+  if (instant || target === 0) { el.textContent = fmt(target); return; }
+  const dur = 750;
+  const ease = (x) => 1 - Math.pow(1 - x, 3);
+  let start = null;
+  const step = (ts) => {
+    if (start == null) start = ts;
+    const x = Math.min(1, (ts - start) / dur);
+    el.textContent = fmt(target * ease(x));
+    if (x < 1) requestAnimationFrame(step);
+    else el.textContent = fmt(target);
+  };
+  requestAnimationFrame(step);
+}
+
+let detailObserver = null;
+// Animate the analysis page as the user scrolls: each number counts up and the gauge fills the
+// moment it enters the viewport (so nothing below the fold is missed). Respects reduced-motion.
 function animateDetail() {
   const root = $("detailBody");
-  const reduce = prefersReduce();
-  // Gauge arc: empty -> value (CSS transitions stroke-dashoffset). Double rAF so the 100 paints first.
-  root.querySelectorAll(".gaugearc__val[data-fill]").forEach((el) => {
-    const f = el.getAttribute("data-fill");
-    if (reduce) { el.style.strokeDashoffset = f; return; }
-    requestAnimationFrame(() => requestAnimationFrame(() => { el.style.strokeDashoffset = f; }));
-  });
-  // Count-ups.
-  root.querySelectorAll("[data-count]").forEach((el) => {
-    const target = parseFloat(el.getAttribute("data-count"));
-    if (!isFinite(target)) return;
-    const dec = parseInt(el.getAttribute("data-count-dec") || "0", 10);
-    const pre = el.getAttribute("data-count-prefix") || "";
-    const suf = el.getAttribute("data-count-suffix") || "";
-    const fmt = (v) => `${pre}${v.toFixed(dec)}${suf}`;
-    if (reduce || target === 0) { el.textContent = fmt(target); return; }
-    const dur = 750;
-    const ease = (x) => 1 - Math.pow(1 - x, 3);
-    let start = null;
-    const step = (ts) => {
-      if (start == null) start = ts;
-      const x = Math.min(1, (ts - start) / dur);
-      el.textContent = fmt(target * ease(x));
-      if (x < 1) requestAnimationFrame(step);
-      else el.textContent = fmt(target);
-    };
-    requestAnimationFrame(step);
-  });
+  if (detailObserver) { detailObserver.disconnect(); detailObserver = null; }
+  const targets = root.querySelectorAll("[data-count], .gaugearc__val[data-fill]");
+
+  if (prefersReduce()) {
+    targets.forEach((el) => {
+      if (el.classList.contains("gaugearc__val")) el.style.strokeDashoffset = el.getAttribute("data-fill");
+      else runCount(el, true);
+    });
+    return;
+  }
+
+  detailObserver = new IntersectionObserver((entries, obs) => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      const el = e.target;
+      obs.unobserve(el); // fire once
+      if (el.classList.contains("gaugearc__val")) el.style.strokeDashoffset = el.getAttribute("data-fill");
+      else runCount(el, false);
+    }
+  }, { threshold: 0.6 });
+  targets.forEach((el) => detailObserver.observe(el));
 }
 const initials = (s) =>
   String(s || "?").replace(/[^a-zA-Z ]/g, " ").trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase() || "?";
