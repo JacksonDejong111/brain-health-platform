@@ -182,7 +182,7 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .section { font: 600 15px var(--sans); color: var(--text); margin: 0; }
 .thead, .trow { display: grid; grid-template-columns: minmax(0,1fr) 150px 130px 210px 120px; column-gap: 16px; align-items: center; }
 .thead { padding: 10px 20px; border-bottom: 1px solid var(--divider); }
-.thead span { font: 600 10px var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-faint); }
+.thead span { font: 600 13px var(--sans); letter-spacing: 0; text-transform: none; color: var(--text-muted); }
 .thead span:last-child, .cell--action { justify-self: end; }
 .trow { padding: 14px 20px; border-bottom: 1px solid var(--row-divider); }
 .trow:last-child { border-bottom: none; }
@@ -322,9 +322,9 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .topsearch:focus { outline: none; }
 .topbar__right { margin-left: auto; display: flex; align-items: center; gap: 18px; flex-wrap: nowrap; }
 .topbar__profile { display: flex; align-items: center; gap: 11px; padding-left: 18px; border-left: var(--hairline); }
-.topbar__who { text-align: right; white-space: nowrap; }
+.topbar__who { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .topbar__name { font: 600 13px var(--sans); color: var(--ink); }
-.topbar__status { display: flex; align-items: center; justify-content: flex-end; gap: 5px; font: 500 11px var(--sans); color: var(--text-muted); }
+.topbar__status { display: flex; align-items: center; gap: 5px; font: 500 12px var(--sans); color: var(--text-muted); }
 .topbar__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--risk-low); }
 .topbar__avatar { width: 36px; height: 36px; border-radius: var(--r-control); background: var(--avatar-bg); color: var(--avatar-fg); font: 600 13px var(--mono); display: grid; place-items: center; }
 .topbar__gear { width: 36px; height: 36px; display: grid; place-items: center; border: var(--hairline); border-radius: var(--r-control); background: var(--surface); color: var(--text-muted); cursor: pointer; }
@@ -375,9 +375,9 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 
 /* Risk donut */
 .donut { width: 118px; height: 118px; border-radius: 50%; display: grid; place-items: center; margin: 14px auto 12px; }
-.donut__hole { width: 78px; height: 78px; border-radius: 50%; background: var(--surface); display: grid; place-items: center; }
-.donut__n { font: 600 24px var(--mono); color: var(--text); }
-.donut__cap { font: 600 9px var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-faint); }
+.donut__hole { width: 78px; height: 78px; border-radius: 50%; background: var(--surface); display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.donut__n { font: 600 24px var(--mono); color: var(--text); line-height: 1; }
+.donut__cap { font: 600 9px var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-faint); margin-top: 1px; }
 .donutlegend { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .dleg { display: inline-flex; align-items: center; gap: 5px; font: 500 11px var(--sans); color: var(--text-muted); }
 .dleg__sw { width: 9px; height: 9px; border-radius: 2px; }

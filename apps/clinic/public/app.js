@@ -245,11 +245,11 @@ function rowHtml(s) {
   const last = done
     ? `<span class="chip chip--done">${esc(t("chipCompleted"))}</span>`
     : `<button class="linkbtn" type="button" data-link="${esc(window.location.origin + s.path)}">${esc(t("btnCopyLink"))}</button>`;
-  const when = done ? `${esc(t("detScreened"))} ${fmtDate(s.completedAt)}` : esc(t("chipAwaiting"));
+  const when = done ? fmtDate(s.completedAt) : esc(t("chipAwaiting"));
   return `<div class="trow${done ? " trow--click" : ""}"${done ? ` data-view="${esc(s.id)}"` : ""}>
     <div class="cell cell--cbx"><label class="cbx"><input type="checkbox" data-select="${esc(s.id)}" ${sel ? "checked" : ""} aria-label="Select" /></label></div>
     <div class="cell cell--patient"><div class="ptile">${initials(s.patientLabel)}</div><div class="pname">${esc(s.patientLabel)}</div></div>
-    <div class="cell cell--detail"><span class="detail-born">${esc(t("detBorn"))} ${fmtDate(s.patientDob)}</span><span class="detail-when">${when}</span></div>
+    <div class="cell cell--detail"><span class="detail-when">${when}</span></div>
     <div class="cell">${risk}</div>
     <div class="cell cell--status">${last}</div>
   </div>`;
@@ -266,7 +266,7 @@ function gridCard(s) {
     <label class="cbx pcard__cbx"><input type="checkbox" data-select="${esc(s.id)}" ${sel ? "checked" : ""} aria-label="Select" /></label>
     <div class="ptile ptile--lg">${initials(s.patientLabel)}</div>
     <div class="pcard__name">${esc(s.patientLabel)}</div>
-    <div class="pcard__meta">${esc(t("detBorn"))} ${fmtDate(s.patientDob)}</div>
+    <div class="pcard__meta">${done ? `${esc(t("detScreened"))} ${fmtDate(s.completedAt)}` : esc(t("chipAwaiting"))}</div>
     <div class="pcard__foot">${foot}</div>
   </div>`;
 }
