@@ -123,13 +123,13 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 
 /* ---- Shell: sidebar + main ---- */
 .shell { display: flex; min-height: 100dvh; }
-.side { width: 236px; flex: none; background: var(--side-bg); display: flex; flex-direction: column; padding: 22px 14px 16px; overflow: hidden; transition: width 0.25s ease; }
+.side { width: 236px; min-width: 0; flex: none; background: var(--side-bg); display: flex; flex-direction: column; padding: 22px 14px 16px; overflow: hidden; transition: width 0.25s ease, padding 0.25s ease; }
 .side__head { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 18px; gap: 8px; }
 .side .logo { padding: 0; }
 .side__toggle { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border: none; border-radius: var(--r-control); background: transparent; color: var(--side-sub); cursor: pointer; }
 .side__toggle:hover { background: var(--side-active-bg); color: #fff; }
 /* Collapsed: hide the side wall; a mini logo + reopen button live in the top bar. */
-.side-collapsed .side { width: 0; }
+.side-collapsed .side { width: 0; padding-left: 0; padding-right: 0; }
 .topbar__left { display: none; align-items: center; gap: 12px; }
 .side-collapsed .topbar__left { display: flex; }
 .topbar__left .side__toggle { color: var(--text-muted); }
