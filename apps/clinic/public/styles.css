@@ -320,9 +320,9 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .topbar__searchico { width: 16px; height: 16px; fill: none; stroke: var(--text-faint); stroke-width: 2; stroke-linecap: round; }
 .topsearch { flex: 1; min-width: 0; border: none; background: none; font: 400 14px var(--sans); color: var(--text); }
 .topsearch:focus { outline: none; }
-.topbar__right { margin-left: auto; display: flex; align-items: center; gap: 16px; }
-.topbar__profile { display: flex; align-items: center; gap: 10px; }
-.topbar__who { text-align: right; }
+.topbar__right { margin-left: auto; display: flex; align-items: center; gap: 18px; flex-wrap: nowrap; }
+.topbar__profile { display: flex; align-items: center; gap: 11px; padding-left: 18px; border-left: var(--hairline); }
+.topbar__who { text-align: right; white-space: nowrap; }
 .topbar__name { font: 600 13px var(--sans); color: var(--ink); }
 .topbar__status { display: flex; align-items: center; justify-content: flex-end; gap: 5px; font: 500 11px var(--sans); color: var(--text-muted); }
 .topbar__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--risk-low); }
@@ -331,9 +331,10 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .topbar__gear:hover { color: var(--primary); border-color: var(--border-strong); }
 .topbar__theme { width: 36px; height: 36px; display: grid; place-items: center; border: var(--hairline); border-radius: var(--r-control); background: var(--surface); color: var(--text-muted); cursor: pointer; }
 .topbar__theme:hover { color: var(--primary); border-color: var(--border-strong); }
-.themeicon-moon { display: none; }
-[data-theme="dark"] .themeicon-sun { display: none; }
-[data-theme="dark"] .themeicon-moon { display: block; }
+/* Show exactly one glyph — selectors must out-specify `svg.ico { display:block }`. */
+.topbar__theme .themeicon-moon { display: none; }
+[data-theme="dark"] .topbar__theme .themeicon-sun { display: none; }
+[data-theme="dark"] .topbar__theme .themeicon-moon { display: block; }
 .field__err { font: 500 12px var(--sans); color: var(--risk-elevated); margin-top: 2px; }
 .page { padding: 22px 30px 36px; }
 
