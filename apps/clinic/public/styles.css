@@ -124,7 +124,19 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 /* ---- Shell: sidebar + main ---- */
 .shell { display: flex; min-height: 100dvh; }
 .side { width: 236px; flex: none; background: var(--side-bg); display: flex; flex-direction: column; padding: 22px 14px 16px; }
-.side .logo { padding: 0 4px 18px; }
+.side__head { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 18px; gap: 8px; }
+.side .logo { padding: 0; }
+.side__toggle { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border: none; border-radius: var(--r-control); background: transparent; color: var(--side-sub); cursor: pointer; }
+.side__toggle:hover { background: var(--side-active-bg); color: #fff; }
+/* Collapsed: hide the side wall; a mini logo + reopen button live in the top bar. */
+.side-collapsed .side { display: none; }
+.topbar__left { display: none; align-items: center; gap: 12px; }
+.side-collapsed .topbar__left { display: flex; }
+.topbar__left .side__toggle { color: var(--text-muted); }
+.topbar__left .side__toggle:hover { background: var(--hover); color: var(--primary); }
+.logo--mini .logo__word { font: 700 17px var(--sans); letter-spacing: -0.02em; color: var(--ink); }
+.logo__tile--sm { width: 30px; height: 30px; border-radius: 8px; }
+.logo--mini .logo__tile--sm .logo__img { height: 18px; width: auto; }
 .side__label { font: 600 10px var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--side-label); padding: 0 11px 8px; }
 .side__nav { display: flex; flex-direction: column; gap: 2px; }
 .navitem { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 11px; border: none; background: none; border-radius: var(--r-chip); font: 500 14px var(--sans); color: var(--side-nav); text-align: left; cursor: pointer; }

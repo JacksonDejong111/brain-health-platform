@@ -962,6 +962,14 @@ document.querySelector(".side__nav").addEventListener("click", (e) => {
 $("gearBtn").addEventListener("click", () => setView("settings"));
 document.querySelector(".topbar__profile")?.addEventListener("click", () => setView("settings"));
 
+// ---- Collapsible sidebar ----
+function setSidebar(collapsed) {
+  app.classList.toggle("side-collapsed", collapsed);
+  localStorage.setItem("dp_side_collapsed", collapsed ? "1" : "0");
+}
+$("sideToggle").addEventListener("click", () => setSidebar(true));
+$("sideOpen").addEventListener("click", () => setSidebar(false));
+
 // ---- Dark mode ----
 function applyTheme(theme) {
   document.documentElement.setAttribute("data-theme", theme === "dark" ? "dark" : "light");
@@ -1010,6 +1018,7 @@ function showApp() {
   dashboard.hidden = false;
   view = "patients";
   selected.clear();
+  app.classList.toggle("side-collapsed", localStorage.getItem("dp_side_collapsed") === "1");
   applyProfile();
   syncNav();
   void load();

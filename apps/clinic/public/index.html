@@ -66,9 +66,14 @@
     <!-- App shell: dark sidebar + main -->
     <div id="app" class="shell" hidden>
       <aside class="side">
-        <div class="logo">
-          <img class="logo__img" src="/clinic/logo.png" alt="" aria-hidden="true" />
-          <span class="logo__word">vithas</span>
+        <div class="side__head">
+          <div class="logo">
+            <img class="logo__img" src="/clinic/logo.png" alt="" aria-hidden="true" />
+            <span class="logo__word">vithas</span>
+          </div>
+          <button id="sideToggle" class="side__toggle" type="button" aria-label="Hide menu" title="Hide menu">
+            <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+          </button>
         </div>
         <nav class="side__nav">
           <button class="navitem" data-nav="dashboard" type="button">
@@ -112,6 +117,15 @@
       <main class="main">
         <!-- Persistent top bar -->
         <header class="topbar">
+          <div class="topbar__left">
+            <button id="sideOpen" class="side__toggle" type="button" aria-label="Show menu" title="Show menu">
+              <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+            </button>
+            <div class="logo logo--mini">
+              <span class="logo__tile logo__tile--sm"><img class="logo__img" src="/clinic/logo.png" alt="" aria-hidden="true" /></span>
+              <span class="logo__word">vithas</span>
+            </div>
+          </div>
           <div class="topbar__search">
             <svg viewBox="0 0 24 24" class="topbar__searchico" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
             <input id="search" class="topsearch" type="search" data-i18n-ph="searchPh" placeholder="Search patients" aria-label="Search patients" />
