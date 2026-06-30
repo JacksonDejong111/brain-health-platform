@@ -565,6 +565,7 @@ function renderDetail(s) {
 // ---- New screening ----
 function openModal() {
   $("newForm").reset();
+  $("dobError").hidden = true;
   $("newForm").hidden = false;
   $("linkBox").hidden = true;
   modal.hidden = false;
@@ -574,11 +575,34 @@ function closeModal() {
   modal.hidden = true;
 }
 
+// Parse a typed day/month/year string (dd/mm/yyyy, Spanish order) into an ISO date for the API.
+function parseDob(s) {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(s).trim());
+  if (!m) return null;
+  const d = +m[1], mo = +m[2], y = +m[3];
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
+  if (y < 1900 || dt.getTime() > Date.now()) return null;
+  return `${m[3]}-${m[2]}-${m[1]}`; // ISO yyyy-mm-dd
+}
+// Auto-format the DOB field as the user types: 8 digits -> dd/mm/yyyy.
+$("patientDob").addEventListener("input", (e) => {
+  const v = e.target.value.replace(/\D/g, "").slice(0, 8);
+  e.target.value = v.length > 4 ? `${v.slice(0, 2)}/${v.slice(2, 4)}/${v.slice(4)}` : v.length > 2 ? `${v.slice(0, 2)}/${v.slice(2)}` : v;
+  $("dobError").hidden = true;
+});
+
 $("newForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const patientLabel = $("patientLabel").value.trim();
   if (!patientLabel) return;
-  const patientDob = $("patientDob").value || null;
+  let patientDob = null;
+  const dobRaw = $("patientDob").value.trim();
+  if (dobRaw) {
+    patientDob = parseDob(dobRaw);
+    if (!patientDob) { $("dobError").hidden = false; $("patientDob").focus(); return; }
+  }
+  $("dobError").hidden = true;
   $("modalCreate").disabled = true;
   try {
     const res = await api("/clinic/screenings", {
@@ -679,6 +703,19 @@ document.querySelector(".side__nav").addEventListener("click", (e) => {
   if (item) setView(item.getAttribute("data-nav"));
 });
 $("gearBtn").addEventListener("click", () => setView("settings"));
+
+// ---- Dark mode ----
+function applyTheme(theme) {
+  document.documentElement.setAttribute("data-theme", theme === "dark" ? "dark" : "light");
+}
+function initTheme() {
+  applyTheme(localStorage.getItem("dp_theme") || "light");
+}
+$("themeBtn").addEventListener("click", () => {
+  const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+  localStorage.setItem("dp_theme", next);
+  applyTheme(next);
+});
 $("viewToggle").addEventListener("click", (e) => {
   const btn = e.target.closest("[data-listmode]");
   if (!btn) return;
@@ -797,6 +834,7 @@ $("logout").addEventListener("click", () => {
 });
 
 async function init() {
+  initTheme();
   await loadConfig();
   buildLangSelect();
   applyStatic();
