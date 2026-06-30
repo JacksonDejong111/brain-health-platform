@@ -398,7 +398,7 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .vt--on { background: var(--primary); color: #fff; }
 
 /* Workstation: left rail + table */
-.ws { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 18px; margin-top: 20px; }
+.ws { display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: 18px; margin-top: 20px; }
 .rail { display: flex; flex-direction: column; gap: 16px; }
 .railcard { padding: 16px; }
 
@@ -436,7 +436,7 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .dleg__sw { width: 9px; height: 9px; border-radius: 2px; }
 
 /* Patient table — column grid (checkbox · Name · Last screened · Risk · Next · Status) */
-.thead, .trow { grid-template-columns: 24px minmax(140px, 1.4fr) 100px 132px 112px minmax(110px, 0.85fr); column-gap: 14px; }
+.thead, .trow { grid-template-columns: 24px minmax(130px, 1.4fr) 94px 108px 102px minmax(100px, 0.8fr); column-gap: 12px; }
 .cell { min-width: 0; overflow: hidden; }
 .cell--due { display: flex; }
 
@@ -513,7 +513,8 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .donut.is-in { opacity: 1; transform: scale(1); }
 @media (prefers-reduced-motion: reduce) { .donut[data-reveal] { opacity: 1; transform: none; } }
 
-@media (max-width: 1040px) {
+@media (max-width: 1180px) {
+  /* Stack the rail below the table so the patient columns always have full width. */
   .ws { grid-template-columns: 1fr; }
   .rail { order: 2; }
 }
