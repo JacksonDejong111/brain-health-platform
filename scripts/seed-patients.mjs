@@ -6,18 +6,17 @@
 //
 // 8 patients complete the questionnaire (a spread of low / some / elevated risk); 2 stay "Awaiting".
 //
-// Usage (PowerShell), against your deployment:
-//   $env:BASE_URL="https://web-production-b8565.up.railway.app"
-//   $env:SUPABASE_URL="https://vhdbugpbphrxwonkcqlk.supabase.co"
-//   $env:SUPABASE_ANON_KEY="<anon key>"
+// Usage (PowerShell), against your live deployment — you only need email + password:
 //   $env:CLINICIAN_EMAIL="clinician@demo.co"
 //   $env:CLINICIAN_PASSWORD="<password>"
 //   node scripts/seed-patients.mjs
 //
-// Local dev (server has no Supabase -> dev shim): just set BASE_URL (defaults to localhost:3000);
-// it falls back to the x-dp-claims clinician shim (CLINICIAN_ID, default "clinician-001").
+// The script targets BASE_URL (default = the Railway deployment below) and discovers the Supabase URL
+// + anon key from {BASE_URL}/config automatically, so you don't have to paste them. To target a
+// different server, set BASE_URL. A local dev server (no Supabase configured) uses the x-dp-claims
+// shim automatically (CLINICIAN_ID, default "clinician-001").
 
-const BASE = (process.env.BASE_URL || "http://localhost:3000").replace(/\/$/, "");
+const BASE = (process.env.BASE_URL || "https://web-production-b8565.up.railway.app").replace(/\/$/, "");
 
 const ANIMALS = [
   "dog", "cat", "horse", "cow", "sheep", "pig", "goat", "lion", "tiger", "bear",
@@ -42,21 +41,45 @@ const PROFILES = [
 
 async function getAuth() {
   if (process.env.SEED_BEARER) return { Authorization: `Bearer ${process.env.SEED_BEARER}` };
-  const { SUPABASE_URL, SUPABASE_ANON_KEY, CLINICIAN_EMAIL, CLINICIAN_PASSWORD } = process.env;
-  if (SUPABASE_URL && SUPABASE_ANON_KEY && CLINICIAN_EMAIL && CLINICIAN_PASSWORD) {
-    const r = await fetch(`${SUPABASE_URL.replace(/\/$/, "")}/auth/v1/token?grant_type=password`, {
+
+  // Discover Supabase config from the target server itself (so you needn't paste the anon key).
+  let supabaseUrl = process.env.SUPABASE_URL;
+  let anon = process.env.SUPABASE_ANON_KEY;
+  if (!supabaseUrl || !anon) {
+    try {
+      const cfg = await (await fetch(`${BASE}/config`)).json();
+      supabaseUrl = supabaseUrl || cfg.supabaseUrl;
+      anon = anon || cfg.supabaseAnonKey;
+    } catch { /* server unreachable or no /config; handled below */ }
+  }
+
+  // A configured (live) server -> require clinician credentials and do a real password sign-in.
+  if (supabaseUrl && anon) {
+    const email = process.env.CLINICIAN_EMAIL;
+    const password = process.env.CLINICIAN_PASSWORD;
+    if (!email || !password) {
+      throw new Error(
+        `${BASE} is a live server — set your clinician login and re-run:\n` +
+        `  $env:CLINICIAN_EMAIL="clinician@demo.co"\n` +
+        `  $env:CLINICIAN_PASSWORD="<your password>"\n` +
+        `  node scripts/seed-patients.mjs`,
+      );
+    }
+    const r = await fetch(`${supabaseUrl.replace(/\/$/, "")}/auth/v1/token?grant_type=password`, {
       method: "POST",
-      headers: { "content-type": "application/json", apikey: SUPABASE_ANON_KEY },
-      body: JSON.stringify({ email: CLINICIAN_EMAIL, password: CLINICIAN_PASSWORD }),
+      headers: { "content-type": "application/json", apikey: anon },
+      body: JSON.stringify({ email, password }),
     });
     if (!r.ok) throw new Error(`Supabase sign-in failed: ${r.status} ${await r.text()}`);
     const j = await r.json();
     if (!j.access_token) throw new Error("Supabase sign-in returned no access_token");
-    console.log(`Authenticated as ${CLINICIAN_EMAIL}`);
+    console.log(`Authenticated as ${email} on ${BASE}`);
     return { Authorization: `Bearer ${j.access_token}` };
   }
+
+  // No Supabase on the target -> local dev server using the x-dp-claims shim.
   const cid = process.env.CLINICIAN_ID || "clinician-001";
-  console.log(`No Supabase creds — using dev shim clinician_id="${cid}" (works only against a dev-shim server)`);
+  console.log(`Dev-shim server at ${BASE} — using clinician_id="${cid}"`);
   return { "x-dp-claims": JSON.stringify({ role: "clinician", clinician_id: cid }) };
 }
 
