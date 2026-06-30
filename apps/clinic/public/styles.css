@@ -449,6 +449,10 @@ button.cal__cell:not(.cal__cell--today):not(.cal__cell--sel):hover { background:
 .thead, .trow { grid-template-columns: 24px minmax(126px, 1.4fr) 92px 100px 132px minmax(100px, 0.8fr); column-gap: 12px; }
 .cell { min-width: 0; overflow: hidden; }
 .cell--due { display: flex; }
+/* Collapsed sidebar frees ~236px: widen Status so the chip + its action ("Screen again" /
+   "Copy link") sit together on one line, instead of the action wrapping below inconsistently. */
+.side-collapsed .thead, .side-collapsed .trow { grid-template-columns: 24px minmax(150px, 1.3fr) 100px 132px 140px minmax(232px, 1fr); }
+.side-collapsed .cell--status { flex-wrap: nowrap; }
 
 /* "Next screening" due badge (clickable -> cadence override) */
 .due { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--r-chip); border: 1px solid transparent; font: 600 12px var(--sans); cursor: pointer; white-space: nowrap; }
