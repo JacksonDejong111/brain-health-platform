@@ -54,6 +54,16 @@ export class PgClinicRepo {
     return rows[0] ? mapRow(rows[0]) : null;
   }
 
+  /** Delete screenings by id, scoped to the clinician (rows owned by others are silently ignored). Returns how many were removed. */
+  async deleteByIdsForClinician(ids: string[], clinicianId: string): Promise<number> {
+    if (!ids.length) return 0;
+    const { rows } = await this.db.query<{ id: string }>(
+      `delete from clinic_screenings where clinician_id = $1 and id = any($2::uuid[]) returning id`,
+      [clinicianId, ids],
+    );
+    return rows.length;
+  }
+
   /** Patient-side: load an open screening by its token (no clinician scoping — the token is the key). */
   async getByToken(token: string): Promise<ClinicScreening | null> {
     const { rows } = await this.db.query<ClinicScreeningRow>(

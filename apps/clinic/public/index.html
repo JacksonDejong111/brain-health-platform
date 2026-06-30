@@ -195,6 +195,18 @@
       </div>
     </div>
 
+    <!-- Confirm-delete modal -->
+    <div id="confirmModal" class="modal" hidden>
+      <div class="modal__card">
+        <h2 class="modal__title" id="confirmTitle" data-i18n="confirmDelTitle">Delete patients?</h2>
+        <p class="muted" id="confirmBody">Are you sure you want to delete the selected patients? This can't be undone.</p>
+        <div class="modal__actions">
+          <button type="button" id="confirmCancel" class="btn btn--ghost" data-i18n="cancel">Cancel</button>
+          <button type="button" id="confirmOk" class="btn btn--danger" data-i18n="confirmDelOk">Delete</button>
+        </div>
+      </div>
+    </div>
+
     <script type="module" src="/clinic/app.js"></script>
   </body>
 </html>

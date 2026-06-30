@@ -110,6 +110,37 @@ describe("clinical product — register patient, screen by link, review analysis
     expect(reuse.statusCode).toBe(409);
   });
 
+  it("deletes screenings scoped to the creating clinician", async () => {
+    const create = await app.inject({
+      method: "POST", url: "/clinic/screenings", headers: clinician("clinician-001"),
+      payload: { patientLabel: "To Delete" },
+    });
+    const { id } = create.json();
+
+    // A different clinician cannot delete clinician A's row.
+    const wrong = await app.inject({
+      method: "POST", url: "/clinic/screenings/delete", headers: clinician("clinician-002"),
+      payload: { ids: [id] },
+    });
+    expect(wrong.json().deleted).toBe(0);
+
+    // The owning clinician deletes it.
+    const del = await app.inject({
+      method: "POST", url: "/clinic/screenings/delete", headers: clinician("clinician-001"),
+      payload: { ids: [id] },
+    });
+    expect(del.statusCode).toBe(200);
+    expect(del.json().deleted).toBe(1);
+
+    // It's gone from their list, and an empty id list is rejected.
+    const list = await app.inject({ method: "GET", url: "/clinic/screenings", headers: clinician("clinician-001") });
+    expect(list.json().screenings.some((s: { id: string }) => s.id === id)).toBe(false);
+    const empty = await app.inject({
+      method: "POST", url: "/clinic/screenings/delete", headers: clinician("clinician-001"), payload: { ids: [] },
+    });
+    expect(empty.statusCode).toBe(400);
+  });
+
   it("rejects an unauthenticated clinician and an unknown token", async () => {
     const noAuth = await app.inject({ method: "GET", url: "/clinic/screenings" });
     expect(noAuth.statusCode).toBe(401);

@@ -94,6 +94,8 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .btn--primary:disabled { opacity: 0.5; cursor: default; }
 .btn--ghost { background: var(--surface); color: var(--primary); border-color: var(--border-strong); }
 .btn--ghost:hover { background: var(--hover); }
+.btn--danger { background: var(--risk-elevated); color: #fff; }
+.btn--danger:hover { filter: brightness(0.93); }
 .btn--sm { height: 32px; padding: 0 13px; font-size: 13px; }
 .btn--block { width: 100%; }
 
@@ -425,6 +427,10 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .pcard__meta { font: 400 12px var(--mono); color: var(--text-dim); }
 .pcard__foot { margin-top: 6px; width: 100%; display: flex; flex-direction: column; align-items: center; }
 .pcard .riskcell { width: 100%; }
+
+/* Selection bar — appears above the table only when rows are ticked. */
+.selbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; padding: 9px 14px; background: var(--surface); border: var(--hairline); border-radius: var(--r-card); }
+.selbar__n { font: 600 13px var(--sans); color: var(--text); }
 
 /* Reports extras: centered gauge card + monthly bar chart */
 .card--center { display: flex; flex-direction: column; align-items: center; text-align: center; }

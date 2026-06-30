@@ -1006,6 +1006,25 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       return reply.code(200).send({ screenings: rows.map(clinicSummary) });
     });
 
+    // Delete screenings (bulk), scoped to the clinician — rows owned by others are ignored.
+    app.post<{ Body: { ids?: unknown } }>("/clinic/screenings/delete", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "clinician" || !principal.clinicianId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      const raw = (request.body ?? {}).ids;
+      const ids = Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : [];
+      if (!ids.length) return reply.code(400).send({ error: "no_ids" });
+      const deleted = await clinicStore.deleteByIdsForClinician(ids, principal.clinicianId);
+      await auditStore?.record({
+        actor: principal.clinicianId,
+        action: "phi_delete",
+        entity: "clinic_screenings",
+        detail: { requested: ids.length, deleted },
+      });
+      return reply.code(200).send({ deleted });
+    });
+
     // Clinician's full view of one screening (incl. the analysis).
     app.get<{ Params: { id: string } }>("/clinic/screenings/:id", async (request, reply) => {
       const principal = await verifyPrincipal(request);

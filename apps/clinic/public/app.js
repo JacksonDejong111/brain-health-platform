@@ -370,9 +370,28 @@ function donutCard() {
 function renderList(animate = false) {
   $("list").innerHTML = `<div class="ws">
     <aside class="rail">${calendarCard()}${domainsCard()}${modeCard()}${donutCard()}</aside>
-    <div class="wsmain">${listBodyHtml()}</div>
+    <div class="wsmain">
+      <div id="selbar" class="selbar" hidden>
+        <span id="selcount" class="selbar__n"></span>
+        <button id="delBtn" class="btn btn--danger btn--sm" type="button">${esc(t("delSelected"))}</button>
+      </div>
+      ${listBodyHtml()}
+    </div>
   </div>`;
   settle($("list"), animate);
+  updateSelBar();
+}
+
+// Show the "N selected · Delete" bar only while the clinician has rows ticked.
+function updateSelBar() {
+  const bar = $("selbar");
+  if (!bar) return;
+  if (selected.size > 0) {
+    bar.hidden = false;
+    $("selcount").textContent = t("selCount", { n: selected.size });
+  } else {
+    bar.hidden = true;
+  }
 }
 
 // Risk distribution among completed screenings (Overview + Reports).
@@ -838,6 +857,35 @@ $("copyLink").addEventListener("click", async () => {
   }
 });
 
+// ---- Delete selected patients (with confirmation) ----
+function openConfirmDelete() {
+  if (!selected.size) return;
+  $("confirmBody").textContent = t("confirmDelBody", { n: selected.size });
+  $("confirmModal").hidden = false;
+}
+function closeConfirm() { $("confirmModal").hidden = true; }
+async function performDelete() {
+  const ids = [...selected];
+  closeConfirm();
+  if (!ids.length) return;
+  try {
+    const res = await api("/clinic/screenings/delete", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ids }),
+    });
+    if (!res.ok) throw new Error();
+    selected.clear();
+    await load(); // reload + re-render the list
+  } catch (err) {
+    if (err && (err.message === "auth_required" || err.message === "session_expired")) return;
+    $("list").innerHTML = emptyCard(t("errReachTitle"), esc(t("errReachBody")));
+  }
+}
+$("confirmCancel").addEventListener("click", closeConfirm);
+$("confirmOk").addEventListener("click", () => void performDelete());
+$("confirmModal").addEventListener("click", (e) => { if (e.target === $("confirmModal")) closeConfirm(); });
+
 $("newBtn").addEventListener("click", openModal);
 $("modalCancel").addEventListener("click", closeModal);
 $("modalDone").addEventListener("click", closeModal);
@@ -859,12 +907,14 @@ $("list").addEventListener("click", async (e) => {
     showSignin();
     return;
   }
+  if (e.target.closest("#delBtn")) return void openConfirmDelete();
   // Row selection (checkbox) — toggle without opening the detail.
   const cb = e.target.closest("[data-select]");
   if (cb) {
     const id = cb.getAttribute("data-select");
     if (cb.checked) selected.add(id);
     else selected.delete(id);
+    updateSelBar();
     return;
   }
   const link = e.target.closest("[data-link]");
