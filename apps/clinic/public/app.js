@@ -38,6 +38,16 @@ const fmtDate = (s) => {
   const d = new Date(s);
   return isNaN(d) ? "—" : d.toLocaleDateString(getLang(), { year: "numeric", month: "short", day: "numeric" });
 };
+const ageFromDob = (dob) => {
+  if (!dob) return null;
+  const d = new Date(dob);
+  if (isNaN(d)) return null;
+  const now = new Date();
+  let a = now.getFullYear() - d.getFullYear();
+  const m = now.getMonth() - d.getMonth();
+  if (m < 0 || (m === 0 && now.getDate() < d.getDate())) a -= 1;
+  return a;
+};
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const initials = (s) =>
   String(s || "?").replace(/[^a-zA-Z ]/g, " ").trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase() || "?";
@@ -83,9 +93,10 @@ function download(name, content, type) {
 async function exportCsv() {
   if (!allScreenings.length) return;
   try { await api("/clinic/screenings?export=1"); } catch { /* export still proceeds from cache */ }
+  const rows = selected.size ? allScreenings.filter((s) => selected.has(s.id)) : allScreenings;
   const head = [t("thPatient"), t("detBorn"), t("detScreened"), t("thStatus"), t("thRisk")];
   const lines = [head];
-  for (const s of allScreenings) {
+  for (const s of rows) {
     const done = s.status === "completed";
     const b = bandOf(done && s.result ? s.result.tier : null);
     lines.push([
@@ -118,21 +129,28 @@ async function api(path, options = {}) {
 // ---- Dashboard: stat strip + patient table ----
 let allScreenings = [];
 let query = "";
-let view = "dashboard"; // dashboard | patients | reports | settings
+let view = "patients"; // patients (workstation) | dashboard (overview) | reports | settings
+let listMode = "list"; // list | grid
+const selected = new Set(); // patient ids ticked for export
 
 const SKEL_ROW = `<div class="trow">
+  <div class="cell cell--cbx"><div class="skel skel--cbx"></div></div>
   <div class="cell cell--patient"><div class="skel skel--avatar"></div><div class="skel skel--line"></div></div>
   <div class="cell"><div class="skel skel--sm"></div></div>
-  <div class="cell"><div class="skel skel--sm"></div></div>
   <div class="cell"><div class="skel skel--bar"></div></div>
-  <div class="cell cell--action"><div class="skel skel--btn"></div></div>
+  <div class="cell"><div class="skel skel--sm"></div></div>
 </div>`;
 function thead() {
-  return `<div class="thead"><span>${esc(t("thPatient"))}</span><span>${esc(t("thDate"))}</span><span>${esc(t("thStatus"))}</span><span>${esc(t("thRisk"))}</span><span>${esc(t("thAction"))}</span></div>`;
+  return `<div class="thead">
+    <span class="th-cbx"></span>
+    <span>${esc(t("thPatient"))}</span>
+    <span>${esc(t("thDetail"))}</span>
+    <span>${esc(t("thRisk"))}</span>
+    <span>${esc(t("thStatus"))}</span>
+  </div>`;
 }
 function skeleton() {
-  const stat = `<div class="stat"><div class="skel skel--sm"></div><div class="skel skel--num"></div></div>`;
-  return `<div class="stats">${stat.repeat(4)}</div><div class="panel">${thead()}<div class="tbody">${SKEL_ROW.repeat(4)}</div></div>`;
+  return `<div class="panel">${thead()}<div class="tbody">${SKEL_ROW.repeat(5)}</div></div>`;
 }
 function emptyCard(title, bodyHtml) {
   return `<div class="panel"><div class="empty">
@@ -158,23 +176,43 @@ async function load() {
   }
 }
 
+// Compact inline risk indicator (bar + mono %) — the table's core column.
+function riskCell(prob, b) {
+  const p = Math.round((Number(prob) || 0) * 100);
+  return `<div class="riskcell"><div class="riskcell__track"><div class="riskcell__fill" style="width:${p}%;background:${b.color}"></div></div><span class="riskcell__pct">${p}%</span></div>`;
+}
+
 function rowHtml(s) {
   const done = s.status === "completed";
   const b = bandOf(done && s.result ? s.result.tier : null);
-  const status = done
+  const sel = selected.has(s.id);
+  const risk = done && s.result ? riskCell(s.result.postTestProb, b) : `<span class="empty-dash">—</span>`;
+  const last = done
     ? `<span class="chip chip--done">${esc(t("chipCompleted"))}</span>`
-    : `<span class="chip chip--wait">${esc(t("chipAwaiting"))}</span>`;
-  const risk = done && s.result ? riskBar(s.result.postTestProb, b) : `<span class="empty-dash">—</span>`;
-  const action = done
-    ? `<button class="btn btn--ghost btn--sm" data-view="${esc(s.id)}">${esc(t("btnView"))}</button>`
-    : `<button class="btn btn--ghost btn--sm" data-link="${esc(window.location.origin + s.path)}">${esc(t("btnCopyLink"))}</button>`;
-  const date = fmtDate(done ? s.completedAt : s.createdAt);
-  return `<div class="trow">
+    : `<button class="linkbtn" type="button" data-link="${esc(window.location.origin + s.path)}">${esc(t("btnCopyLink"))}</button>`;
+  const when = done ? `${esc(t("detScreened"))} ${fmtDate(s.completedAt)}` : esc(t("chipAwaiting"));
+  return `<div class="trow${done ? " trow--click" : ""}"${done ? ` data-view="${esc(s.id)}"` : ""}>
+    <div class="cell cell--cbx"><label class="cbx"><input type="checkbox" data-select="${esc(s.id)}" ${sel ? "checked" : ""} aria-label="Select" /></label></div>
     <div class="cell cell--patient"><div class="ptile">${initials(s.patientLabel)}</div><div class="pname">${esc(s.patientLabel)}</div></div>
-    <div class="cell cell--date">${date}</div>
-    <div class="cell">${status}</div>
+    <div class="cell cell--detail"><span class="detail-born">${esc(t("detBorn"))} ${fmtDate(s.patientDob)}</span><span class="detail-when">${when}</span></div>
     <div class="cell">${risk}</div>
-    <div class="cell cell--action">${action}</div>
+    <div class="cell cell--status">${last}</div>
+  </div>`;
+}
+
+function gridCard(s) {
+  const done = s.status === "completed";
+  const b = bandOf(done && s.result ? s.result.tier : null);
+  const sel = selected.has(s.id);
+  const foot = done && s.result
+    ? `${riskCell(s.result.postTestProb, b)}<span class="riskband riskband--${b.cls}" style="margin-top:8px">${esc(b.label)}</span>`
+    : `<button class="linkbtn" type="button" data-link="${esc(window.location.origin + s.path)}">${esc(t("btnCopyLink"))}</button>`;
+  return `<div class="pcard${done ? " trow--click" : ""}"${done ? ` data-view="${esc(s.id)}"` : ""}>
+    <label class="cbx pcard__cbx"><input type="checkbox" data-select="${esc(s.id)}" ${sel ? "checked" : ""} aria-label="Select" /></label>
+    <div class="ptile ptile--lg">${initials(s.patientLabel)}</div>
+    <div class="pcard__name">${esc(s.patientLabel)}</div>
+    <div class="pcard__meta">${esc(t("detBorn"))} ${fmtDate(s.patientDob)}</div>
+    <div class="pcard__foot">${foot}</div>
   </div>`;
 }
 
@@ -191,18 +229,77 @@ function statsHtml() {
   </div>`;
 }
 
-function tableHtml() {
+function listBodyHtml() {
   const total = allScreenings.length;
   const q = query.trim().toLowerCase();
   const items = q ? allScreenings.filter((s) => String(s.patientLabel || "").toLowerCase().includes(q)) : allScreenings;
   if (total === 0) return emptyCard(t("emptyNoneTitle"), t("emptyNoneBody"));
   if (items.length === 0) return emptyCard(t("emptyNoMatchTitle"), t("emptyNoMatchBody", { q: esc(query) }));
+  if (listMode === "grid") return `<div class="pgrid">${items.map(gridCard).join("")}</div>`;
   return `<div class="panel">${thead()}<div class="tbody">${items.map(rowHtml).join("")}</div></div>`;
 }
 
-// Patients view body (the table). Called by the router + the search box.
+// ---- Left rail cards (calendar · domains · screening mode · risk donut) ----
+function calendarCard() {
+  const now = new Date();
+  const y = now.getFullYear(), m = now.getMonth(), today = now.getDate();
+  const monthName = now.toLocaleDateString(getLang(), { month: "long", year: "numeric" });
+  const first = new Date(y, m, 1).getDay();
+  const days = new Date(y, m + 1, 0).getDate();
+  const wdays = [];
+  for (let i = 0; i < 7; i++) wdays.push(new Date(2023, 0, 1 + i).toLocaleDateString(getLang(), { weekday: "short" }).slice(0, 2));
+  let cells = "";
+  for (let i = 0; i < first; i++) cells += `<span class="cal__cell cal__cell--empty"></span>`;
+  for (let d = 1; d <= days; d++) cells += `<span class="cal__cell${d === today ? " cal__cell--today" : ""}">${d}</span>`;
+  return `<div class="card railcard">
+    <div class="cal__head"><span class="cal__nav" aria-hidden="true">‹</span><span class="cal__month">${esc(monthName)}</span><span class="cal__nav" aria-hidden="true">›</span></div>
+    <div class="cal__grid cal__wdrow">${wdays.map((w) => `<span class="cal__wd">${esc(w)}</span>`).join("")}</div>
+    <div class="cal__grid">${cells}</div>
+  </div>`;
+}
+function domainsCard() {
+  const items = [["M", "domMemory"], ["L", "domLanguage"], ["E", "domExecutive"]];
+  return `<div class="card railcard">
+    <div class="microlabel">${esc(t("railDomains"))}</div>
+    <div class="domains">${items.map(([g, k]) => `<div class="domain"><div class="domain__tile">${g}</div><span class="domain__l">${esc(t(k))}</span></div>`).join("")}</div>
+  </div>`;
+}
+function modeCard() {
+  return `<div class="card railcard">
+    <div class="microlabel">${esc(t("railMode"))}</div>
+    <div class="mode">
+      <div class="mode__row"><span class="radio radio--on" aria-hidden="true"></span><span>${esc(t("modeRemote"))}</span></div>
+      <div class="mode__row mode__row--off"><span class="radio" aria-hidden="true"></span><span>${esc(t("modeClinic"))}</span><span class="mode__soon">${esc(t("soon"))}</span></div>
+    </div>
+  </div>`;
+}
+function donutCard() {
+  const done = allScreenings.filter((s) => s.status === "completed" && s.result);
+  const n = done.length;
+  const c = { 0: 0, 1: 0, 3: 0 };
+  for (const s of done) c[s.result.tier === 0 ? 0 : s.result.tier === 3 ? 3 : 1]++;
+  const tot = n || 1;
+  const a = (c[0] / tot) * 100, bnd = a + (c[1] / tot) * 100;
+  const grad = n
+    ? `conic-gradient(var(--risk-low) 0% ${a}%, var(--risk-some) ${a}% ${bnd}%, var(--risk-elevated) ${bnd}% 100%)`
+    : `conic-gradient(var(--risk-track) 0% 100%)`;
+  return `<div class="card railcard">
+    <div class="microlabel">${esc(t("railRiskDist"))}</div>
+    <div class="donut" style="background:${grad}"><div class="donut__hole"><span class="donut__n">${n}</span><span class="donut__cap">${esc(t("railScreened"))}</span></div></div>
+    <div class="donutlegend">
+      <span class="dleg"><i class="dleg__sw" style="background:var(--risk-low)"></i>${esc(t("bandLow"))} ${c[0]}</span>
+      <span class="dleg"><i class="dleg__sw" style="background:var(--risk-some)"></i>${esc(t("bandSome"))} ${c[1]}</span>
+      <span class="dleg"><i class="dleg__sw" style="background:var(--risk-elevated)"></i>${esc(t("bandElev"))} ${c[3]}</span>
+    </div>
+  </div>`;
+}
+
+// Patients view = the workstation (left rail + table/grid). Called by the router, search box, view toggle.
 function renderList() {
-  $("list").innerHTML = tableHtml();
+  $("list").innerHTML = `<div class="ws">
+    <aside class="rail">${calendarCard()}${domainsCard()}${modeCard()}${donutCard()}</aside>
+    <div class="wsmain">${listBodyHtml()}</div>
+  </div>`;
 }
 
 // Risk distribution among completed screenings (Overview + Reports).
@@ -266,9 +363,9 @@ function renderSettings() {
   </div>`;
 }
 
-const VIEW_TITLE = { dashboard: "navDashboard", patients: "navPatients", reports: "navReports", settings: "navSettings" };
+const VIEW_TITLE = { dashboard: "navDashboard", patients: "patientsTitle", reports: "navReports", settings: "navSettings" };
 function renderView() {
-  $("pageTitle").textContent = t(VIEW_TITLE[view] || "navDashboard");
+  $("pageTitle").textContent = t(VIEW_TITLE[view] || "patientsTitle");
   const subKey = view === "dashboard" ? "ovSub" : view === "patients" ? "dashSub" : view === "reports" ? "repSub" : "";
   $("pageSub").textContent = subKey ? t(subKey) : "";
   $("pageSub").hidden = !subKey;
@@ -278,9 +375,16 @@ function renderView() {
   else if (view === "reports") renderReports();
   else renderSettings();
 }
+function syncNav() {
+  document.querySelectorAll(".side__nav [data-nav]").forEach((el) => {
+    const on = el.getAttribute("data-nav") === view;
+    if (el.classList.contains("subitem")) el.classList.toggle("subitem--on", on);
+    else el.classList.toggle("navitem--on", on);
+  });
+}
 function setView(v) {
   view = v;
-  document.querySelectorAll(".side__nav .navitem").forEach((el) => el.classList.toggle("navitem--on", el.getAttribute("data-nav") === v));
+  syncNav();
   detail.hidden = true;
   currentDetail = null;
   dashboard.hidden = false;
@@ -380,7 +484,8 @@ function renderDetail(s) {
   const mem = r.memory;
   if (mem) {
     const patternKey = { intact: "memIntact", retrieval: "memRetrieval", storage: "memStorage" }[mem.pattern];
-    tiles.push(`<div class="dstat"><div class="microlabel">${esc(t("detMemory"))}</div><div class="dstat__v">${mem.totalRecall}/${mem.max}</div><div class="dstat__h">${esc(t(patternKey))} · ${esc(t("detMemFree", { n: mem.freeRecall }))}</div></div>`);
+    const enc = typeof mem.encoding === "number" ? ` · ${esc(t("detMemEncoded", { n: mem.encoding }))}` : "";
+    tiles.push(`<div class="dstat"><div class="microlabel">${esc(t("detMemory"))}</div><div class="dstat__v">${mem.totalRecall}/${mem.max}</div><div class="dstat__h">${esc(t(patternKey))} · ${esc(t("detMemFree", { n: mem.freeRecall }))}${enc}</div></div>`);
   } else if (r.recall) {
     // Backward compatibility with screenings scored before the Five-Word Test.
     tiles.push(`<div class="dstat"><div class="microlabel">${esc(t("detRecall"))}</div><div class="dstat__v">${r.recall.correct}/${r.recall.total}</div><div class="dstat__h">${esc(t("detRecallHint"))}</div></div>`);
@@ -393,6 +498,13 @@ function renderDetail(s) {
   if (r.mood) {
     tiles.push(`<div class="dstat"><div class="microlabel">${esc(t("detMood"))}</div><div class="dstat__v">${r.mood.positive ? "PHQ-2 +" : "PHQ-2 −"}</div><div class="dstat__h">PHQ-2 ${r.mood.phq2}/6</div></div>`);
   }
+
+  // Under-55 caution: dementia base rates are very low here, so a positive screen is far more likely
+  // to be a false positive. Surfaced as a banner, not a gate (clinician decides).
+  const age = ageFromDob(s.patientDob);
+  const ageCaution = age != null && age < 55
+    ? `<div class="card caution"><span class="caution__ico" aria-hidden="true">!</span><div><div class="caution__t">${esc(t("detAgeCautionTitle"))}</div><div class="caution__b">${esc(t("detAgeCaution"))}</div></div></div>`
+    : "";
 
   return `
     <div class="dhead">
@@ -408,6 +520,8 @@ function renderDetail(s) {
         <button class="btn btn--ghost btn--sm" data-print="1" type="button">${esc(t("printPdf"))}</button>
       </div>
     </div>
+
+    ${ageCaution}
 
     <div class="card">
       <div class="section">${esc(t("detComponentsTitle"))}</div>
@@ -517,8 +631,14 @@ $("list").addEventListener("click", async (e) => {
     showSignin();
     return;
   }
-  const viewEl = e.target.closest("[data-view]");
-  if (viewEl) return void showDetail(viewEl.getAttribute("data-view"));
+  // Row selection (checkbox) — toggle without opening the detail.
+  const cb = e.target.closest("[data-select]");
+  if (cb) {
+    const id = cb.getAttribute("data-select");
+    if (cb.checked) selected.add(id);
+    else selected.delete(id);
+    return;
+  }
   const link = e.target.closest("[data-link]");
   if (link) {
     const url = link.getAttribute("data-link");
@@ -529,7 +649,11 @@ $("list").addEventListener("click", async (e) => {
     } catch {
       window.prompt(t("btnCopyLink"), url);
     }
+    return;
   }
+  // A click anywhere on a completed row opens the analysis (controls above returned already).
+  const viewEl = e.target.closest("[data-view]");
+  if (viewEl) showDetail(viewEl.getAttribute("data-view"));
 });
 
 $("backBtn").addEventListener("click", () => {
@@ -550,8 +674,17 @@ function applyLang() {
   if (!detail.hidden && currentDetail) $("detailBody").innerHTML = renderDetail(currentDetail);
 }
 document.querySelector(".side__nav").addEventListener("click", (e) => {
+  if (e.target.closest("[data-nav-action='add']")) return void openModal();
   const item = e.target.closest("[data-nav]");
   if (item) setView(item.getAttribute("data-nav"));
+});
+$("gearBtn").addEventListener("click", () => setView("settings"));
+$("viewToggle").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-listmode]");
+  if (!btn) return;
+  listMode = btn.getAttribute("data-listmode");
+  document.querySelectorAll("#viewToggle .vt").forEach((el) => el.classList.toggle("vt--on", el.getAttribute("data-listmode") === listMode));
+  renderList();
 });
 function buildLangSelect() {
   const sel = $("lang");
@@ -580,8 +713,9 @@ function showApp() {
   detail.hidden = true;
   currentDetail = null;
   dashboard.hidden = false;
-  view = "dashboard";
-  document.querySelectorAll(".side__nav .navitem").forEach((el) => el.classList.toggle("navitem--on", el.getAttribute("data-nav") === "dashboard"));
+  view = "patients";
+  selected.clear();
+  syncNav();
   void load();
 }
 function showReset(rec) {

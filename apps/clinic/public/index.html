@@ -70,20 +70,28 @@
           <img class="logo__img" src="/clinic/logo.png" alt="" aria-hidden="true" />
           <span class="logo__word">Vithas</span>
         </div>
-        <div class="side__label" data-i18n="workspace">Workspace</div>
         <nav class="side__nav">
-          <button class="navitem navitem--on" data-nav="dashboard" type="button">
+          <button class="navitem" data-nav="dashboard" type="button">
             <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>
             <span data-i18n="navDashboard">Dashboard</span>
           </button>
-          <button class="navitem" data-nav="patients" type="button">
+
+          <div class="side__group" data-i18n="navGroupApps">Applications</div>
+          <button class="navitem navitem--on" data-nav="patients" type="button">
             <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
             <span data-i18n="navPatients">Patients</span>
+            <span class="navitem__caret" aria-hidden="true">▾</span>
           </button>
+          <div class="side__sub">
+            <button class="subitem subitem--on" data-nav="patients" type="button" data-i18n="navPatientList">Patient list</button>
+            <button class="subitem" data-nav-action="add" type="button" data-i18n="navAddPatient">Add patient</button>
+          </div>
           <button class="navitem" data-nav="reports" type="button">
             <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M3 3v18h18"/><rect x="7" y="10" width="3" height="7"/><rect x="12" y="6" width="3" height="11"/><rect x="17" y="13" width="3" height="4"/></svg>
             <span data-i18n="navReports">Reports</span>
           </button>
+
+          <div class="side__group" data-i18n="navGroupOthers">Others</div>
           <button class="navitem" data-nav="settings" type="button">
             <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>
             <span data-i18n="navSettings">Settings</span>
@@ -94,36 +102,53 @@
             <span class="side__langlabel" data-i18n="langLabel">Language</span>
             <select id="lang" class="langsel" aria-label="Language"></select>
           </label>
-          <div class="side__profile">
-            <div id="avatar" class="side__avatar" aria-hidden="true">C</div>
-            <div class="side__who">
-              <div id="whoName" class="side__name">Clinician</div>
-              <div class="side__sub" data-i18n="roleCareTeam">Care team</div>
-            </div>
-            <button id="logout" class="side__signout" type="button" title="Sign out" aria-label="Sign out">
-              <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
-            </button>
-          </div>
+          <button id="logout" class="side__logout" type="button">
+            <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
+            <span data-i18n="setSignOut">Sign out</span>
+          </button>
         </div>
       </aside>
 
       <main class="main">
+        <!-- Persistent top bar -->
+        <header class="topbar">
+          <div class="topbar__search">
+            <svg viewBox="0 0 24 24" class="topbar__searchico" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+            <input id="search" class="topsearch" type="search" data-i18n-ph="searchPh" placeholder="Search patients" aria-label="Search patients" />
+          </div>
+          <div class="topbar__right">
+            <div class="topbar__profile">
+              <div class="topbar__who">
+                <div id="whoName" class="topbar__name">Clinician</div>
+                <div class="topbar__status"><span class="topbar__dot" aria-hidden="true"></span><span data-i18n="online">Online</span></div>
+              </div>
+              <div id="avatar" class="topbar__avatar" aria-hidden="true">C</div>
+            </div>
+            <button id="gearBtn" class="topbar__gear" data-nav="settings" type="button" aria-label="Settings" title="Settings">
+              <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </button>
+          </div>
+        </header>
+
         <!-- Dashboard -->
-        <section id="dashboard" hidden>
+        <section id="dashboard" class="page" hidden>
           <div class="head">
             <div>
-              <h1 class="h1" id="pageTitle">Patient screenings</h1>
+              <h1 class="h1" id="pageTitle">Patient list</h1>
               <p class="sub" id="pageSub"></p>
             </div>
             <div class="head__actions" id="headActions">
-              <input id="search" class="search" type="search" data-i18n-ph="searchPh" placeholder="Search patients" aria-label="Search patients" />
+              <div class="viewtoggle" id="viewToggle" role="group" aria-label="View">
+                <button class="vt vt--on" data-listmode="list" type="button" aria-label="List view"><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></button>
+                <button class="vt" data-listmode="grid" type="button" aria-label="Grid view"><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg></button>
+              </div>
               <button id="exportBtn" class="btn btn--ghost" type="button">
                 <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M12 3v12"/><path d="M8 11l4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
                 <span data-i18n="exportCsv">Export CSV</span>
               </button>
               <button id="newBtn" class="btn btn--primary" type="button">
                 <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
-                <span data-i18n="newScreening">New screening</span>
+                <span data-i18n="addPatient">Add patient</span>
               </button>
             </div>
           </div>
@@ -131,7 +156,7 @@
         </section>
 
         <!-- Detail / analysis -->
-        <section id="detail" hidden>
+        <section id="detail" class="page" hidden>
           <button id="backBtn" class="link link--back" type="button">
             <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg> <span data-i18n="backAll">All patients</span>
           </button>
