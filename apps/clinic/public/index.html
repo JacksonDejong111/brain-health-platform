@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#1e2836" />
-    <title>Cognivia — Clinician Workspace</title>
+    <title>Vithas — Clinician Workspace</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
@@ -15,8 +15,8 @@
     <section id="signin" class="signin" hidden>
       <div class="signin__card">
         <div class="logo logo--lg">
-          <span class="logo__mark" aria-hidden="true"><i class="logo__v"></i><i class="logo__h"></i></span>
-          <span class="logo__word">Cognivia</span>
+          <img class="logo__img" src="/clinic/logo.png" alt="" aria-hidden="true" />
+          <span class="logo__word">Vithas</span>
         </div>
         <div id="loginView">
           <p class="signin__sub" data-i18n="signinSub">Clinician workspace · cognitive screening</p>
@@ -48,8 +48,8 @@
     <section id="reset" class="signin" hidden>
       <div class="signin__card">
         <div class="logo logo--lg">
-          <span class="logo__mark" aria-hidden="true"><i class="logo__v"></i><i class="logo__h"></i></span>
-          <span class="logo__word">Cognivia</span>
+          <img class="logo__img" src="/clinic/logo.png" alt="" aria-hidden="true" />
+          <span class="logo__word">Vithas</span>
         </div>
         <p class="signin__sub" data-i18n="resetSub">Choose a new password</p>
         <form id="resetForm" class="form">
@@ -67,15 +67,27 @@
     <div id="app" class="shell" hidden>
       <aside class="side">
         <div class="logo">
-          <span class="logo__mark" aria-hidden="true"><i class="logo__v"></i><i class="logo__h"></i></span>
-          <span class="logo__word">Cognivia</span>
+          <img class="logo__img" src="/clinic/logo.png" alt="" aria-hidden="true" />
+          <span class="logo__word">Vithas</span>
         </div>
         <div class="side__label" data-i18n="workspace">Workspace</div>
         <nav class="side__nav">
-          <span class="navitem navitem--on">
+          <button class="navitem navitem--on" data-nav="dashboard" type="button">
             <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>
             <span data-i18n="navDashboard">Dashboard</span>
-          </span>
+          </button>
+          <button class="navitem" data-nav="patients" type="button">
+            <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            <span data-i18n="navPatients">Patients</span>
+          </button>
+          <button class="navitem" data-nav="reports" type="button">
+            <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M3 3v18h18"/><rect x="7" y="10" width="3" height="7"/><rect x="12" y="6" width="3" height="11"/><rect x="17" y="13" width="3" height="4"/></svg>
+            <span data-i18n="navReports">Reports</span>
+          </button>
+          <button class="navitem" data-nav="settings" type="button">
+            <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>
+            <span data-i18n="navSettings">Settings</span>
+          </button>
         </nav>
         <div class="side__bottom">
           <label class="side__lang">
@@ -100,10 +112,10 @@
         <section id="dashboard" hidden>
           <div class="head">
             <div>
-              <h1 class="h1" data-i18n="dashTitle">Patient screenings</h1>
-              <p class="sub" data-i18n="dashSub">Send a patient a secure link before their visit. Completed screenings appear here with an analysis.</p>
+              <h1 class="h1" id="pageTitle">Patient screenings</h1>
+              <p class="sub" id="pageSub"></p>
             </div>
-            <div class="head__actions">
+            <div class="head__actions" id="headActions">
               <input id="search" class="search" type="search" data-i18n-ph="searchPh" placeholder="Search patients" aria-label="Search patients" />
               <button id="exportBtn" class="btn btn--ghost" type="button">
                 <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M12 3v12"/><path d="M8 11l4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>

@@ -1,4 +1,4 @@
-/* Cognivia — patient questionnaire. Direction A "Slate Clinical", patient register: warm canvas,
+/* Vithas — patient questionnaire. Direction A "Slate Clinical", patient register: warm canvas,
    IBM Plex, hairline borders (no shadows), 8px radii, large accessible type, 56px targets, the
    single saturated color is the deep slate primary. Calm, trustworthy, uncluttered. */
 
@@ -26,6 +26,7 @@ body { margin: 0; min-height: 100dvh; display: flex; flex-direction: column; bac
 /* ---- Top bar ---- */
 .topbar { display: flex; align-items: center; justify-content: space-between; padding: 20px 30px; background: var(--surface); border-bottom: 1px solid var(--border); }
 .logo { display: inline-flex; align-items: center; gap: 11px; }
+.logo__img { height: 32px; width: auto; display: block; flex: none; }
 .logo__mark { position: relative; width: 30px; height: 30px; border-radius: 6px; background: var(--primary); flex: none; }
 .logo__v { position: absolute; left: 50%; top: 7px; width: 2.5px; height: 16px; background: #fff; transform: translateX(-50%); border-radius: 1px; }
 .logo__h { position: absolute; top: 50%; left: 7px; height: 2.5px; width: 16px; background: #fff; transform: translateY(-50%); border-radius: 1px; }

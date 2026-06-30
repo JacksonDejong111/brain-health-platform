@@ -1,4 +1,4 @@
-/* Cognivia — Clinician workspace. Direction A "Slate Clinical": dark navy sidebar, warm-neutral
+/* Vithas — Clinician workspace. Direction A "Slate Clinical": dark navy sidebar, warm-neutral
    canvas, hairline borders (NO drop shadows), tight radii (6/5/4px), IBM Plex Sans + Mono (mono on
    every number/date/micro-label), semantic risk scale. Authoritative clinical instrument. */
 
@@ -41,6 +41,8 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 
 /* ---- Logo (thin-stroke cross) ---- */
 .logo { display: inline-flex; align-items: center; gap: 11px; }
+.logo__img { height: 30px; width: auto; display: block; flex: none; }
+.logo--lg .logo__img { height: 44px; width: auto; }
 .logo__mark { position: relative; width: 30px; height: 30px; border-radius: 6px; background: var(--side-logo-tile); flex: none; }
 .logo__v { position: absolute; left: 50%; top: 7px; width: 2.5px; height: 16px; background: #fff; transform: translateX(-50%); border-radius: 1px; }
 .logo__h { position: absolute; top: 50%; left: 7px; height: 2.5px; width: 16px; background: #fff; transform: translateY(-50%); border-radius: 1px; }
@@ -89,7 +91,8 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .side .logo { padding: 0 4px 18px; }
 .side__label { font: 600 10px var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--side-label); padding: 0 11px 8px; }
 .side__nav { display: flex; flex-direction: column; gap: 2px; }
-.navitem { display: flex; align-items: center; gap: 10px; padding: 9px 11px; border-radius: var(--r-chip); font: 500 14px var(--sans); color: var(--side-nav); }
+.navitem { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 11px; border: none; background: none; border-radius: var(--r-chip); font: 500 14px var(--sans); color: var(--side-nav); text-align: left; cursor: pointer; }
+.navitem:hover { color: #d6dbe3; background: rgba(255, 255, 255, 0.04); }
 .navitem .ico { width: 16px; height: 16px; }
 .navitem--on { font-weight: 600; color: var(--side-nav-active); background: var(--side-active-bg); box-shadow: inset 3px 0 0 var(--side-active-bar); }
 .side__bottom { margin-top: auto; display: flex; flex-direction: column; gap: 14px; }
@@ -118,6 +121,23 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 13px; margin: 24px 0 18px; }
 .stat { background: var(--surface); border: var(--hairline); border-radius: var(--r-card); padding: 15px 16px; }
 .stat__n { font: 600 27px var(--mono); color: var(--text); margin-top: 9px; }
+
+/* ---- Overview / Reports / Settings views ---- */
+.ovgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 18px; }
+.distwrap { display: flex; flex-direction: column; gap: 14px; margin-top: 16px; }
+.dist__row { display: flex; justify-content: space-between; font: 600 13px var(--sans); color: var(--text); margin-bottom: 6px; }
+.dist .risk__track { height: 8px; }
+.bignum { font: 600 42px var(--mono); color: var(--text); margin-top: 14px; }
+.recent { display: flex; flex-direction: column; margin-top: 10px; }
+.recent__row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--row-divider); }
+.recent__row:last-child { border-bottom: none; }
+.recent__row[data-view] { cursor: pointer; }
+.recent__row[data-view]:hover { opacity: 0.65; }
+.recent__id { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.recent .ptile { width: 30px; height: 30px; font-size: 11px; }
+.setlist { display: flex; flex-direction: column; gap: 16px; }
+.set__role { font: 600 16px var(--sans); color: var(--text); margin-top: 10px; }
+@media (max-width: 720px) { .ovgrid { grid-template-columns: 1fr; } }
 
 /* ---- Table ---- */
 .panel { background: var(--surface); border: var(--hairline); border-radius: var(--r-card); overflow: hidden; }

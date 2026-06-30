@@ -89,7 +89,7 @@ async function exportCsv() {
       done && s.result ? `${Math.round((s.result.postTestProb || 0) * 100)}% ${b.label}` : "",
     ]);
   }
-  download("cognivia-screenings.csv", lines.map((r) => r.map(csvCell).join(",")).join("\r\n"), "text/csv");
+  download("vithas-screenings.csv", lines.map((r) => r.map(csvCell).join(",")).join("\r\n"), "text/csv");
 }
 
 async function api(path, options = {}) {
@@ -111,6 +111,7 @@ async function api(path, options = {}) {
 // ---- Dashboard: stat strip + patient table ----
 let allScreenings = [];
 let query = "";
+let view = "dashboard"; // dashboard | patients | reports | settings
 
 const SKEL_ROW = `<div class="trow">
   <div class="cell cell--patient"><div class="skel skel--avatar"></div><div class="skel skel--line"></div></div>
@@ -143,7 +144,7 @@ async function load() {
     }
     const { screenings } = await res.json();
     allScreenings = Array.isArray(screenings) ? screenings : [];
-    renderList();
+    renderView();
   } catch (err) {
     if (err && (err.message === "auth_required" || err.message === "session_expired")) return;
     $("list").innerHTML = emptyCard(t("errReachTitle"), esc(t("errReachBody")));
@@ -170,32 +171,113 @@ function rowHtml(s) {
   </div>`;
 }
 
-function renderList() {
-  const list = $("list");
+function statsHtml() {
   const total = allScreenings.length;
   const completed = allScreenings.filter((s) => s.status === "completed").length;
   const awaiting = total - completed;
   const elevated = allScreenings.filter((s) => s.result && s.result.tier === 3).length;
-
-  const stats = `<div class="stats">
+  return `<div class="stats">
     <div class="stat"><div class="microlabel">${esc(t("statTotal"))}</div><div class="stat__n">${total}</div></div>
     <div class="stat"><div class="microlabel">${esc(t("statCompleted"))}</div><div class="stat__n">${completed}</div></div>
     <div class="stat"><div class="microlabel">${esc(t("statAwaiting"))}</div><div class="stat__n">${awaiting}</div></div>
     <div class="stat"><div class="microlabel">${esc(t("statElevated"))}</div><div class="stat__n" style="color:var(--risk-elevated)">${elevated}</div></div>
   </div>`;
+}
 
+function tableHtml() {
+  const total = allScreenings.length;
   const q = query.trim().toLowerCase();
   const items = q ? allScreenings.filter((s) => String(s.patientLabel || "").toLowerCase().includes(q)) : allScreenings;
+  if (total === 0) return emptyCard(t("emptyNoneTitle"), t("emptyNoneBody"));
+  if (items.length === 0) return emptyCard(t("emptyNoMatchTitle"), t("emptyNoMatchBody", { q: esc(query) }));
+  return `<div class="panel">${thead()}<div class="tbody">${items.map(rowHtml).join("")}</div></div>`;
+}
 
-  let body;
-  if (total === 0) {
-    body = emptyCard(t("emptyNoneTitle"), t("emptyNoneBody"));
-  } else if (items.length === 0) {
-    body = emptyCard(t("emptyNoMatchTitle"), t("emptyNoMatchBody", { q: esc(query) }));
-  } else {
-    body = `<div class="panel">${thead()}<div class="tbody">${items.map(rowHtml).join("")}</div></div>`;
+// Patients view body (the table). Called by the router + the search box.
+function renderList() {
+  $("list").innerHTML = tableHtml();
+}
+
+// Risk distribution among completed screenings (Overview + Reports).
+function riskDistHtml(titleKey = "ovRiskDist") {
+  const done = allScreenings.filter((s) => s.status === "completed" && s.result);
+  const n = done.length || 1;
+  const counts = { 0: 0, 1: 0, 3: 0 };
+  for (const s of done) {
+    const tier = s.result.tier === 0 ? 0 : s.result.tier === 3 ? 3 : 1;
+    counts[tier]++;
   }
-  list.innerHTML = stats + body;
+  const bar = (tier) => {
+    const b = bandOf(tier);
+    const w = Math.round((counts[tier] / n) * 100);
+    return `<div class="dist"><div class="dist__row"><span>${esc(b.label)}</span><span class="mono">${counts[tier]}</span></div>
+      <div class="risk__track"><div class="risk__fill" style="width:${w}%;background:${b.color}"></div></div></div>`;
+  };
+  return `<div class="card"><div class="microlabel">${esc(t(titleKey))}</div>
+    <div class="distwrap">${bar(0)}${bar(1)}${bar(3)}</div></div>`;
+}
+
+function recentHtml() {
+  const recent = allScreenings.slice(0, 5);
+  const rows = recent.map((s) => {
+    const done = s.status === "completed";
+    const chip = done
+      ? `<span class="chip chip--done">${esc(t("chipCompleted"))}</span>`
+      : `<span class="chip chip--wait">${esc(t("chipAwaiting"))}</span>`;
+    const clickable = done ? ` data-view="${esc(s.id)}"` : "";
+    return `<div class="recent__row"${clickable}>
+      <div class="recent__id"><div class="ptile">${initials(s.patientLabel)}</div><span class="pname">${esc(s.patientLabel)}</span></div>
+      ${chip}</div>`;
+  }).join("");
+  const body = recent.length ? rows : `<p class="muted small">${esc(t("emptyNoneTitle"))}</p>`;
+  return `<div class="card"><div class="microlabel">${esc(t("ovRecent"))}</div><div class="recent">${body}</div>
+    <button class="btn btn--ghost btn--sm" data-nav-link="patients" type="button" style="margin-top:12px">${esc(t("ovViewAll"))}</button></div>`;
+}
+
+function renderOverview() {
+  $("list").innerHTML = statsHtml() + `<div class="ovgrid">${riskDistHtml()}${recentHtml()}</div>`;
+}
+
+function renderReports() {
+  const total = allScreenings.length;
+  const completed = allScreenings.filter((s) => s.status === "completed").length;
+  const rate = total ? Math.round((completed / total) * 100) : 0;
+  $("list").innerHTML = statsHtml() + `<div class="ovgrid">
+      <div class="card"><div class="microlabel">${esc(t("repCompletion"))}</div><div class="bignum">${rate}%</div></div>
+      ${riskDistHtml("repByRisk")}
+    </div>`;
+}
+
+function renderSettings() {
+  $("list").innerHTML = `<div class="setlist">
+    <div class="card"><div class="microlabel">${esc(t("setAccountTitle"))}</div>
+      <div class="set__role">${esc(t("roleCareTeam"))}</div>
+      <p class="muted small" style="margin-top:8px">${esc(t("setLangNote"))}</p></div>
+    <div class="card"><div class="microlabel">${esc(t("setPrivacyTitle"))}</div><p class="muted small" style="margin-top:8px">${esc(t("setPrivacyBody"))}</p></div>
+    <div class="card"><div class="microlabel">${esc(t("setAboutTitle"))}</div><p class="muted small" style="margin-top:8px">${esc(t("setAboutBody"))}</p></div>
+    <button class="btn btn--ghost" data-action="signout" type="button" style="align-self:flex-start">${esc(t("setSignOut"))}</button>
+  </div>`;
+}
+
+const VIEW_TITLE = { dashboard: "navDashboard", patients: "navPatients", reports: "navReports", settings: "navSettings" };
+function renderView() {
+  $("pageTitle").textContent = t(VIEW_TITLE[view] || "navDashboard");
+  const subKey = view === "dashboard" ? "ovSub" : view === "patients" ? "dashSub" : view === "reports" ? "repSub" : "";
+  $("pageSub").textContent = subKey ? t(subKey) : "";
+  $("pageSub").hidden = !subKey;
+  $("headActions").hidden = view !== "patients";
+  if (view === "dashboard") renderOverview();
+  else if (view === "patients") renderList();
+  else if (view === "reports") renderReports();
+  else renderSettings();
+}
+function setView(v) {
+  view = v;
+  document.querySelectorAll(".side__nav .navitem").forEach((el) => el.classList.toggle("navitem--on", el.getAttribute("data-nav") === v));
+  detail.hidden = true;
+  currentDetail = null;
+  dashboard.hidden = false;
+  renderView();
 }
 
 // ---- Detail / analysis ----
@@ -344,8 +426,15 @@ $("detailBody").addEventListener("click", (e) => {
 
 // Event delegation for the dynamic table.
 $("list").addEventListener("click", async (e) => {
-  const view = e.target.closest("[data-view]");
-  if (view) return void showDetail(view.getAttribute("data-view"));
+  const navlink = e.target.closest("[data-nav-link]");
+  if (navlink) return void setView(navlink.getAttribute("data-nav-link"));
+  if (e.target.closest("[data-action='signout']")) {
+    logout();
+    showSignin();
+    return;
+  }
+  const viewEl = e.target.closest("[data-view]");
+  if (viewEl) return void showDetail(viewEl.getAttribute("data-view"));
   const link = e.target.closest("[data-link]");
   if (link) {
     const url = link.getAttribute("data-link");
@@ -373,9 +462,13 @@ function setSigninNote() {
 function applyLang() {
   applyStatic();
   setSigninNote();
-  if (!dashboard.hidden) renderList();
+  if (!dashboard.hidden) renderView();
   if (!detail.hidden && currentDetail) $("detailBody").innerHTML = renderDetail(currentDetail);
 }
+document.querySelector(".side__nav").addEventListener("click", (e) => {
+  const item = e.target.closest("[data-nav]");
+  if (item) setView(item.getAttribute("data-nav"));
+});
 function buildLangSelect() {
   const sel = $("lang");
   sel.innerHTML = LANGS.map((l) => `<option value="${l.code}">${l.label}</option>`).join("");
@@ -403,6 +496,8 @@ function showApp() {
   detail.hidden = true;
   currentDetail = null;
   dashboard.hidden = false;
+  view = "dashboard";
+  document.querySelectorAll(".side__nav .navitem").forEach((el) => el.classList.toggle("navitem--on", el.getAttribute("data-nav") === "dashboard"));
   void load();
 }
 function showReset(rec) {
