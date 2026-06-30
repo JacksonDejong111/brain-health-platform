@@ -222,7 +222,7 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .ptile--lg { width: 46px; height: 46px; font-size: 15px; }
 .pname { font: 600 14px var(--sans); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pcol { min-width: 0; }
-.psub { font: 500 12px var(--sans); color: var(--text-faint); margin-top: 1px; }
+.psub { font: 500 12px var(--sans); color: var(--text-faint); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cell--status { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .pmeta { font: 400 12px var(--sans); color: var(--text-faint); margin-top: 1px; }
 .empty { padding: 48px 20px; text-align: center; color: var(--text-muted); }
@@ -436,7 +436,8 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .dleg__sw { width: 9px; height: 9px; border-radius: 2px; }
 
 /* Patient table — column grid (checkbox · Name · Last screened · Risk · Next · Status) */
-.thead, .trow { grid-template-columns: 24px minmax(0, 1.3fr) minmax(0, 0.85fr) 150px 132px 120px; column-gap: 14px; }
+.thead, .trow { grid-template-columns: 24px minmax(150px, 1.4fr) 104px minmax(120px, 1.1fr) 118px minmax(124px, 0.9fr); column-gap: 16px; }
+.cell { min-width: 0; overflow: hidden; }
 .cell--due { display: flex; }
 
 /* "Next screening" due badge (clickable -> cadence override) */
