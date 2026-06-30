@@ -74,12 +74,13 @@ function runCount(el, instant) {
   requestAnimationFrame(step);
 }
 
-let detailObserver = null;
-// Animate the analysis page as the user scrolls: each number counts up and the gauge fills the
-// moment it enters the viewport (so nothing below the fold is missed). Respects reduced-motion.
-function animateDetail() {
-  const root = $("detailBody");
-  if (detailObserver) { detailObserver.disconnect(); detailObserver = null; }
+let viewObserver = null;
+// Animate a view as the user scrolls: each [data-count] counts up and each gauge fills the moment it
+// enters the viewport (so nothing below the fold is missed). Respects reduced-motion. Used by the
+// analysis page and the Reports view.
+function animateIn(root) {
+  if (viewObserver) { viewObserver.disconnect(); viewObserver = null; }
+  if (!root) return;
   const targets = root.querySelectorAll("[data-count], .gaugearc__val[data-fill]");
 
   if (prefersReduce()) {
@@ -90,7 +91,7 @@ function animateDetail() {
     return;
   }
 
-  detailObserver = new IntersectionObserver((entries, obs) => {
+  viewObserver = new IntersectionObserver((entries, obs) => {
     for (const e of entries) {
       if (!e.isIntersecting) continue;
       const el = e.target;
@@ -99,8 +100,9 @@ function animateDetail() {
       else runCount(el, false);
     }
   }, { threshold: 0.6 });
-  targets.forEach((el) => detailObserver.observe(el));
+  targets.forEach((el) => viewObserver.observe(el));
 }
+const animateDetail = () => animateIn($("detailBody"));
 const initials = (s) =>
   String(s || "?").replace(/[^a-zA-Z ]/g, " ").trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase() || "?";
 
@@ -117,7 +119,7 @@ function riskBar(prob, b) {
 // Semicircle "speedometer" arc gauge — rounded caps, our risk colorway. pathLength=100 lets the
 // dash offset map directly to the percentage. Rendered EMPTY (offset 100) with data-fill = target so
 // animateDetail() can transition it to value; the % counts up via data-count.
-function gaugeArc(prob, color) {
+function gaugeArc(prob, color, capKey = "gaugeCap") {
   const p = Math.round((Number(prob) || 0) * 100);
   const d = "M6 52 A44 44 0 0 1 94 52";
   return `<div class="gaugearc">
@@ -125,7 +127,7 @@ function gaugeArc(prob, color) {
       <path class="gaugearc__track" d="${d}" pathLength="100"></path>
       <path class="gaugearc__val" d="${d}" pathLength="100" data-fill="${100 - p}" style="stroke:${color};stroke-dashoffset:100"></path>
     </svg>
-    <div class="gaugearc__center"><span class="gauge__pct" data-count="${p}" data-count-suffix="%">0%</span><span class="gauge__cap">${esc(t("gaugeCap"))}</span></div>
+    <div class="gaugearc__center"><span class="gauge__pct" data-count="${p}" data-count-suffix="%">0%</span><span class="gauge__cap">${esc(t(capKey))}</span></div>
   </div>`;
 }
 
@@ -395,14 +397,62 @@ function renderOverview() {
   $("list").innerHTML = statsHtml() + `<div class="ovgrid">${riskDistHtml()}${recentHtml()}</div>`;
 }
 
+function completionCard(rate, completed, total) {
+  return `<div class="card card--center">
+    <div class="microlabel">${esc(t("repCompletion"))}</div>
+    ${gaugeArc(rate, "var(--primary)", "gaugeCapDone")}
+    <p class="muted small">${completed} / ${total}</p>
+  </div>`;
+}
+
+// Completed screenings per month over the last 6 months (aggregate, by completion date).
+function monthlyCard(done) {
+  const now = new Date();
+  const buckets = [];
+  const idx = {};
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const key = `${d.getFullYear()}-${d.getMonth()}`;
+    idx[key] = buckets.length;
+    buckets.push({ label: d.toLocaleDateString(getLang(), { month: "short" }), count: 0 });
+  }
+  for (const s of done) {
+    const c = s.completedAt ? new Date(s.completedAt) : null;
+    if (!c || isNaN(c)) continue;
+    const key = `${c.getFullYear()}-${c.getMonth()}`;
+    if (key in idx) buckets[idx[key]].count++;
+  }
+  const max = Math.max(1, ...buckets.map((b) => b.count));
+  const bars = buckets
+    .map((b) => `<div class="mbar"><span class="mbar__n mono">${b.count}</span><div class="mbar__track"><div class="mbar__fill" style="height:${Math.round((b.count / max) * 100)}%"></div></div><span class="mbar__l">${esc(b.label)}</span></div>`)
+    .join("");
+  return `<div class="card"><div class="microlabel">${esc(t("repOverTime"))}</div><div class="mchart">${bars}</div></div>`;
+}
+
+// Distribution of the Five-Word Test storage/retrieval/intact pattern across completed screenings.
+function memPatternCard(done) {
+  const c = { intact: 0, retrieval: 0, storage: 0 };
+  let n = 0;
+  for (const s of done) {
+    const p = s.result && s.result.memory && s.result.memory.pattern;
+    if (p && p in c) { c[p]++; n++; }
+  }
+  const rows = [["intact", "patIntact", "var(--risk-low)"], ["retrieval", "patRetrieval", "var(--risk-some)"], ["storage", "patStorage", "var(--risk-elevated)"]];
+  const tot = n || 1;
+  const body = n
+    ? rows.map(([k, lbl, col]) => `<div class="dist"><div class="dist__row"><span>${esc(t(lbl))}</span><span class="mono">${c[k]}</span></div><div class="risk__track"><div class="risk__fill" style="width:${Math.round((c[k] / tot) * 100)}%;background:${col}"></div></div></div>`).join("")
+    : `<p class="muted small" style="margin-top:10px">${esc(t("repNoData"))}</p>`;
+  return `<div class="card"><div class="microlabel">${esc(t("repMemPattern"))}</div><div class="distwrap">${body}</div></div>`;
+}
+
 function renderReports() {
   const total = allScreenings.length;
-  const completed = allScreenings.filter((s) => s.status === "completed").length;
-  const rate = total ? Math.round((completed / total) * 100) : 0;
-  $("list").innerHTML = statsHtml() + `<div class="ovgrid">
-      <div class="card"><div class="microlabel">${esc(t("repCompletion"))}</div><div class="bignum">${rate}%</div></div>
-      ${riskDistHtml("repByRisk")}
-    </div>`;
+  const done = allScreenings.filter((s) => s.status === "completed");
+  const rate = total ? done.length / total : 0;
+  $("list").innerHTML = statsHtml()
+    + `<div class="ovgrid">${completionCard(rate, done.length, total)}${donutCard()}</div>`
+    + `<div class="ovgrid" style="margin-top:16px">${monthlyCard(done)}${memPatternCard(done)}</div>`;
+  animateIn($("list"));
 }
 
 function renderSettings() {
