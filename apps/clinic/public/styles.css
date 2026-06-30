@@ -66,7 +66,7 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .muted { color: var(--text-muted); }
 .small { font-size: 13px; }
 .error { color: var(--risk-elevated); min-height: 1.1em; font-size: 13px; margin: 10px 0 0; }
-.microlabel { font: 600 10px var(--mono); letter-spacing: 0.13em; text-transform: uppercase; color: var(--text-faint); }
+.microlabel { font: 600 13px var(--sans); letter-spacing: 0; text-transform: none; color: var(--text-muted); }
 
 /* ---- Logo (thin-stroke cross) ---- */
 .logo { display: inline-flex; align-items: center; gap: 7px; }
@@ -228,7 +228,7 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .dhead { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .who { display: flex; align-items: center; gap: 15px; }
 .who .h1 { margin: 0; }
-.dmeta { font: 400 13px var(--mono); color: var(--text-dim); margin: 4px 0 0; }
+.dmeta { font: 500 13px var(--sans); color: var(--text-muted); margin: 4px 0 0; }
 .riskband { font: 600 13px var(--sans); padding: 6px 13px; border-radius: var(--r-chip); }
 .riskband--low { background: var(--chip-done-bg); color: var(--risk-low); }
 .riskband--some { background: #f7f0e3; color: var(--risk-some); }
