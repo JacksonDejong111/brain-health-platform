@@ -74,35 +74,51 @@ function runCount(el, instant) {
   requestAnimationFrame(step);
 }
 
+// Bar fill: data-grow="w:73" (width %) or data-grow="h:50" (height %).
+function applyGrow(el) {
+  const [axis, v] = (el.getAttribute("data-grow") || "").split(":");
+  if (axis === "w") el.style.width = `${v}%`;
+  else if (axis === "h") el.style.height = `${v}%`;
+}
+function finalizeEl(el) {
+  if (el.matches("[data-count]")) runCount(el, true);
+  else if (el.matches("[data-grow]")) applyGrow(el);
+  else if (el.matches(".gaugearc__val[data-fill]")) el.style.strokeDashoffset = el.getAttribute("data-fill");
+  else if (el.matches("[data-reveal]")) el.classList.add("is-in");
+}
+function animateEl(el) {
+  if (el.matches("[data-count]")) runCount(el, false);
+  else if (el.matches("[data-grow]")) applyGrow(el);
+  else if (el.matches(".gaugearc__val[data-fill]")) el.style.strokeDashoffset = el.getAttribute("data-fill");
+  else if (el.matches("[data-reveal]")) { el.classList.add("donut--anim"); requestAnimationFrame(() => el.classList.add("is-in")); }
+}
+const ANIM_SEL = "[data-count],[data-grow],.gaugearc__val[data-fill],[data-reveal]";
+
 let viewObserver = null;
-// Animate a view as the user scrolls: each [data-count] counts up and each gauge fills the moment it
-// enters the viewport (so nothing below the fold is missed). Respects reduced-motion. Used by the
-// analysis page and the Reports view.
-function animateIn(root) {
+// Settle a freshly-rendered view. animate=true -> each number counts up / each chart fills the moment
+// it scrolls into view (CSS transitions gated by .anim-on). animate=false (search, language switch) or
+// reduced-motion -> jump straight to final values, no motion.
+function settle(root, animate) {
   if (viewObserver) { viewObserver.disconnect(); viewObserver = null; }
   if (!root) return;
-  const targets = root.querySelectorAll("[data-count], .gaugearc__val[data-fill]");
-
-  if (prefersReduce()) {
-    targets.forEach((el) => {
-      if (el.classList.contains("gaugearc__val")) el.style.strokeDashoffset = el.getAttribute("data-fill");
-      else runCount(el, true);
-    });
+  if (!animate || prefersReduce()) {
+    root.classList.remove("anim-on");
+    root.querySelectorAll(ANIM_SEL).forEach(finalizeEl);
     return;
   }
-
+  root.classList.add("anim-on");
   viewObserver = new IntersectionObserver((entries, obs) => {
     for (const e of entries) {
       if (!e.isIntersecting) continue;
-      const el = e.target;
-      obs.unobserve(el); // fire once
-      if (el.classList.contains("gaugearc__val")) el.style.strokeDashoffset = el.getAttribute("data-fill");
-      else runCount(el, false);
+      obs.unobserve(e.target); // fire once
+      animateEl(e.target);
     }
-  }, { threshold: 0.6 });
-  targets.forEach((el) => viewObserver.observe(el));
+  }, { threshold: 0.35 });
+  root.querySelectorAll(ANIM_SEL).forEach((el) => viewObserver.observe(el));
 }
-const animateDetail = () => animateIn($("detailBody"));
+const animateDetail = () => settle($("detailBody"), true);
+// Count-up span helper for inline values.
+const countSpan = (val, opts = "") => `<span data-count="${val}"${opts}>0</span>`;
 const initials = (s) =>
   String(s || "?").replace(/[^a-zA-Z ]/g, " ").trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase() || "?";
 
@@ -234,7 +250,7 @@ async function load() {
 // Compact inline risk indicator (bar + mono %) — the table's core column.
 function riskCell(prob, b) {
   const p = Math.round((Number(prob) || 0) * 100);
-  return `<div class="riskcell"><div class="riskcell__track"><div class="riskcell__fill" style="width:${p}%;background:${b.color}"></div></div><span class="riskcell__pct">${p}%</span></div>`;
+  return `<div class="riskcell"><div class="riskcell__track"><div class="riskcell__fill" data-grow="w:${p}" style="width:0;background:${b.color}"></div></div><span class="riskcell__pct" data-count="${p}" data-count-suffix="%">0%</span></div>`;
 }
 
 function rowHtml(s) {
@@ -277,10 +293,10 @@ function statsHtml() {
   const awaiting = total - completed;
   const elevated = allScreenings.filter((s) => s.result && s.result.tier === 3).length;
   return `<div class="stats">
-    <div class="stat"><div class="microlabel">${esc(t("statTotal"))}</div><div class="stat__n">${total}</div></div>
-    <div class="stat"><div class="microlabel">${esc(t("statCompleted"))}</div><div class="stat__n">${completed}</div></div>
-    <div class="stat"><div class="microlabel">${esc(t("statAwaiting"))}</div><div class="stat__n">${awaiting}</div></div>
-    <div class="stat"><div class="microlabel">${esc(t("statElevated"))}</div><div class="stat__n" style="color:var(--risk-elevated)">${elevated}</div></div>
+    <div class="stat"><div class="microlabel">${esc(t("statTotal"))}</div><div class="stat__n">${countSpan(total)}</div></div>
+    <div class="stat"><div class="microlabel">${esc(t("statCompleted"))}</div><div class="stat__n">${countSpan(completed)}</div></div>
+    <div class="stat"><div class="microlabel">${esc(t("statAwaiting"))}</div><div class="stat__n">${countSpan(awaiting)}</div></div>
+    <div class="stat"><div class="microlabel">${esc(t("statElevated"))}</div><div class="stat__n" style="color:var(--risk-elevated)">${countSpan(elevated)}</div></div>
   </div>`;
 }
 
@@ -340,21 +356,23 @@ function donutCard() {
     : `conic-gradient(var(--risk-track) 0% 100%)`;
   return `<div class="card railcard">
     <div class="microlabel">${esc(t("railRiskDist"))}</div>
-    <div class="donut" style="background:${grad}"><div class="donut__hole"><span class="donut__n">${n}</span><span class="donut__cap">${esc(t("railScreened"))}</span></div></div>
+    <div class="donut" data-reveal style="background:${grad}"><div class="donut__hole"><span class="donut__n">${countSpan(n)}</span><span class="donut__cap">${esc(t("railScreened"))}</span></div></div>
     <div class="donutlegend">
-      <span class="dleg"><i class="dleg__sw" style="background:var(--risk-low)"></i>${esc(t("bandLow"))} ${c[0]}</span>
-      <span class="dleg"><i class="dleg__sw" style="background:var(--risk-some)"></i>${esc(t("bandSome"))} ${c[1]}</span>
-      <span class="dleg"><i class="dleg__sw" style="background:var(--risk-elevated)"></i>${esc(t("bandElev"))} ${c[3]}</span>
+      <span class="dleg"><i class="dleg__sw" style="background:var(--risk-low)"></i>${esc(t("bandLow"))} ${countSpan(c[0])}</span>
+      <span class="dleg"><i class="dleg__sw" style="background:var(--risk-some)"></i>${esc(t("bandSome"))} ${countSpan(c[1])}</span>
+      <span class="dleg"><i class="dleg__sw" style="background:var(--risk-elevated)"></i>${esc(t("bandElev"))} ${countSpan(c[3])}</span>
     </div>
   </div>`;
 }
 
-// Patients view = the workstation (left rail + table/grid). Called by the router, search box, view toggle.
-function renderList() {
+// Patients view = the workstation (left rail + table/grid). animate=true on view entry; false on
+// search / view-toggle re-renders (so it doesn't re-fire on every keystroke).
+function renderList(animate = false) {
   $("list").innerHTML = `<div class="ws">
     <aside class="rail">${calendarCard()}${domainsCard()}${modeCard()}${donutCard()}</aside>
     <div class="wsmain">${listBodyHtml()}</div>
   </div>`;
+  settle($("list"), animate);
 }
 
 // Risk distribution among completed screenings (Overview + Reports).
@@ -369,8 +387,8 @@ function riskDistHtml(titleKey = "ovRiskDist") {
   const bar = (tier) => {
     const b = bandOf(tier);
     const w = Math.round((counts[tier] / n) * 100);
-    return `<div class="dist"><div class="dist__row"><span>${esc(b.label)}</span><span class="mono">${counts[tier]}</span></div>
-      <div class="risk__track"><div class="risk__fill" style="width:${w}%;background:${b.color}"></div></div></div>`;
+    return `<div class="dist"><div class="dist__row"><span>${esc(b.label)}</span><span class="mono">${countSpan(counts[tier])}</span></div>
+      <div class="risk__track"><div class="risk__fill" data-grow="w:${w}" style="width:0;background:${b.color}"></div></div></div>`;
   };
   return `<div class="card card--fill"><div class="microlabel">${esc(t(titleKey))}</div>
     <div class="distwrap">${bar(0)}${bar(1)}${bar(3)}</div></div>`;
@@ -393,8 +411,9 @@ function recentHtml() {
     <button class="btn btn--ghost btn--sm" data-nav-link="patients" type="button" style="margin-top:12px">${esc(t("ovViewAll"))}</button></div>`;
 }
 
-function renderOverview() {
+function renderOverview(animate = false) {
   $("list").innerHTML = statsHtml() + `<div class="ovgrid">${riskDistHtml()}${recentHtml()}</div>`;
+  settle($("list"), animate);
 }
 
 function completionCard(rate, completed, total) {
@@ -424,7 +443,7 @@ function monthlyCard(done) {
   }
   const max = Math.max(1, ...buckets.map((b) => b.count));
   const bars = buckets
-    .map((b) => `<div class="mbar"><span class="mbar__n mono">${b.count}</span><div class="mbar__track"><div class="mbar__fill" style="height:${Math.round((b.count / max) * 100)}%"></div></div><span class="mbar__l">${esc(b.label)}</span></div>`)
+    .map((b) => `<div class="mbar"><span class="mbar__n mono">${countSpan(b.count)}</span><div class="mbar__track"><div class="mbar__fill" data-grow="h:${Math.round((b.count / max) * 100)}" style="height:0"></div></div><span class="mbar__l">${esc(b.label)}</span></div>`)
     .join("");
   return `<div class="card"><div class="microlabel">${esc(t("repOverTime"))}</div><div class="mchart">${bars}</div></div>`;
 }
@@ -440,19 +459,19 @@ function memPatternCard(done) {
   const rows = [["intact", "patIntact", "var(--risk-low)"], ["retrieval", "patRetrieval", "var(--risk-some)"], ["storage", "patStorage", "var(--risk-elevated)"]];
   const tot = n || 1;
   const body = n
-    ? rows.map(([k, lbl, col]) => `<div class="dist"><div class="dist__row"><span>${esc(t(lbl))}</span><span class="mono">${c[k]}</span></div><div class="risk__track"><div class="risk__fill" style="width:${Math.round((c[k] / tot) * 100)}%;background:${col}"></div></div></div>`).join("")
+    ? rows.map(([k, lbl, col]) => `<div class="dist"><div class="dist__row"><span>${esc(t(lbl))}</span><span class="mono">${countSpan(c[k])}</span></div><div class="risk__track"><div class="risk__fill" data-grow="w:${Math.round((c[k] / tot) * 100)}" style="width:0;background:${col}"></div></div></div>`).join("")
     : `<p class="muted small" style="margin-top:10px">${esc(t("repNoData"))}</p>`;
   return `<div class="card"><div class="microlabel">${esc(t("repMemPattern"))}</div><div class="distwrap">${body}</div></div>`;
 }
 
-function renderReports() {
+function renderReports(animate = false) {
   const total = allScreenings.length;
   const done = allScreenings.filter((s) => s.status === "completed");
   const rate = total ? done.length / total : 0;
   $("list").innerHTML = statsHtml()
     + `<div class="ovgrid">${completionCard(rate, done.length, total)}${donutCard()}</div>`
     + `<div class="ovgrid" style="margin-top:16px">${monthlyCard(done)}${memPatternCard(done)}</div>`;
-  animateIn($("list"));
+  settle($("list"), animate);
 }
 
 // ---- Clinician profile (stored per-browser for now; see note in renderSettings) ----
@@ -546,15 +565,15 @@ function renderSettings() {
 }
 
 const VIEW_TITLE = { dashboard: "navDashboard", patients: "patientsTitle", reports: "navReports", settings: "navSettings" };
-function renderView() {
+function renderView(animate = true) {
   $("pageTitle").textContent = t(VIEW_TITLE[view] || "patientsTitle");
   const subKey = view === "dashboard" ? "ovSub" : view === "patients" ? "dashSub" : view === "reports" ? "repSub" : "";
   $("pageSub").textContent = subKey ? t(subKey) : "";
   $("pageSub").hidden = !subKey;
   $("headActions").hidden = view !== "patients";
-  if (view === "dashboard") renderOverview();
-  else if (view === "patients") renderList();
-  else if (view === "reports") renderReports();
+  if (view === "dashboard") renderOverview(animate);
+  else if (view === "patients") renderList(animate);
+  else if (view === "reports") renderReports(animate);
   else renderSettings();
 }
 function syncNav() {
@@ -825,7 +844,7 @@ $("modalDone").addEventListener("click", closeModal);
 $("exportBtn").addEventListener("click", () => void exportCsv());
 $("search").addEventListener("input", (e) => {
   query = e.target.value;
-  renderList();
+  renderList(false);
 });
 $("detailBody").addEventListener("click", (e) => {
   if (e.target.closest("[data-print]")) window.print();
@@ -879,10 +898,10 @@ function setSigninNote() {
 function applyLang() {
   applyStatic();
   setSigninNote();
-  if (!dashboard.hidden) renderView();
+  if (!dashboard.hidden) renderView(false);
   if (!detail.hidden && currentDetail) {
     $("detailBody").innerHTML = renderDetail(currentDetail);
-    animateDetail();
+    settle($("detailBody"), false);
   }
 }
 document.querySelector(".side__nav").addEventListener("click", (e) => {
@@ -910,7 +929,7 @@ $("viewToggle").addEventListener("click", (e) => {
   if (!btn) return;
   listMode = btn.getAttribute("data-listmode");
   document.querySelectorAll("#viewToggle .vt").forEach((el) => el.classList.toggle("vt--on", el.getAttribute("data-listmode") === listMode));
-  renderList();
+  renderList(true); // re-animate on switching list/grid (it's a deliberate view change, not typing)
 });
 function buildLangSelect() {
   const sel = $("lang");
