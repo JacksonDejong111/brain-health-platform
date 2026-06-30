@@ -285,13 +285,15 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .dstat__h { font: 400 12px var(--sans); color: var(--text-faint); margin-top: 1px; }
 
 /* Under-55 (low base rate) caution banner. */
-.caution { display: flex; align-items: flex-start; gap: 12px; border-left: 3px solid var(--risk-some); margin: 16px 0; }
+/* Uniform vertical gap between the stacked analysis cards. */
+#detailBody > * + * { margin-top: 16px; }
+.caution { display: flex; align-items: flex-start; gap: 12px; border-left: 3px solid var(--risk-some); }
 .caution__ico { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--risk-some); color: #fff; display: grid; place-items: center; font: 700 13px var(--mono); }
 .caution__t { font: 600 14px var(--sans); color: var(--ink); }
 .caution__b { font: 400 13px var(--sans); color: var(--text-muted); line-height: 1.5; margin-top: 4px; max-width: 72ch; }
 
 /* Secondary "model estimate" card — deliberately less prominent than the component scores above it. */
-.est { display: flex; align-items: center; gap: 20px; margin: 16px 0; }
+.est { display: flex; align-items: center; gap: 20px; }
 .est__fig { flex: none; }
 .est__body { flex: 1; min-width: 0; }
 .est__line { display: flex; align-items: center; gap: 12px; margin-top: 8px; flex-wrap: wrap; }

@@ -893,7 +893,7 @@ function renderDetail(s) {
 
     ${qaPanel(s)}
 
-    <p class="muted small" style="margin-top:16px">${esc(t("detPlaceholder"))}</p>
+    <p class="muted small">${esc(t("detPlaceholder"))}</p>
   `;
 }
 
