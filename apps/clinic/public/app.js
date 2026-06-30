@@ -445,17 +445,19 @@ function completionCard(rate, completed, total) {
   </div>`;
 }
 
-// Completed screenings per DAY over the last 30 days, as a stock-style area+line chart. Hovering
-// reads off each day's value. (Aggregate, by completion date.)
-const TREND_DAYS = 30;
+// Completed screenings per day, as a stock-style area+line chart over a selectable range. Markers are
+// HTML overlays (an SVG circle would distort under preserveAspectRatio="none"). Hover reads each day.
+const TREND_PAD_T = 6, TREND_PAD_B = 6, TREND_H = 52; // viewBox units; geometry shared with wireTrend
+let trendRange = 30; // days: 10 | 30 | 180 | 365
 function trendCard(done) {
+  const days = trendRange;
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const start = new Date(today);
-  start.setDate(today.getDate() - (TREND_DAYS - 1));
-  const counts = new Array(TREND_DAYS).fill(0);
+  start.setDate(today.getDate() - (days - 1));
+  const counts = new Array(days).fill(0);
   const idx = {};
-  for (let i = 0; i < TREND_DAYS; i++) {
+  for (let i = 0; i < days; i++) {
     const d = new Date(start);
     d.setDate(start.getDate() + i);
     idx[`${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`] = i;
@@ -467,34 +469,35 @@ function trendCard(done) {
     if (key in idx) counts[idx[key]]++;
   }
   const max = Math.max(1, ...counts);
-  const W = 100, H = 52, padT = 5, padB = 5, plotH = H - padT - padB;
-  const xAt = (i) => (TREND_DAYS === 1 ? 0 : (i / (TREND_DAYS - 1)) * W);
-  const yAt = (v) => padT + (1 - v / max) * plotH;
+  const W = 100, plotH = TREND_H - TREND_PAD_T - TREND_PAD_B;
+  const xAt = (i) => (days === 1 ? 0 : (i / (days - 1)) * W);
+  const yAt = (v) => TREND_PAD_T + (1 - v / max) * plotH;
   const line = counts.map((v, i) => `${xAt(i).toFixed(2)},${yAt(v).toFixed(2)}`).join(" ");
-  const base = (padT + plotH).toFixed(2);
+  const base = (TREND_PAD_T + plotH).toFixed(2);
   const area = `0,${base} ${line} ${W},${base}`;
-  const lastY = yAt(counts[TREND_DAYS - 1]).toFixed(2);
   const fmtDay = (d) => d.toLocaleDateString(getLang(), { month: "short", day: "numeric" });
-  const mid = new Date(start); mid.setDate(start.getDate() + Math.floor(TREND_DAYS / 2));
-  return `<div class="card"><div class="microlabel">${esc(t("repOverTime"))}</div>
+  const mid = new Date(start); mid.setDate(start.getDate() + Math.floor(days / 2));
+  const ranges = [[10, "r10"], [30, "r30"], [180, "r6m"], [365, "r1y"]];
+  const seg = ranges.map(([d, k]) => `<button class="trseg__b${d === days ? " trseg__b--on" : ""}" data-range="${d}" type="button">${esc(t(k))}</button>`).join("");
+  return `<div class="card" id="trendCard">
+    <div class="trend__head"><div class="microlabel">${esc(t("repOverTime"))}</div><div class="trseg">${seg}</div></div>
     <div class="trend" data-counts='${JSON.stringify(counts)}' data-start="${start.toISOString()}">
-      <svg class="trend__svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+      <svg class="trend__svg" viewBox="0 0 ${W} ${TREND_H}" preserveAspectRatio="none" aria-hidden="true">
         <defs><linearGradient id="trendGrad" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stop-color="var(--primary)" stop-opacity="0.20"></stop>
           <stop offset="100%" stop-color="var(--primary)" stop-opacity="0"></stop>
         </linearGradient></defs>
         <polygon class="trend__area" points="${area}" fill="url(#trendGrad)"></polygon>
         <polyline class="trend__line" data-draw pathLength="100" points="${line}" fill="none" stroke="var(--primary)" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" style="stroke-dasharray:100;stroke-dashoffset:100"></polyline>
-        <circle class="trend__last" cx="${xAt(TREND_DAYS - 1).toFixed(2)}" cy="${lastY}" r="2.2" fill="var(--primary)" vector-effect="non-scaling-stroke"></circle>
       </svg>
       <div class="trend__cursor" hidden></div>
-      <div class="trend__dot" hidden></div>
+      <div class="trend__dot"></div>
       <div class="trend__tip" hidden></div>
     </div>
     <div class="trend__axis"><span>${esc(fmtDay(start))}</span><span>${esc(fmtDay(mid))}</span><span>${esc(fmtDay(today))}</span></div>
   </div>`;
 }
-// Hover read-out for the trend chart (shows each day's date + count).
+// Position the resting dot at the latest day + wire hover read-out (date + count for the hovered day).
 function wireTrend() {
   const el = $("list").querySelector(".trend");
   if (!el) return;
@@ -503,25 +506,44 @@ function wireTrend() {
   if (!counts.length) return;
   const start = new Date(el.getAttribute("data-start"));
   const max = Math.max(1, ...counts);
-  const svg = el.querySelector(".trend__svg");
   const cursor = el.querySelector(".trend__cursor");
   const dot = el.querySelector(".trend__dot");
   const tip = el.querySelector(".trend__tip");
-  const move = (e) => {
+  const plotFrac = (TREND_H - TREND_PAD_T - TREND_PAD_B) / TREND_H;
+  const place = (i) => {
+    const xPct = counts.length === 1 ? 0 : (i / (counts.length - 1)) * 100;
+    const h = el.getBoundingClientRect().height;
+    const yPx = (TREND_PAD_T / TREND_H) * h + (1 - counts[i] / max) * (plotFrac * h);
+    dot.style.left = `${xPct}%`;
+    dot.style.top = `${yPx}px`;
+    return { xPct, yPx };
+  };
+  let last = counts.length - 1;
+  place(last); // resting dot on the latest value
+  el.addEventListener("mousemove", (e) => {
     const r = el.getBoundingClientRect();
     const fx = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
     const i = Math.round(fx * (counts.length - 1));
-    const xPct = counts.length === 1 ? 0 : (i / (counts.length - 1)) * 100;
-    const svgH = svg.getBoundingClientRect().height;
-    const yPx = (5 / 52) * svgH + (1 - counts[i] / max) * ((42 / 52) * svgH); // mirror padT/plotH
+    const { xPct } = place(i);
     const d = new Date(start); d.setDate(start.getDate() + i);
-    cursor.hidden = dot.hidden = tip.hidden = false;
-    cursor.style.left = dot.style.left = tip.style.left = `${xPct}%`;
-    dot.style.top = `${yPx}px`;
+    cursor.hidden = tip.hidden = false;
+    cursor.style.left = `${xPct}%`;
+    tip.style.left = `${Math.min(92, Math.max(8, xPct))}%`;
     tip.textContent = `${d.toLocaleDateString(getLang(), { month: "short", day: "numeric" })}: ${counts[i]}`;
-  };
-  el.addEventListener("mousemove", move);
-  el.addEventListener("mouseleave", () => { cursor.hidden = dot.hidden = tip.hidden = true; });
+  });
+  el.addEventListener("mouseleave", () => { cursor.hidden = tip.hidden = true; place(last); });
+}
+// Re-render just the trend card (range switch) without re-animating the whole Reports page.
+function refreshTrend() {
+  const old = $("trendCard");
+  if (!old) return;
+  const done = allScreenings.filter((s) => s.status === "completed");
+  old.outerHTML = trendCard(done);
+  wireTrend();
+  const lineEl = $("list").querySelector(".trend__line[data-draw]");
+  if (!lineEl) return;
+  if (prefersReduce()) { lineEl.style.strokeDashoffset = "0"; return; }
+  requestAnimationFrame(() => requestAnimationFrame(() => { lineEl.style.strokeDashoffset = "0"; }));
 }
 
 // Distribution of the Five-Word Test storage/retrieval/intact pattern across completed screenings.
@@ -965,6 +987,8 @@ $("list").addEventListener("click", async (e) => {
     showSignin();
     return;
   }
+  const range = e.target.closest("[data-range]");
+  if (range) { trendRange = Number(range.getAttribute("data-range")); refreshTrend(); return; }
   if (e.target.closest("#delBtn")) return void openConfirmDelete();
   // Row selection (checkbox) — toggle without opening the detail.
   const cb = e.target.closest("[data-select]");
