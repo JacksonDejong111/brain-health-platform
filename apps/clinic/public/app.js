@@ -206,6 +206,8 @@ let query = "";
 let view = "patients"; // patients (workstation) | dashboard (overview) | reports | settings
 let listMode = "list"; // list | grid
 let dueFilter = "all"; // all | due (due_soon + overdue)
+let calMonth = null; // Date (1st of the displayed calendar month); null = current month
+let calDayKey = null; // selected calendar day "y-m-d" filtering the list, or null
 const selected = new Set(); // patient ids ticked for export
 
 const SKEL_ROW = `<div class="trow">
@@ -336,30 +338,73 @@ function listBodyHtml() {
   const q = query.trim().toLowerCase();
   let items = q ? allPatients.filter((p) => String(p.label || "").toLowerCase().includes(q)) : allPatients;
   if (dueFilter === "due") items = items.filter((p) => p.dueStatus === "due_soon" || p.dueStatus === "overdue");
+  let banner = "";
+  if (calDayKey) {
+    items = items.filter((p) => patientDueDay(p) === calDayKey);
+    const [yy, mm, dd] = calDayKey.split("-").map(Number);
+    const label = new Date(yy, mm, dd).toLocaleDateString(getLang(), { weekday: "long", month: "short", day: "numeric" });
+    banner = `<div class="dayfilter"><span>${esc(t("dueOnDate", { date: label }))}</span><button class="linkbtn" type="button" data-cal-clear>${esc(t("clearFilter"))}</button></div>`;
+  }
   if (total === 0) return emptyCard(t("emptyNoneTitle"), t("emptyNoneBody"));
   if (items.length === 0) {
+    if (calDayKey) return banner + emptyCard(t("emptyNoDueTitle"), t("dueDayNoneBody"));
     return dueFilter === "due"
       ? emptyCard(t("emptyNoDueTitle"), t("emptyNoDueBody"))
       : emptyCard(t("emptyNoMatchTitle"), t("emptyNoMatchBody", { q: esc(query) }));
   }
-  if (listMode === "grid") return `<div class="pgrid">${items.map(gridCard).join("")}</div>`;
-  return `<div class="panel">${thead()}<div class="tbody">${items.map(rowHtml).join("")}</div></div>`;
+  const body = listMode === "grid"
+    ? `<div class="pgrid">${items.map(gridCard).join("")}</div>`
+    : `<div class="panel">${thead()}<div class="tbody">${items.map(rowHtml).join("")}</div></div>`;
+  return banner + body;
 }
 
 // ---- Left rail cards (calendar · domains · screening mode · risk donut) ----
+const dayKey = (d) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+// Which calendar day a patient lands on: overdue collapses onto today; otherwise their next-due date.
+function patientDueDay(p) {
+  if (!p.nextDue) return null;
+  if (p.dueStatus === "overdue") { const t = new Date(); t.setHours(0, 0, 0, 0); return dayKey(t); }
+  if (p.dueStatus === "due_soon" || p.dueStatus === "up_to_date") return dayKey(new Date(p.nextDue));
+  return null; // pending invite / never screened -> no due date to plan
+}
+function dueCountsByDay() {
+  const map = {};
+  for (const p of allPatients) {
+    const k = patientDueDay(p);
+    if (!k) continue;
+    map[k] = map[k] || { due: 0, overdue: 0 };
+    if (p.dueStatus === "overdue") map[k].overdue++; else map[k].due++;
+  }
+  return map;
+}
+// Active "due" calendar: month nav, markers on days with patients due, click a day to filter the list.
 function calendarCard() {
-  const now = new Date();
-  const y = now.getFullYear(), m = now.getMonth(), today = now.getDate();
-  const monthName = now.toLocaleDateString(getLang(), { month: "long", year: "numeric" });
+  const now = new Date(); now.setHours(0, 0, 0, 0);
+  const base = calMonth || new Date(now.getFullYear(), now.getMonth(), 1);
+  const y = base.getFullYear(), m = base.getMonth();
+  const monthName = base.toLocaleDateString(getLang(), { month: "long", year: "numeric" });
   const first = new Date(y, m, 1).getDay();
   const days = new Date(y, m + 1, 0).getDate();
+  const counts = dueCountsByDay();
   const wdays = [];
   for (let i = 0; i < 7; i++) wdays.push(new Date(2023, 0, 1 + i).toLocaleDateString(getLang(), { weekday: "short" }).slice(0, 2));
   let cells = "";
   for (let i = 0; i < first; i++) cells += `<span class="cal__cell cal__cell--empty"></span>`;
-  for (let d = 1; d <= days; d++) cells += `<span class="cal__cell${d === today ? " cal__cell--today" : ""}">${d}</span>`;
+  for (let d = 1; d <= days; d++) {
+    const dd = new Date(y, m, d);
+    const k = dayKey(dd);
+    const c = counts[k];
+    const cls = `cal__cell${dd.getTime() === now.getTime() ? " cal__cell--today" : ""}${calDayKey === k ? " cal__cell--sel" : ""}${c ? " cal__cell--has" : ""}`;
+    if (c) {
+      const n = c.due + c.overdue;
+      const dot = `<i class="cal__dot${c.overdue ? " cal__dot--over" : ""}"></i>`;
+      cells += `<button class="${cls}" type="button" data-cal-day="${k}" title="${esc(t("calDue", { n }))}">${d}${dot}</button>`;
+    } else {
+      cells += `<span class="${cls}">${d}</span>`;
+    }
+  }
   return `<div class="card railcard">
-    <div class="cal__head"><span class="cal__nav" aria-hidden="true">‹</span><span class="cal__month">${esc(monthName)}</span><span class="cal__nav" aria-hidden="true">›</span></div>
+    <div class="cal__head"><button class="cal__nav" type="button" data-cal="prev" aria-label="Previous month">‹</button><span class="cal__month">${esc(monthName)}</span><button class="cal__nav" type="button" data-cal="next" aria-label="Next month">›</button></div>
     <div class="cal__grid cal__wdrow">${wdays.map((w) => `<span class="cal__wd">${esc(w)}</span>`).join("")}</div>
     <div class="cal__grid">${cells}</div>
   </div>`;
@@ -1119,6 +1164,7 @@ $("dueFilter").addEventListener("click", (e) => {
   const btn = e.target.closest("[data-due]");
   if (!btn) return;
   dueFilter = btn.getAttribute("data-due");
+  calDayKey = null; // the All/Due toggle clears any calendar-day filter
   document.querySelectorAll("#dueFilter .trseg__b").forEach((el) => el.classList.toggle("trseg__b--on", el.getAttribute("data-due") === dueFilter));
   renderList(false);
 });
@@ -1250,6 +1296,18 @@ $("list").addEventListener("click", async (e) => {
   }
   const range = e.target.closest("[data-range]");
   if (range) { trendRange = Number(range.getAttribute("data-range")); refreshTrend(); return; }
+  // Calendar month navigation.
+  const calNav = e.target.closest("[data-cal]");
+  if (calNav) {
+    const base = calMonth || new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+    calMonth = new Date(base.getFullYear(), base.getMonth() + (calNav.getAttribute("data-cal") === "next" ? 1 : -1), 1);
+    renderList(false);
+    return;
+  }
+  // Calendar day: toggle the "due on this day" list filter.
+  const calDay = e.target.closest("[data-cal-day]");
+  if (calDay) { const k = calDay.getAttribute("data-cal-day"); calDayKey = calDayKey === k ? null : k; renderList(false); return; }
+  if (e.target.closest("[data-cal-clear]")) { calDayKey = null; renderList(false); return; }
   if (e.target.closest("#delBtn")) return void openConfirmDelete();
   // Due badge -> cadence override modal.
   const iv = e.target.closest("[data-interval]");
