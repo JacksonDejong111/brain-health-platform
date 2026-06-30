@@ -84,17 +84,15 @@ function finalizeEl(el) {
   if (el.matches("[data-count]")) runCount(el, true);
   else if (el.matches("[data-grow]")) applyGrow(el);
   else if (el.matches(".gaugearc__val[data-fill]")) el.style.strokeDashoffset = el.getAttribute("data-fill");
-  else if (el.matches("[data-draw]")) el.style.strokeDashoffset = "0";
   else if (el.matches("[data-reveal]")) el.classList.add("is-in");
 }
 function animateEl(el) {
   if (el.matches("[data-count]")) runCount(el, false);
   else if (el.matches("[data-grow]")) applyGrow(el);
   else if (el.matches(".gaugearc__val[data-fill]")) el.style.strokeDashoffset = el.getAttribute("data-fill");
-  else if (el.matches("[data-draw]")) el.style.strokeDashoffset = "0";
   else if (el.matches("[data-reveal]")) { el.classList.add("donut--anim"); requestAnimationFrame(() => el.classList.add("is-in")); }
 }
-const ANIM_SEL = "[data-count],[data-grow],.gaugearc__val[data-fill],[data-draw],[data-reveal]";
+const ANIM_SEL = "[data-count],[data-grow],.gaugearc__val[data-fill],[data-reveal]";
 
 let viewObserver = null;
 // Settle a freshly-rendered view. animate=true -> each number counts up / each chart fills the moment
@@ -490,15 +488,30 @@ function trendData(done) {
     axisEnd: labelOf(ends[n - 1]),
   };
 }
+// Smooth a list of points into one continuous SVG path (quadratic through segment midpoints — rounds
+// corners without overshooting below the data, so a 0-day never dips under the baseline).
+function smoothPath(pts) {
+  if (!pts.length) return "";
+  if (pts.length < 3) return "M " + pts.map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(" L ");
+  let d = `M ${pts[0].x.toFixed(2)},${pts[0].y.toFixed(2)} L ${((pts[0].x + pts[1].x) / 2).toFixed(2)},${((pts[0].y + pts[1].y) / 2).toFixed(2)}`;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const mx = (pts[i].x + pts[i + 1].x) / 2, my = (pts[i].y + pts[i + 1].y) / 2;
+    d += ` Q ${pts[i].x.toFixed(2)},${pts[i].y.toFixed(2)} ${mx.toFixed(2)},${my.toFixed(2)}`;
+  }
+  const last = pts[pts.length - 1];
+  d += ` L ${last.x.toFixed(2)},${last.y.toFixed(2)}`;
+  return d;
+}
 function trendCard(done) {
   const { counts, labels, axisStart, axisMid, axisEnd } = trendData(done);
   const n = counts.length, max = Math.max(1, ...counts);
   const W = 100, plotH = TREND_H - TREND_PAD_T - TREND_PAD_B;
   const xAt = (i) => (n === 1 ? 0 : (i / (n - 1)) * W);
   const yAt = (v) => TREND_PAD_T + (1 - v / max) * plotH;
-  const line = counts.map((v, i) => `${xAt(i).toFixed(2)},${yAt(v).toFixed(2)}`).join(" ");
+  const pts = counts.map((v, i) => ({ x: xAt(i), y: yAt(v) }));
   const base = (TREND_PAD_T + plotH).toFixed(2);
-  const area = `0,${base} ${line} ${W},${base}`;
+  const linePath = smoothPath(pts);
+  const areaPath = `${linePath} L ${W},${base} L 0,${base} Z`;
   const ranges = [[10, "r10"], [30, "r30"], [180, "r6m"], [365, "r1y"]];
   const seg = ranges.map(([d, k]) => `<button class="trseg__b${d === trendRange ? " trseg__b--on" : ""}" data-range="${d}" type="button">${esc(t(k))}</button>`).join("");
   return `<div class="card" id="trendCard">
@@ -509,8 +522,8 @@ function trendCard(done) {
           <stop offset="0%" stop-color="var(--primary)" stop-opacity="0.20"></stop>
           <stop offset="100%" stop-color="var(--primary)" stop-opacity="0"></stop>
         </linearGradient></defs>
-        <polygon class="trend__area" points="${area}" fill="url(#trendGrad)"></polygon>
-        <polyline class="trend__line" data-draw pathLength="100" points="${line}" fill="none" stroke="var(--primary)" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" style="stroke-dasharray:100;stroke-dashoffset:100"></polyline>
+        <path class="trend__area" d="${areaPath}" fill="url(#trendGrad)"></path>
+        <path class="trend__line" d="${linePath}" fill="none" stroke="var(--primary)" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"></path>
       </svg>
       <div class="trend__cursor" hidden></div>
       <div class="trend__dot"></div>
@@ -563,10 +576,6 @@ function refreshTrend() {
   const done = allScreenings.filter((s) => s.status === "completed");
   old.outerHTML = trendCard(done);
   wireTrend();
-  const lineEl = $("list").querySelector(".trend__line[data-draw]");
-  if (!lineEl) return;
-  if (prefersReduce()) { lineEl.style.strokeDashoffset = "0"; return; }
-  requestAnimationFrame(() => requestAnimationFrame(() => { lineEl.style.strokeDashoffset = "0"; }));
 }
 
 // Distribution of the Five-Word Test storage/retrieval/intact pattern across completed screenings.

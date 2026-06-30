@@ -456,7 +456,6 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .trseg__b--on { background: var(--primary); color: #fff; border-color: var(--primary); }
 .trend { position: relative; height: 130px; margin-top: 16px; }
 .trend__svg { width: 100%; height: 100%; display: block; overflow: visible; }
-.anim-on .trend__line { transition: stroke-dashoffset 0.9s ease; }
 .trend__cursor { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--border-strong); transform: translateX(-0.5px); pointer-events: none; }
 .trend__dot { position: absolute; width: 9px; height: 9px; border-radius: 50%; background: var(--primary); border: 2px solid var(--surface); transform: translate(-50%, -50%); pointer-events: none; box-shadow: 0 0 0 1px var(--primary); }
 .trend__tip { position: absolute; top: 2px; transform: translateX(-50%); background: var(--ink); color: #fff; font: 600 11px var(--sans); padding: 4px 8px; border-radius: 6px; white-space: nowrap; pointer-events: none; z-index: 2; }
