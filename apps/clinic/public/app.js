@@ -889,8 +889,6 @@ function renderPatient() {
     </div>
 
     ${analysis}
-
-    <p class="muted small">${esc(t("detPlaceholder"))}</p>
   `;
 }
 

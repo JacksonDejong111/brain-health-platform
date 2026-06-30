@@ -301,8 +301,8 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .spark__dot { position: absolute; width: 7px; height: 7px; border-radius: 50%; background: var(--primary); border: 1.5px solid var(--surface); transform: translate(-50%, -50%); box-shadow: 0 0 0 1px var(--primary); }
 .vchips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .vchip { padding: 7px 12px; border: var(--hairline); border-radius: var(--r-control); background: var(--surface); color: var(--text); font: 600 13px var(--mono); cursor: pointer; }
-.vchip:hover { background: var(--hover); }
-.vchip--on { background: var(--primary); color: #fff; border-color: var(--primary); }
+.vchip:not(.vchip--on):hover { background: var(--hover); }
+.vchip--on { background: var(--primary); color: #fff; border-color: var(--primary); cursor: default; }
 .vchip--pending { background: var(--chip-neutral-bg); color: var(--text-muted); cursor: default; font-family: var(--sans); }
 @media (max-width: 560px) { .trow2 { grid-template-columns: 1fr auto; } .trow2__spark { display: none; } }
 
@@ -398,7 +398,7 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .vt--on { background: var(--primary); color: #fff; }
 
 /* Workstation: left rail + table */
-.ws { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 18px; margin-top: 20px; }
+.ws { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 18px; margin-top: 20px; }
 .rail { display: flex; flex-direction: column; gap: 16px; }
 .railcard { padding: 16px; }
 
@@ -436,7 +436,7 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .dleg__sw { width: 9px; height: 9px; border-radius: 2px; }
 
 /* Patient table — column grid (checkbox · Name · Last screened · Risk · Next · Status) */
-.thead, .trow { grid-template-columns: 24px minmax(150px, 1.4fr) 104px minmax(120px, 1.1fr) 118px minmax(124px, 0.9fr); column-gap: 16px; }
+.thead, .trow { grid-template-columns: 24px minmax(140px, 1.4fr) 100px 132px 112px minmax(110px, 0.85fr); column-gap: 14px; }
 .cell { min-width: 0; overflow: hidden; }
 .cell--due { display: flex; }
 

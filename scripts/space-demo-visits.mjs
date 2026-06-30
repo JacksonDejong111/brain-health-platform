@@ -32,8 +32,8 @@ try {
       having count(*) filter (where status = 'completed') > 1
     )
     update clinic_screenings c
-       set completed_at = now() - make_interval(months => r.idx),
-           created_at   = now() - make_interval(months => r.idx)
+       set completed_at = now() - (r.idx::int * interval '1 month'),
+           created_at   = now() - (r.idx::int * interval '1 month')
       from ranked r
      where c.id = r.id and r.patient_id in (select patient_id from multi)
     returning c.id`);
