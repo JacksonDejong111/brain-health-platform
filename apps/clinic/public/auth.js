@@ -91,6 +91,40 @@ export async function authHeaders() {
   return token ? { Authorization: `Bearer ${token}` } : null;
 }
 
+// ---- Inactivity auto-logout (shared clinical workstations must auto-lock) ----
+
+// Start an idle timer that locks the session after `idleMs` of no user activity, warning `warnMs`
+// beforehand. Any real interaction resets it. Returns { reset, stop }. A standard health-data
+// security control (locks an unattended workstation before someone else can read PHI).
+export function startIdleLogout(onLock, onWarn, opts = {}) {
+  const idleMs = opts.idleMs ?? 15 * 60 * 1000; // 15 min default
+  const warnMs = opts.warnMs ?? 60 * 1000; // warn 60s before locking
+  const events = ["mousemove", "mousedown", "keydown", "touchstart", "scroll", "click"];
+  let warnTimer = 0;
+  let lockTimer = 0;
+  function clear() {
+    clearTimeout(warnTimer);
+    clearTimeout(lockTimer);
+  }
+  function reset() {
+    clear();
+    if (typeof onWarn === "function") warnTimer = setTimeout(() => onWarn(warnMs), Math.max(0, idleMs - warnMs));
+    lockTimer = setTimeout(() => {
+      stop();
+      logout();
+      if (typeof onLock === "function") onLock();
+    }, idleMs);
+  }
+  const handler = () => reset();
+  function stop() {
+    clear();
+    for (const e of events) window.removeEventListener(e, handler);
+  }
+  for (const e of events) window.addEventListener(e, handler, { passive: true });
+  reset();
+  return { reset, stop };
+}
+
 // ---- Self-service password reset (Supabase Auth recovery) ----
 
 // Send a recovery email. GoTrue returns 200 even for unknown emails (anti-enumeration), so a

@@ -4,7 +4,7 @@
 
 import {
   authHeaders, isLive, isLoggedIn, loadConfig, login, logout,
-  requestPasswordReset, recoveryToken, setPassword,
+  requestPasswordReset, recoveryToken, setPassword, startIdleLogout,
 } from "./auth.js";
 import { t, getLang, setLang, LANGS, applyStatic } from "./i18n.js";
 
@@ -1420,7 +1420,49 @@ function buildLangSelect() {
 }
 
 // ---- Auth views ----
+// --- Inactivity auto-logout (shared clinical workstations must auto-lock) ---
+let idleSession = null;
+let idleTick = 0;
+function stopIdle() {
+  if (idleSession) { idleSession.stop(); idleSession = null; }
+  clearInterval(idleTick);
+  const o = $("idleModal");
+  if (o) o.hidden = true;
+}
+function startIdle() {
+  if (!isLive()) return; // dev-shim mode has no real session to lock
+  stopIdle();
+  idleSession = startIdleLogout(
+    () => { // locked: clear session, return to sign-in with an explanation
+      stopIdle();
+      showSignin();
+      const note = $("loginError");
+      if (note) note.textContent = t("idleSignedOut");
+    },
+    (warnMs) => { // warn: show a countdown the clinician can dismiss to stay signed in
+      const o = $("idleModal");
+      if (!o) return;
+      let sec = Math.round(warnMs / 1000);
+      const paint = () => { $("idleBody").textContent = t("idleWarnBody", { sec }); };
+      paint();
+      o.hidden = false;
+      clearInterval(idleTick);
+      idleTick = setInterval(() => { sec -= 1; if (sec > 0) paint(); else clearInterval(idleTick); }, 1000);
+    },
+  );
+}
+const idleStayBtn = $("idleStay");
+if (idleStayBtn) {
+  idleStayBtn.addEventListener("click", () => {
+    const o = $("idleModal");
+    if (o) o.hidden = true;
+    clearInterval(idleTick);
+    if (idleSession) idleSession.reset();
+  });
+}
+
 function showSignin() {
+  stopIdle();
   app.hidden = true;
   reset.hidden = true;
   signin.hidden = false;
@@ -1441,6 +1483,7 @@ function showApp() {
   app.classList.toggle("side-collapsed", localStorage.getItem("dp_side_collapsed") === "1");
   applyProfile();
   syncNav();
+  startIdle();
   void load();
 }
 function showReset(rec) {
