@@ -141,10 +141,13 @@ function riskBar(prob, b) {
 function gaugeArc(prob, color, capKey = "gaugeCap") {
   const p = Math.round((Number(prob) || 0) * 100);
   const d = "M6 52 A44 44 0 0 1 94 52";
+  // Always draw a tiny leading segment from the LEFT start so the rounded-cap "dot" sits at the left
+  // even at 0% (fills grow from the left; without this the 0% residual cap rendered on the right).
+  const fillP = Math.max(p, 2);
   return `<div class="gaugearc">
     <svg class="gaugearc__svg" viewBox="0 0 100 58" aria-hidden="true">
       <path class="gaugearc__track" d="${d}" pathLength="100"></path>
-      <path class="gaugearc__val" d="${d}" pathLength="100" data-fill="${100 - p}" style="stroke:${color};stroke-dashoffset:100"></path>
+      <path class="gaugearc__val" d="${d}" pathLength="100" data-fill="${100 - fillP}" style="stroke:${color};stroke-dashoffset:100"></path>
     </svg>
     <div class="gaugearc__center"><span class="gauge__pct" data-count="${p}" data-count-suffix="%">0%</span><span class="gauge__cap">${esc(t(capKey))}</span></div>
   </div>`;
@@ -964,8 +967,8 @@ function renderPatient() {
         <button class="btn btn--ghost btn--sm" data-disp="reassured" data-disp-id="${esc(pt.id)}" type="button">${esc(t("dispReassure"))}</button>
         <button class="btn btn--ghost btn--sm" data-disp="invited" data-disp-id="${esc(pt.id)}" type="button">${esc(t("dispInvite"))}</button>
         <button class="btn btn--ghost btn--sm" data-screen="${esc(pt.id)}" type="button">${esc(t("screenAgain"))}</button>
-        <button class="btn btn--ghost btn--sm" data-print="1" type="button">${esc(t("printPdf"))}</button>
-        <button class="btn btn--ghost btn--sm" data-fhir="${esc(pt.id)}" type="button">${esc(t("exportFhir"))}</button>
+        <button class="btn btn--primary btn--sm" data-print="1" type="button">${esc(t("printPdf"))}</button>
+        <button class="btn btn--primary btn--sm" data-fhir="${esc(pt.id)}" type="button">${esc(t("exportFhir"))}</button>
       </div>
     </div>
 
@@ -1158,7 +1161,7 @@ function renderDetail(s) {
       </div>
       <div class="dhead__actions">
         <span class="riskband riskband--${b.cls}">${esc(b.label)}</span>
-        <button class="btn btn--ghost btn--sm" data-print="1" type="button">${esc(t("printPdf"))}</button>
+        <button class="btn btn--primary btn--sm" data-print="1" type="button">${esc(t("printPdf"))}</button>
       </div>
     </div>
     ${analysisCards(s)}`;
