@@ -26,10 +26,13 @@ const state = {
   },
   i: 0,
   fluencyDone: false,
+  consent: { accepted: false, secondaryUse: false },
+  consentCopy: null, // versioned GDPR copy from the server (clinic = controller); PLACEHOLDER
 };
 
 // Steps reference i18n keys, never literal copy. Word/category lists come from the server.
 const STEPS = [
+  { kind: "consent" },
   { kind: "intro" },
   { kind: "fwtEncode" },
   { kind: "fwtImmediate", titleKey: "fwtImmediateTitle" },
@@ -85,6 +88,20 @@ function render() {
   $("nextBtn").textContent = nextLabel(step);
   $("nextBtn").disabled = false;
 
+  if (step.kind === "consent") {
+    const c = state.consentCopy && state.consentCopy.byLang ? state.consentCopy.byLang[getLang()] || state.consentCopy.byLang.en : null;
+    if (!c) { body.innerHTML = `<p class="lead">${esc(t("introLead"))}</p>`; $("nextBtn").disabled = false; return; }
+    body.innerHTML = `
+      <h1 class="h1">${esc(c.title)}</h1>
+      <p class="lead">${esc(c.intro)}</p>
+      <p class="muted">${esc(c.purpose)}</p>
+      <p class="muted small">${esc(c.dataUse)}</p>
+      <p class="muted small">${esc(c.rights)}</p>
+      <label class="consent"><input type="checkbox" data-consent="required" ${state.consent.accepted ? "checked" : ""} /> <span>${esc(c.requiredLabel)}</span></label>
+      <label class="consent consent--opt"><input type="checkbox" data-consent="secondary" ${state.consent.secondaryUse ? "checked" : ""} /> <span>${esc(c.secondaryLabel)}</span></label>`;
+    $("nextBtn").disabled = !state.consent.accepted;
+    return;
+  }
   if (step.kind === "intro") {
     body.innerHTML = `
       <h1 class="h1">${t("hello")}${state.label ? ", " + esc(state.label) : ""}</h1>
@@ -242,6 +259,18 @@ $("stepBody").addEventListener("click", (e) => {
   }
 });
 
+// GDPR consent checkboxes (required + optional secondary use).
+$("stepBody").addEventListener("change", (e) => {
+  const cb = e.target.closest("[data-consent]");
+  if (!cb) return;
+  if (cb.getAttribute("data-consent") === "required") {
+    state.consent.accepted = cb.checked;
+    $("nextBtn").disabled = !cb.checked; // can't proceed without explicit consent
+  } else {
+    state.consent.secondaryUse = cb.checked;
+  }
+});
+
 function next() {
   captureCurrent();
   const step = STEPS[state.i];
@@ -270,7 +299,15 @@ async function submit() {
     const res = await fetch(`/screening/${encodeURIComponent(token)}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...state.answers, lang: getLang() }),
+      body: JSON.stringify({
+        ...state.answers,
+        consent: {
+          accepted: state.consent.accepted,
+          secondaryUse: state.consent.secondaryUse,
+          version: state.consentCopy ? state.consentCopy.version : undefined,
+        },
+        lang: getLang(),
+      }),
     });
     if (!res.ok) throw new Error();
     thanks();
@@ -292,6 +329,24 @@ function thanks() {
       <h1 class="h1">${esc(t("doneTitle"))}</h1>
       <p class="lead">${esc(t("doneBody"))}</p>
     </div>`;
+}
+
+// ---- Essential-storage / privacy notice (dismissible; no tracking cookies) ----
+function showCookieNotice() {
+  try { if (localStorage.getItem("vithas_cookie_ok") === "1") return; } catch { /* storage blocked */ }
+  const c = state.consentCopy && state.consentCopy.byLang ? state.consentCopy.byLang[getLang()] || state.consentCopy.byLang.en : null;
+  const bar = $("cookieBar");
+  if (!c || !bar) return;
+  $("cookieText").textContent = c.cookieNotice;
+  $("cookieOk").textContent = c.dismiss;
+  bar.hidden = false;
+}
+const cookieOk = $("cookieOk");
+if (cookieOk) {
+  cookieOk.addEventListener("click", () => {
+    try { localStorage.setItem("vithas_cookie_ok", "1"); } catch { /* storage blocked */ }
+    $("cookieBar").hidden = true;
+  });
 }
 
 // ---- Language switcher ----
@@ -319,8 +374,10 @@ async function init() {
     state.wordsByLang = data.words && typeof data.words === "object" ? data.words : {};
     state.catsByLang = data.categories && typeof data.categories === "object" ? data.categories : {};
     state.label = data.patientLabel;
+    state.consentCopy = data.consent || null;
     show("quiz");
     render();
+    showCookieNotice();
   } catch {
     show("invalid");
   }

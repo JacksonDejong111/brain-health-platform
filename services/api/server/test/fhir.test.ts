@@ -87,7 +87,7 @@ describe("FHIR endpoints (over the clinic flow)", () => {
         sex: "F", educationYears: 12, memoryConcern: "definite", familyHistory: "yes", functionalDifficulty: "multi",
         conditions: ["hypertension"], hearing: "untreated", phq2LittleInterest: 0, phq2Down: 0,
         immediateCued: words, freeRecall: ["", "", "", "", ""], delayedCued: [words[0], words[1], "", "", ""],
-        fluencyAnimals: ["dog", "cat", "horse", "cow"], lang: "en",
+        fluencyAnimals: ["dog", "cat", "horse", "cow"], consent: { accepted: true }, lang: "en",
       },
     });
     return patientId;

@@ -4,6 +4,7 @@ import rawDiagnosticTiersV0_1 from "./diagnostic-tiers.v0_1.json" with { type: "
 import rawTriageRulesV0_1 from "./triage-rules.v0_1.json" with { type: "json" };
 import rawAdaptationV0_1 from "./adaptation.v0_1.json" with { type: "json" };
 import rawConsentCopyV0_1 from "./consent-copy.v0_1.json" with { type: "json" };
+import rawClinicConsentCopyV0_1 from "./clinic-consent-copy.v0_1.json" with { type: "json" };
 import rawSafetyV0_1 from "./safety-interrupt.v0_1.json" with { type: "json" };
 import rawCrisisResourcesV0_1 from "./crisis-resources.v0_1.json" with { type: "json" };
 import rawCognitiveTasksV0_1 from "./cognitive-tasks.v0_1.json" with { type: "json" };
@@ -145,6 +146,40 @@ const CONSENT_COPY_CONFIGS: Record<string, ConsentCopyConfig> = {
 export function getConsentCopy(version: string = "0.1.0"): ConsentCopyConfig {
   const config = CONSENT_COPY_CONFIGS[version];
   if (!config) throw new Error(`Unknown consent-copy config version: ${version}`);
+  return config;
+}
+
+/**
+ * Patient-facing GDPR consent copy for the clinical screening (the /screen flow). Special-category
+ * health data under GDPR Art. 9 -> explicit consent; the CLINIC is the controller and this platform
+ * is the processor. Versioned + multilingual; the exact text + version is stored on each screening's
+ * consent record so it reflects what the patient actually agreed to. PLACEHOLDER pending legal sign-off.
+ */
+export interface ClinicConsentLangCopy {
+  title: string;
+  intro: string;
+  purpose: string;
+  dataUse: string;
+  rights: string;
+  requiredLabel: string;
+  secondaryLabel: string;
+  cookieNotice: string;
+  dismiss: string;
+}
+export interface ClinicConsentCopyConfig {
+  version: string;
+  status: string;
+  controllerModel: string;
+  byLang: Record<string, ClinicConsentLangCopy>;
+}
+
+const CLINIC_CONSENT_COPY_CONFIGS: Record<string, ClinicConsentCopyConfig> = {
+  "0.1.0": rawClinicConsentCopyV0_1 as ClinicConsentCopyConfig,
+};
+
+export function getClinicConsentCopy(version: string = "0.1.0"): ClinicConsentCopyConfig {
+  const config = CLINIC_CONSENT_COPY_CONFIGS[version];
+  if (!config) throw new Error(`Unknown clinic-consent-copy config version: ${version}`);
   return config;
 }
 

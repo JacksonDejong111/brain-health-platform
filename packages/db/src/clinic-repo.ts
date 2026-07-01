@@ -248,13 +248,13 @@ export class PgClinicRepo {
     return rows[0] ? mapRow(rows[0]) : null;
   }
 
-  /** Record answers + the engine result and mark complete. */
-  async complete(token: string, answers: unknown, result: unknown): Promise<void> {
+  /** Record answers + the engine result + the patient's versioned GDPR consent, and mark complete. */
+  async complete(token: string, answers: unknown, result: unknown, consent: unknown): Promise<void> {
     await this.db.query(
       `update clinic_screenings
-          set answers = $2::jsonb, result = $3::jsonb, status = 'completed', completed_at = now()
+          set answers = $2::jsonb, result = $3::jsonb, consent = $4::jsonb, status = 'completed', completed_at = now()
         where token = $1 and status <> 'completed'`,
-      [token, JSON.stringify(answers), JSON.stringify(result)],
+      [token, JSON.stringify(answers), JSON.stringify(result), consent == null ? null : JSON.stringify(consent)],
     );
   }
 }

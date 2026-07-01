@@ -71,6 +71,7 @@ describe("clinical product — register patient, screen by link, review analysis
         freeRecall: ["", "", "", "", ""],
         delayedCued: [words.en[0], words.en[1], "", "", ""],
         fluencyAnimals: ["dog", "cat", "horse", "cow"],
+        consent: { accepted: true },
         lang: "en",
       },
     });
@@ -189,6 +190,7 @@ describe("clinical product — register patient, screen by link, review analysis
         conditions: [], hearing: "ok", phq2LittleInterest: 0, phq2Down: 0,
         immediateCued: words, freeRecall: words, delayedCued: ["", "", "", "", ""],
         fluencyAnimals: ["dog", "cat", "cow", "pig", "hen", "ox", "ewe", "ram", "sow", "fox", "owl", "bee", "ant", "eel", "cod", "elk", "doe", "jay", "yak", "asp"],
+        consent: { accepted: true },
         lang: "en",
       },
     });
@@ -225,7 +227,7 @@ describe("clinical product — register patient, screen by link, review analysis
       payload: {
         sex: "F", educationYears: 12, memoryConcern: "none", familyHistory: "no", functionalDifficulty: "none",
         conditions: [], hearing: "ok", phq2LittleInterest: 0, phq2Down: 0,
-        immediateCued: words, freeRecall: words, delayedCued: ["", "", "", "", ""], fluencyAnimals: ["dog", "cat", "cow"], lang: "en",
+        immediateCued: words, freeRecall: words, delayedCued: ["", "", "", "", ""], fluencyAnimals: ["dog", "cat", "cow"], consent: { accepted: true }, lang: "en",
       },
     });
 
@@ -249,6 +251,24 @@ describe("clinical product — register patient, screen by link, review analysis
     expect(noAuth.statusCode).toBe(401);
     const bad = await app.inject({ method: "GET", url: "/screening/does-not-exist" });
     expect(bad.statusCode).toBe(404);
+  });
+
+  it("requires GDPR consent before accepting a screening submission (and returns versioned copy)", async () => {
+    const create = await app.inject({
+      method: "POST", url: "/clinic/screenings", headers: clinician("clinician-001"), payload: { patientLabel: "Consent Test" },
+    });
+    const { token } = create.json();
+
+    // The patient-facing GET carries the versioned consent copy to display.
+    const load = await app.inject({ method: "GET", url: `/screening/${token}` });
+    expect(load.json().consent).toBeTruthy();
+    expect(typeof load.json().consent.version).toBe("string");
+    expect(load.json().consent.byLang.en.requiredLabel).toBeTruthy();
+
+    // Submitting without explicit consent is refused (GDPR Art. 9).
+    const noConsent = await app.inject({ method: "POST", url: `/screening/${token}`, payload: { sex: "F", lang: "en" } });
+    expect(noConsent.statusCode).toBe(400);
+    expect(noConsent.json().error).toBe("consent_required");
   });
 
   it("matches on MRN within an organization: re-registering the same MRN joins the SAME patient", async () => {

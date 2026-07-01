@@ -27,7 +27,7 @@ import {
   type LlmMessage,
   type SafetyClassifier,
 } from "@dp/conversation";
-import { ACTIVE_VERSION, getCognitiveTasksConfig, getConsentCopy, getInstrumentsConfig, getMonitoringConfig, getScoringConfig } from "@dp/config";
+import { ACTIVE_VERSION, getClinicConsentCopy, getCognitiveTasksConfig, getConsentCopy, getInstrumentsConfig, getMonitoringConfig, getScoringConfig } from "@dp/config";
 import type {
   AgeBand,
   AuditStore,
@@ -154,6 +154,8 @@ export interface BuildAppOptions {
 // Consent wording is versioned config (single source of truth; PLACEHOLDER pending legal
 // sign-off). Each consent record stores the exact text + its version (audit trail).
 const CONSENT_COPY = getConsentCopy();
+// Patient-facing GDPR consent copy for the /screen flow (versioned; clinic = controller). PLACEHOLDER.
+const CLINIC_CONSENT_COPY = getClinicConsentCopy();
 
 const DEFAULT_TARGET: Target = "dementia";
 const DEFAULT_TEST: Test = "mini_cog";
@@ -1456,6 +1458,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         status: row.status,
         words: fwt.words,
         categories: fwt.categories,
+        // GDPR consent copy the patient must accept before the questionnaire (versioned; clinic = controller).
+        consent: CLINIC_CONSENT_COPY,
       });
     });
 
@@ -1465,14 +1469,25 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       if (!row) return reply.code(404).send({ error: "not_found" });
       if (row.status === "completed") return reply.code(409).send({ error: "already_completed" });
       if (screeningTokenExpired(row.status, row.createdAt)) return reply.code(410).send({ error: "token_expired" });
-      const answers = (request.body ?? {}) as QuestionnaireAnswers;
+      const body = (request.body ?? {}) as QuestionnaireAnswers & { consent?: { accepted?: unknown; secondaryUse?: unknown; version?: unknown } };
+      // GDPR: explicit consent to process health data is required before we accept/score answers.
+      if (!body.consent || body.consent.accepted !== true) {
+        return reply.code(400).send({ error: "consent_required" });
+      }
+      const consentRecord = {
+        accepted: true,
+        secondaryUse: body.consent.secondaryUse === true,
+        // Store the exact copy version the patient saw; ignore any client-sent version if it doesn't match.
+        version: CLINIC_CONSENT_COPY.version,
+      };
+      const answers = body as QuestionnaireAnswers;
       const band = row.patientDob ? ageBandFromDob(row.patientDob) : "below-55";
       const ageBand = band === "below-55" ? null : (band as AgeBand);
       // Score the FWT against the same form + language the patient was shown (the scorer derives the
       // target words from the token).
       const result = scoreQuestionnaire(answers, ageBand, row.token);
-      await clinicStore.complete(request.params.token, answers, result);
-      await auditStore?.record({ actor: "patient", action: "phi_write", entity: "clinic_screenings", entityId: row.id, detail: { via: "questionnaire" } });
+      await clinicStore.complete(request.params.token, answers, result, consentRecord);
+      await auditStore?.record({ actor: "patient", action: "phi_write", entity: "clinic_screenings", entityId: row.id, detail: { via: "questionnaire", secondaryUse: consentRecord.secondaryUse } });
       return reply.code(200).send({ ok: true });
     });
   }

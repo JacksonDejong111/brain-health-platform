@@ -165,6 +165,7 @@ async function completeScreening(token, p, perf) {
     freeRecall: words.map((w, i) => (i < free ? w : "")),
     delayedCued: words.map((w, i) => (i >= free && i - free < cuedN ? w : "")),
     fluencyAnimals: ANIMALS.slice(0, animals),
+    consent: { accepted: true, secondaryUse: false },
     lang: "en",
   };
   const r = await fetch(`${BASE}/screening/${token}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
