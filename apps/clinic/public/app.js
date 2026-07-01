@@ -993,8 +993,6 @@ function renderPatient() {
     ${stable}
     ${decline}
     ${inconsistent}
-    ${trendCardHtml}
-    ${rangeCard(pt)}
 
     <div class="card">
       <div class="section">${esc(t("visitsTitle"))}</div>
@@ -1002,6 +1000,9 @@ function renderPatient() {
     </div>
 
     ${analysis}
+
+    ${trendCardHtml}
+    ${rangeCard(pt)}
   `;
 }
 
