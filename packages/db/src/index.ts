@@ -16,7 +16,7 @@ export { PgReferralRepo } from "./referral-repo.js";
 export { PgSafetyFlagRepo } from "./safety-repo.js";
 export { PgCalibrationRepo } from "./calibration-repo.js";
 export { PgProfileRepo } from "./profile-repo.js";
-export { PgClinicRepo, type ClinicScreening, type ClinicPatient, type PatientSummary, type ScreeningBrief } from "./clinic-repo.js";
+export { PgClinicRepo, type ClinicScreening, type ClinicPatient, type ClinicExportRow, type PatientSummary, type ScreeningBrief } from "./clinic-repo.js";
 export {
   InMemoryJobQueue,
   PgBossJobQueue,

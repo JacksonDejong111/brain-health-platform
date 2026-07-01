@@ -49,6 +49,13 @@ export interface PatientSummary {
   /** Newest COMPLETED screening — drives risk + next-due (ignores an outstanding invite). */
   latestCompleted: ScreeningBrief | null;
 }
+/** A screening joined with its patient's export-relevant fields (for the CSV data export). */
+export interface ClinicExportRow extends ClinicScreening {
+  mrn: string | null;
+  disposition: string | null;
+  consentWithdrawnAt: string | null;
+  consent: unknown; // the versioned consent record (jsonb), not surfaced on ClinicScreening
+}
 export interface ScreeningBrief {
   id: string;
   status: "invited" | "completed";
@@ -249,6 +256,23 @@ export class PgClinicRepo {
       },
       screenings: scrs.map(mapRow),
     };
+  }
+
+  /** All screenings joined with their patient fields (mrn/disposition/consent), for the data export.
+   *  RLS-scoped when run via withPrincipal. Includes the raw consent jsonb (not on ClinicScreening). */
+  async listExportRows(exec: TxClient = this.db): Promise<ClinicExportRow[]> {
+    const { rows } = await exec.query<ClinicScreeningRow & { mrn: string | null; disposition: string | null; consent_withdrawn_at: string | Date | null; consent: unknown }>(
+      `select s.*, p.mrn, p.disposition, p.consent_withdrawn_at
+         from clinic_screenings s join patients p on p.id = s.patient_id
+        order by p.label asc, coalesce(s.completed_at, s.created_at) asc`,
+    );
+    return rows.map((r) => ({
+      ...mapRow(r),
+      mrn: r.mrn ?? null,
+      disposition: r.disposition ?? null,
+      consentWithdrawnAt: iso(r.consent_withdrawn_at),
+      consent: r.consent ?? null,
+    }));
   }
 
   async listScreenings(exec: TxClient = this.db): Promise<ClinicScreening[]> {

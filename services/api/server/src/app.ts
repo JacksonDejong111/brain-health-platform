@@ -60,6 +60,7 @@ import {
 import { type PrincipalVerifier, resolveVerifier } from "./auth.js";
 import { toFhirBundle, type FhirClient } from "./fhir.js";
 import type { Notifier } from "./notify.js";
+import { buildScreeningsCsv } from "./clinic-export.js";
 import { registerStaticClient } from "./static-client.js";
 import { seedDev } from "./dev-seed.js";
 import { InMemoryScreeningStore } from "./store.js";
@@ -1556,6 +1557,22 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     });
 
     // Clinician's screenings (own only).
+    // Comprehensive data export: one row per screening, all test data + dynamically-flattened answers
+    // (stays in sync as the questionnaire changes). Clinician/RLS-scoped; audited as a PHI export.
+    app.get("/clinic/export.csv", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "clinician" || !principal.clinicianId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      const rows = await readAsClinician(principal, (exec) => clinicStore.listExportRows(exec));
+      await auditStore?.record({ actor: principal.clinicianId, action: "phi_export", entity: "clinic_screenings", detail: { format: "csv", rows: rows.length } });
+      return reply
+        .code(200)
+        .header("content-type", "text/csv; charset=utf-8")
+        .header("content-disposition", 'attachment; filename="vithas-screenings.csv"')
+        .send(buildScreeningsCsv(rows));
+    });
+
     app.get("/clinic/screenings", async (request, reply) => {
       const principal = await verifyPrincipal(request);
       if (!principal || principal.role !== "clinician" || !principal.clinicianId) {

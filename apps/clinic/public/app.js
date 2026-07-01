@@ -167,24 +167,14 @@ function download(name, content, type) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+// Full data export — one comprehensive row per screening, built server-side (all test data +
+// dynamically-flattened questionnaire answers, so it stays in sync as the questionnaire changes).
 async function exportCsv() {
-  if (!allScreenings.length) return;
-  try { await api("/clinic/screenings?export=1"); } catch { /* export still proceeds from cache */ }
-  const rows = selected.size ? allScreenings.filter((s) => selected.has(s.id)) : allScreenings;
-  const head = [t("thPatient"), t("detBorn"), t("detScreened"), t("thStatus"), t("thRisk")];
-  const lines = [head];
-  for (const s of rows) {
-    const done = s.status === "completed";
-    const b = bandOf(done && s.result ? s.result.tier : null);
-    lines.push([
-      s.patientLabel,
-      fmtDate(s.patientDob),
-      done ? fmtDate(s.completedAt) : "",
-      done ? t("chipCompleted") : t("chipAwaiting"),
-      done && s.result ? `${Math.round((s.result.postTestProb || 0) * 100)}% ${b.label}` : "",
-    ]);
-  }
-  download("vithas-screenings.csv", lines.map((r) => r.map(csvCell).join(",")).join("\r\n"), "text/csv");
+  try {
+    const res = await api("/clinic/export.csv");
+    if (!res.ok) return;
+    download("vithas-screenings.csv", await res.text(), "text/csv;charset=utf-8");
+  } catch { /* ignore */ }
 }
 
 async function api(path, options = {}) {

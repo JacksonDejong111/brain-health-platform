@@ -345,6 +345,35 @@ describe("clinical product — register patient, screen by link, review analysis
     expect(wrong.statusCode).toBe(404);
   });
 
+  it("exports a comprehensive per-screening CSV incl. dynamically-flattened answers", async () => {
+    const h = clinician("clinician-001");
+    const reg = await app.inject({ method: "POST", url: "/clinic/screenings", headers: h, payload: { patientLabel: "CSV One", patientDob: "1950-01-01", mrn: "MRN-CSV" } });
+    const { token } = reg.json();
+    const words = (await app.inject({ method: "GET", url: `/screening/${token}` })).json().words.en;
+    await app.inject({
+      method: "POST", url: `/screening/${token}`,
+      payload: {
+        sex: "F", educationYears: 12, memoryConcern: "mild", familyHistory: "no", functionalDifficulty: "none",
+        conditions: [], hearing: "ok", phq2LittleInterest: 0, phq2Down: 0,
+        immediateCued: words, freeRecall: words, delayedCued: ["", "", "", "", ""], fluencyAnimals: ["dog", "cat", "cow"],
+        consent: { accepted: true, secondaryUse: true }, lang: "en",
+      },
+    });
+
+    const res = await app.inject({ method: "GET", url: "/clinic/export.csv", headers: h });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers["content-type"]).toContain("text/csv");
+    const [header, ...dataLines] = res.body.replace(/^﻿/, "").split("\r\n");
+    const cols = header.split(",");
+    for (const col of ["patient_id", "mrn", "tier", "memory_total_recall", "fluency_count", "recommendation", "consent_secondary_use"]) {
+      expect(cols).toContain(col);
+    }
+    // Dynamically-flattened answer columns (would auto-extend if the questionnaire adds fields).
+    expect(cols).toContain("answer_memoryConcern");
+    expect(cols).toContain("answer_educationYears");
+    expect(dataLines.some((l) => l.includes("MRN-CSV"))).toBe(true);
+  });
+
   it("reports the risk range across screenings and flags a wide (inconsistent) spread", async () => {
     const h = clinician("clinician-001");
     const submit = async (token: string, high: boolean) => {
