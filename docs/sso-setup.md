@@ -31,6 +31,13 @@ our side. Email/password sign-in remains available as a fallback.
    organization) so the hook stamps the product claims — SSO authenticates identity but the role is
    server-assigned (never from the IdP assertion directly, unless you deliberately map it in the hook).
 
+## MFA enforcement
+
+Set `REQUIRE_MFA=1` to require an MFA-verified token for all PHI roles (clinician, org_admin,
+employee, employer_admin). The API checks the Supabase `aal` claim and rejects anything below
+`aal2`. **Enrol MFA in Supabase first** (Authentication → MFA / TOTP) — turning this on without
+enrolment refuses logins. SSO users inherit their IdP's MFA; `aal2` reflects a verified second factor.
+
 ## Notes / deferred
 
 - Domain-based resolution assumes each hospital owns its email domain(s). For multi-IdP or

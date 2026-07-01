@@ -1,0 +1,13 @@
+{
+  "version": "signoffs.v0_1",
+  "status": "PLACEHOLDER — records which clinical/legal config versions have been formally reviewed and approved. All null until sign-off. When a version is approved, set approvedVersion + approvedBy + approvedAt (ISO). Never edit a shipped config version in place — bump it and re-approve. Set CONFIG_ENFORCE_SIGNOFF=1 in production to REFUSE boot while any of these are unsigned.",
+  "configs": {
+    "scoring": { "approvedVersion": null, "approvedBy": null, "approvedAt": null },
+    "clinic-consent": { "approvedVersion": null, "approvedBy": null, "approvedAt": null },
+    "consent-copy": { "approvedVersion": null, "approvedBy": null, "approvedAt": null },
+    "diagnostic-tiers": { "approvedVersion": null, "approvedBy": null, "approvedAt": null },
+    "safety-interrupt": { "approvedVersion": null, "approvedBy": null, "approvedAt": null },
+    "crisis-resources": { "approvedVersion": null, "approvedBy": null, "approvedAt": null },
+    "instruments": { "approvedVersion": null, "approvedBy": null, "approvedAt": null }
+  }
+}

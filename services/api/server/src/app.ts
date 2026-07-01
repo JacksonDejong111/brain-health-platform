@@ -146,6 +146,8 @@ export interface BuildAppOptions {
   /** Enable Fastify's structured (pino) request logging. Off by default so tests stay quiet;
    *  server.ts turns it on in real deployments (observability). */
   logger?: boolean;
+  /** Require MFA (token `aal: "aal2"`) for PHI roles. Opt-in (server.ts: REQUIRE_MFA=1). */
+  requireMfa?: boolean;
   /**
    * Optional FHIR client for pushing a screening summary to a hospital EHR (constraint: we push a
    * summary back into the record; we never ingest imaging/EEG). When unset, the FHIR EXPORT endpoint
@@ -394,7 +396,18 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     options;
   // Resolve the auth boundary once at boot. In production this THROWS unless a real JWT
   // secret is configured — the dev shim must never ship (firewall guarantee).
-  const verifyPrincipal: PrincipalVerifier = options.authVerifier ?? resolveVerifier();
+  const baseVerify: PrincipalVerifier = options.authVerifier ?? resolveVerifier();
+  // Optional MFA enforcement: when on, PHI roles must present an MFA-verified token (Supabase sets
+  // `aal: "aal2"` after a second factor). Opt-in (server sets it from REQUIRE_MFA) — enabling it
+  // requires MFA actually enrolled, or logins are refused. Service role is exempt.
+  const MFA_ROLES = new Set(["employee", "employer_admin", "clinician", "org_admin"]);
+  const verifyPrincipal: PrincipalVerifier = options.requireMfa
+    ? async (request) => {
+        const p = await baseVerify(request);
+        if (p && MFA_ROLES.has(p.role) && p.claims.aal !== "aal2") return null;
+        return p;
+      }
+    : baseVerify;
   const app = Fastify({ logger: options.logger ?? false });
 
   // Central error handler: log the full error server-side, return a generic body (no stack/detail

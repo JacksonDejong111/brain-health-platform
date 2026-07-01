@@ -5,6 +5,7 @@ import rawTriageRulesV0_1 from "./triage-rules.v0_1.json" with { type: "json" };
 import rawAdaptationV0_1 from "./adaptation.v0_1.json" with { type: "json" };
 import rawConsentCopyV0_1 from "./consent-copy.v0_1.json" with { type: "json" };
 import rawClinicConsentCopyV0_1 from "./clinic-consent-copy.v0_1.json" with { type: "json" };
+import rawSignoffsV0_1 from "./signoffs.v0_1.json" with { type: "json" };
 import rawSafetyV0_1 from "./safety-interrupt.v0_1.json" with { type: "json" };
 import rawCrisisResourcesV0_1 from "./crisis-resources.v0_1.json" with { type: "json" };
 import rawCognitiveTasksV0_1 from "./cognitive-tasks.v0_1.json" with { type: "json" };
@@ -183,6 +184,31 @@ export function getClinicConsentCopy(version: string = "0.1.0"): ClinicConsentCo
   const config = CLINIC_CONSENT_COPY_CONFIGS[version];
   if (!config) throw new Error(`Unknown clinic-consent-copy config version: ${version}`);
   return config;
+}
+
+/**
+ * Clinical/legal sign-off registry: which config versions have been formally reviewed + approved.
+ * The approval is honour-based prose today (all null); this makes it a first-class RECORD + a boot
+ * gate (CONFIG_ENFORCE_SIGNOFF) so an unsigned config can be refused in production.
+ */
+export interface ConfigSignoff {
+  approvedVersion: string | null;
+  approvedBy: string | null;
+  approvedAt: string | null;
+}
+export interface SignoffsConfig {
+  version: string;
+  status: string;
+  configs: Record<string, ConfigSignoff>;
+}
+export function getConfigSignoffs(): SignoffsConfig {
+  return rawSignoffsV0_1 as SignoffsConfig;
+}
+/** Which clinical/legal configs lack a recorded sign-off. `allSigned` gates production boot. */
+export function getConfigSignoffStatus(): { allSigned: boolean; unsigned: string[] } {
+  const configs = getConfigSignoffs().configs;
+  const unsigned = Object.keys(configs).filter((k) => !configs[k]?.approvedVersion);
+  return { allSigned: unsigned.length === 0, unsigned };
 }
 
 /**

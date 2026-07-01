@@ -26,7 +26,7 @@ import {
 import { HttpSpeechAnalyticsClient } from "./speech-client.js";
 import { HttpFhirClient } from "./fhir.js";
 import { HttpNotifier } from "./notify.js";
-import { getGovernanceConfig } from "@dp/config";
+import { getConfigSignoffStatus, getGovernanceConfig } from "@dp/config";
 import { AnthropicLlmClient, LlmSafetyClassifier, type LlmClient } from "@dp/conversation";
 import type { MonitoringStore, ScreeningStore } from "@dp/contracts";
 
@@ -118,6 +118,20 @@ async function buildWiring(): Promise<Wiring> {
   return { store: new InMemoryScreeningStore() };
 }
 
+// Clinical/legal sign-off gate: warn on any unsigned config; refuse to boot in production when
+// CONFIG_ENFORCE_SIGNOFF=1. Approvals are recorded in @dp/config/signoffs (all placeholder today).
+{
+  const signoff = getConfigSignoffStatus();
+  if (!signoff.allSigned) {
+    const msg = `CONFIG SIGN-OFF: ${signoff.unsigned.length} clinical/legal config(s) not signed off: ${signoff.unsigned.join(", ")}`;
+    if (process.env.CONFIG_ENFORCE_SIGNOFF === "1" && process.env.NODE_ENV === "production") {
+      throw new Error(`${msg} — refusing to boot (CONFIG_ENFORCE_SIGNOFF=1). Record approvals in signoffs config.`);
+    }
+    // eslint-disable-next-line no-console
+    console.warn(`⚠ ${msg} (placeholder; set CONFIG_ENFORCE_SIGNOFF=1 to enforce in production).`);
+  }
+}
+
 const wiring = await buildWiring();
 const app = buildApp({
   store: wiring.store,
@@ -155,6 +169,8 @@ const app = buildApp({
   hsts: process.env.DISABLE_HSTS !== "1",
   // Structured request logging (observability). Opt out with DISABLE_HTTP_LOG=1.
   logger: process.env.DISABLE_HTTP_LOG !== "1",
+  // Require MFA-verified tokens for PHI roles when REQUIRE_MFA=1 (needs MFA enrolled in Supabase).
+  requireMfa: process.env.REQUIRE_MFA === "1",
   // EHR push: enabled when a hospital FHIR endpoint is configured (FHIR_BASE_URL, optional FHIR_TOKEN).
   // Without it, the FHIR export endpoint still works; push returns 503.
   fhirClient: process.env.FHIR_BASE_URL ? new HttpFhirClient(process.env.FHIR_BASE_URL, process.env.FHIR_TOKEN) : undefined,
