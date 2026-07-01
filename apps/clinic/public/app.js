@@ -417,11 +417,11 @@ function domainsCard() {
   </div>`;
 }
 function modeCard() {
+  // Delivery method — stated as fact (was a dead "In clinic — soon" radio; removed for honesty).
   return `<div class="card railcard">
     <div class="microlabel">${esc(t("railMode"))}</div>
     <div class="mode">
       <div class="mode__row"><span class="radio radio--on" aria-hidden="true"></span><span>${esc(t("modeRemote"))}</span></div>
-      <div class="mode__row mode__row--off"><span class="radio" aria-hidden="true"></span><span>${esc(t("modeClinic"))}</span><span class="mode__soon">${esc(t("soon"))}</span></div>
     </div>
   </div>`;
 }
@@ -1104,6 +1104,7 @@ function renderDetail(s) {
 function openModal() {
   $("newForm").reset();
   $("dobError").hidden = true;
+  $("modalError").textContent = "";
   $("newForm").hidden = false;
   $("linkBox").hidden = true;
   modal.hidden = false;
@@ -1198,6 +1199,7 @@ $("newForm").addEventListener("submit", async (e) => {
     if (!patientDob) { $("dobError").hidden = false; $("patientDob").focus(); return; }
   }
   $("dobError").hidden = true;
+  $("modalError").textContent = "";
   const mrn = $("patientMrn") ? $("patientMrn").value.trim() : "";
   $("modalCreate").disabled = true;
   try {
@@ -1213,7 +1215,7 @@ $("newForm").addEventListener("submit", async (e) => {
     $("linkBox").hidden = false;
     void load();
   } catch {
-    /* leave modal open */
+    $("modalError").textContent = t("createFailed"); // surface the failure instead of silently sitting
   } finally {
     $("modalCreate").disabled = false;
   }

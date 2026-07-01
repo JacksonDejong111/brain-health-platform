@@ -14,6 +14,21 @@ const $ = (id) => document.getElementById(id);
 const token = new URLSearchParams(location.search).get("token") || "";
 const FLUENCY_SECONDS = 60;
 
+// Persist progress per token so an interruption (tab close, phone call, device sleep) doesn't lose
+// answers. Only the collected ANSWERS + step are saved (never the transient memory-test words, which
+// come from the server), so resuming can't leak the word list. Cleared on successful submit.
+const PKEY = token ? "dp_screen_" + token : null;
+function saveProgress() {
+  if (!PKEY) return;
+  try {
+    localStorage.setItem(PKEY, JSON.stringify({ i: state.i, answers: state.answers, consent: state.consent, fluencyDone: state.fluencyDone }));
+  } catch { /* storage blocked */ }
+}
+function clearProgress() {
+  if (!PKEY) return;
+  try { localStorage.removeItem(PKEY); } catch { /* storage blocked */ }
+}
+
 const state = {
   wordsByLang: {},
   catsByLang: {},
@@ -233,6 +248,7 @@ function captureCurrent() {
     const box = $("fluencyBox");
     if (box) state.answers.fluencyAnimals = parseFluency(box.value);
   }
+  saveProgress();
 }
 
 $("stepBody").addEventListener("click", (e) => {
@@ -250,6 +266,7 @@ $("stepBody").addEventListener("click", (e) => {
     const arr = new Set(state.answers[step.key] || []);
     arr.has(v) ? arr.delete(v) : arr.add(v);
     state.answers[step.key] = [...arr];
+    saveProgress();
     render();
     return;
   }
@@ -278,7 +295,11 @@ function focusHeading() {
   const h = $("stepBody").querySelector("h1");
   if (h) { h.setAttribute("tabindex", "-1"); h.focus(); }
 }
+let navLock = false; // guard against a rapid double-tap advancing two steps / double-submitting
 function next() {
+  if (navLock) return;
+  navLock = true;
+  setTimeout(() => { navLock = false; }, 300);
   captureCurrent();
   const step = STEPS[state.i];
   if (step.kind === "fluency") state.fluencyDone = true; // leaving fluency locks it
@@ -328,6 +349,7 @@ async function submit() {
 }
 
 function thanks() {
+  clearProgress(); // completed — no resume state to keep
   stopFluencyTimer();
   $("bar").style.width = "100%";
   $("backBtn").hidden = true;
@@ -384,6 +406,16 @@ async function init() {
     state.catsByLang = data.categories && typeof data.categories === "object" ? data.categories : {};
     state.label = data.patientLabel;
     state.consentCopy = data.consent || null;
+    // Resume from any saved progress for this token (survives a tab close mid-questionnaire).
+    try {
+      const saved = PKEY ? JSON.parse(localStorage.getItem(PKEY) || "null") : null;
+      if (saved && typeof saved.i === "number") {
+        state.i = Math.min(Math.max(0, saved.i), STEPS.length - 1);
+        state.answers = { ...state.answers, ...(saved.answers || {}) };
+        if (saved.consent) state.consent = saved.consent;
+        state.fluencyDone = !!saved.fluencyDone;
+      }
+    } catch { /* ignore malformed saved state */ }
     show("quiz");
     render();
     showCookieNotice();
