@@ -597,7 +597,7 @@ function trendCard(done) {
   const seg = ranges.map(([d, k]) => `<button class="trseg__b${d === trendRange ? " trseg__b--on" : ""}" data-range="${d}" type="button">${esc(t(k))}</button>`).join("");
   return `<div class="card" id="trendCard">
     <div class="trend__head"><div class="microlabel">${esc(t("repOverTime"))}</div><div class="trseg">${seg}</div></div>
-    <div class="trend" data-counts='${JSON.stringify(counts)}' data-labels='${JSON.stringify(labels)}'>
+    <div class="trend" role="img" aria-label="${esc(t("repOverTime"))}: ${counts.reduce((a, b) => a + b, 0)} (${esc(axisStart)}–${esc(axisEnd)})" data-counts='${JSON.stringify(counts)}' data-labels='${JSON.stringify(labels)}'>
       <svg class="trend__svg" viewBox="0 0 ${W} ${TREND_H}" preserveAspectRatio="none" aria-hidden="true">
         <defs><linearGradient id="trendGrad" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stop-color="var(--primary)" stop-opacity="0.20"></stop>
@@ -895,6 +895,20 @@ function trendRow(labelKey, series, fmtVal) {
   </div>`;
 }
 
+// Print-only letterhead: identifies the report's author (clinician profile) + the patient block +
+// date, so a printed/PDF'd summary is a self-identifying clinical document. Shown only in print.
+function printLetterhead(pt) {
+  const p = loadProfile();
+  const who = (p.fullName || "Clinician") + (p.credentials ? ", " + p.credentials : "");
+  const lic = p.license ? ` · ${esc(t("licenseLbl"))} ${esc(p.license)}` : "";
+  const ptline = [esc(pt.label), pt.mrn ? esc(t("mrnLabel", { mrn: pt.mrn })) : "", pt.dob ? esc(t("detBorn")) + " " + fmtDate(pt.dob) : ""].filter(Boolean).join(" · ");
+  return `<div class="printonly letterhead">
+    <div class="lh__row"><span class="lh__clinic">${esc(who)}</span><span class="lh__date">${esc(fmtDate(new Date().toISOString()))}</span></div>
+    <div class="lh__title">${esc(t("printReportTitle"))}${lic}</div>
+    <div class="lh__pt">${ptline}</div>
+  </div>`;
+}
+
 function renderPatient() {
   const pt = currentPatient;
   if (!pt) return;
@@ -931,6 +945,7 @@ function renderPatient() {
     : `<div class="card"><p class="muted small">${esc(t("noVisitYet"))}</p></div>`;
 
   $("detailBody").innerHTML = `
+    ${printLetterhead(pt)}
     <div class="dhead">
       <div class="who">
         <div class="ptile ptile--lg">${initials(pt.label)}</div>

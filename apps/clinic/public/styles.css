@@ -563,3 +563,14 @@ button.cal__cell:not(.cal__cell--today):not(.cal__cell--sel):hover { background:
 :root { --text-faint: #6b7280; } /* raise faint-text contrast to ~4.8:1 on white */
 *:focus-visible { outline: 3px solid #4c8dff !important; outline-offset: 2px; border-radius: 3px; }
 @media (prefers-reduced-motion: reduce) { .anim-on .risk__fill, .risk__fill, .donut { transition: none !important; animation: none !important; } }
+
+/* Print letterhead (self-identifying clinical report) */
+.printonly { display: none; }
+@media print {
+  .printonly { display: block; }
+  .letterhead { border-bottom: 2px solid #1e2836; padding-bottom: 10px; margin-bottom: 16px; }
+  .lh__row { display: flex; justify-content: space-between; font: 700 15px var(--sans); color: #1e2836; }
+  .lh__title { font: 600 13px var(--sans); margin-top: 4px; color: #1e2836; }
+  .lh__pt { font: 500 12px var(--mono); margin-top: 6px; color: #333; }
+  .dhead__actions, .trseg, .vchips { display: none !important; }
+}
