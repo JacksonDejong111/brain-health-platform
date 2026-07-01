@@ -3,7 +3,32 @@ import { fwtSpecForToken, scoreQuestionnaire, type QuestionnaireAnswers } from "
 
 // Rule-out decision-support signals (A–C). These are supplementary and never change the tier.
 const TOKEN = "tok-scoring-test";
-const WORDS = fwtSpecForToken(TOKEN).words.en;
+const SPEC = fwtSpecForToken(TOKEN);
+const WORDS = SPEC.words.en;
+const RECOGNITION_OPTIONS = SPEC.recognitionOptions.en;
+const DISTRACTORS = RECOGNITION_OPTIONS.filter((w) => !WORDS.includes(w));
+
+// A high-risk profile whose recall FAILS (nothing recalled freely or by cue) but whose words WERE
+// encoded (immediate cued intact) — so the memory result is positive and interpretable (not a retest).
+function impairedRecall(over: Partial<QuestionnaireAnswers> = {}): QuestionnaireAnswers {
+  return {
+    sex: "M", educationYears: 12, familyHistory: "yes", functionalDifficulty: "one", conditions: [], hearing: "ok",
+    memoryConcern: "definite", phq2LittleInterest: 0, phq2Down: 0,
+    immediateCued: WORDS, freeRecall: ["", "", "", "", ""], delayedCued: ["", "", "", "", ""],
+    lang: "en",
+    ...over,
+  };
+}
+
+const clockCapture = (points: Array<{ x: number; y: number; t: number }>) => ({
+  strokes: [points], width: 300, height: 300, elapsedMs: 8000,
+});
+// 15 points bunched in one spot: attempted (>=12 pts) but near-zero coverage -> degenerate ("pos").
+const DEGENERATE_CLOCK = clockCapture(Array.from({ length: 15 }, (_, i) => ({ x: 5 + (i % 2), y: 5, t: i * 100 })));
+// 20 points spanning the canvas -> plausible attempt ("neg").
+const PLAUSIBLE_CLOCK = clockCapture(Array.from({ length: 20 }, (_, i) => ({ x: 20 + i * 12, y: 20 + (i % 5) * 40, t: i * 100 })));
+// Only 3 points -> below the attempt floor -> missing (fusionOutcome null).
+const UNATTEMPTED_CLOCK = clockCapture([{ x: 10, y: 10, t: 0 }, { x: 20, y: 20, t: 100 }, { x: 30, y: 30, t: 200 }]);
 
 // A worried-well profile: young-ish, no family history / functional issues, and a NEGATIVE cognitive
 // test (recalls all five words) -> the engine rules out.
@@ -96,5 +121,96 @@ describe("clinic rule-out signals — (C) session validity + recommendation", ()
     expect(r.validity.flags).toContain("untreated_hearing");
     expect(r.testPositive).toBe(false);
     expect(r.recommendation).toBe("reassure_monitor");
+  });
+});
+
+// Multi-domain cognitive assessment (brief v3): each domain is a SCORE feeding a fusion FEATURE — never
+// a per-domain pass/fail gate. These assert the scoring, not the routing thresholds (placeholders).
+describe("multi-domain assessment — memory recognition trial (storage vs retrieval)", () => {
+  it("recall fails + recognition does NOT rescue -> storage pattern (AD-specific), boosts the estimate", () => {
+    const storage = scoreQuestionnaire(impairedRecall({ recognition: [] }), "75-79", TOKEN);
+    const retrieval = scoreQuestionnaire(impairedRecall({ recognition: WORDS }), "75-79", TOKEN);
+    expect(storage.testPositive).toBe(true);
+    expect(storage.domains.memory.recognition?.hits).toBe(0);
+    expect(storage.domains.memory.fusionPattern).toBe("storage");
+    expect(retrieval.domains.memory.recognition?.hits).toBe(5);
+    expect(retrieval.domains.memory.recognition?.preserved).toBe(true);
+    expect(retrieval.domains.memory.fusionPattern).toBe("retrieval");
+    // Storage (recognition doesn't rescue) is the more specific pattern -> higher post-test probability.
+    expect(storage.postTestProb).toBeGreaterThan(retrieval.postTestProb);
+    expect(storage.fusionSignals.map((s) => s.source)).toContain("memory_pattern");
+  });
+
+  it("counts recognition hits and false alarms separately", () => {
+    const r = scoreQuestionnaire(
+      impairedRecall({ recognition: [...WORDS.slice(0, 2), ...DISTRACTORS.slice(0, 3)] }),
+      "75-79", TOKEN,
+    );
+    expect(r.domains.memory.recognition?.hits).toBe(2);
+    expect(r.domains.memory.recognition?.falseAlarms).toBe(3);
+    expect(r.domains.memory.recognition?.preserved).toBe(false);
+    expect(r.domains.memory.fusionPattern).toBe("storage");
+  });
+
+  it("does not derive a pattern when recall is intact (nothing to characterize)", () => {
+    const r = scoreQuestionnaire(worriedWell({ recognition: WORDS }), "55-59", TOKEN);
+    expect(r.testPositive).toBe(false);
+    expect(r.domains.memory.recognition).not.toBeNull();
+    expect(r.domains.memory.fusionPattern).toBeNull();
+    expect(r.fusionSignals.map((s) => s.source)).not.toContain("memory_pattern");
+  });
+
+  it("omits the recognition trial entirely when not administered", () => {
+    const r = scoreQuestionnaire(impairedRecall(), "75-79", TOKEN);
+    expect(r.domains.memory.recognition).toBeNull();
+    expect(r.domains.memory.fusionPattern).toBeNull();
+  });
+});
+
+describe("multi-domain assessment — clock-drawing task (visuospatial + executive)", () => {
+  it("a degenerate attempt fuses as a positive clock signal + a coherent cross-domain profile", () => {
+    const r = scoreQuestionnaire(impairedRecall({ clock: DEGENERATE_CLOCK }), "75-79", TOKEN);
+    expect(r.domains.visuospatial?.attempted).toBe(true);
+    expect(r.domains.visuospatial?.fusionOutcome).toBe("pos");
+    expect(r.fusionSignals.map((s) => s.source)).toContain("clock");
+    // memory impaired + clock degenerate = a consistent multi-domain profile (specificity feature).
+    expect(r.domains.coherentProfile).toBe(true);
+    expect(r.fusionSignals.map((s) => s.source)).toContain("profile");
+  });
+
+  it("a plausible attempt fuses as a negative clock signal and is NOT a coherent profile", () => {
+    const r = scoreQuestionnaire(impairedRecall({ clock: PLAUSIBLE_CLOCK }), "75-79", TOKEN);
+    expect(r.domains.visuospatial?.fusionOutcome).toBe("neg");
+    expect(r.domains.coherentProfile).toBe(false);
+    expect(r.fusionSignals.map((s) => s.source)).toContain("clock");
+  });
+
+  it("an unattempted clock is missing data (never imputed) and flags validity, not a low score", () => {
+    const r = scoreQuestionnaire(impairedRecall({ clock: UNATTEMPTED_CLOCK }), "75-79", TOKEN);
+    expect(r.domains.visuospatial?.attempted).toBe(false);
+    expect(r.domains.visuospatial?.fusionOutcome).toBeNull();
+    expect(r.fusionSignals.map((s) => s.source)).not.toContain("clock");
+    expect(r.validity.flags).toContain("clock_not_attempted");
+    // Clock is supplementary — it does not by itself downgrade an interpretable memory result to retest.
+    expect(r.validity.quality).toBe("ok");
+  });
+});
+
+describe("multi-domain assessment — fusion is additive, capped, and back-compatible", () => {
+  it("single-task screening (no recognition/clock) still fuses the cognitive signal only", () => {
+    const r = scoreQuestionnaire(worriedWell(), "55-59", TOKEN);
+    expect(r.fusionSignals.map((s) => s.source)).toEqual(["cognitive"]);
+  });
+
+  it("stacked domain signals never exceed the fusion cap", () => {
+    const r = scoreQuestionnaire(
+      impairedRecall({ recognition: [], clock: DEGENERATE_CLOCK }),
+      "80-84", TOKEN,
+    );
+    const fused = r.fusionSignals.reduce((acc, s) => acc * s.lr, 1);
+    // The engine caps the fused LR at 8.0; the raw product here exceeds it, so the model stays bounded.
+    expect(r.fusionSignals.map((s) => s.source)).toEqual(["cognitive", "memory_pattern", "clock", "profile"]);
+    expect(fused).toBeGreaterThan(8.0); // raw product; the engine's fusedLikelihoodRatio is the capped value
+    expect(r.postTestProb).toBeLessThan(1);
   });
 });

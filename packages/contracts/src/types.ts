@@ -15,8 +15,13 @@ import type {
 
 /** A fused likelihood-ratio signal applied at the post-test update (Amendments v3 §2). */
 export interface FusionSignal {
-  /** Which signal: cognitive test, consented passive speech, or consented eye-tracking. */
-  source: "cognitive" | "informant" | "speech" | "eye_tracking";
+  /**
+   * Which signal. cognitive = the primary memory-recall test; memory_pattern = the recognition-trial
+   * storage-vs-retrieval refinement; clock = the clock-drawing task (visuospatial + executive, one
+   * observation); profile = the cross-domain coherence feature (brief v3 multi-domain assessment);
+   * plus consented passive speech and eye-tracking. Informant is in the prior, not fused.
+   */
+  source: "cognitive" | "informant" | "speech" | "eye_tracking" | "memory_pattern" | "clock" | "profile";
   lr: number;
 }
 

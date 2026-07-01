@@ -29,6 +29,10 @@ const SIGNAL_LABELS: Record<string, string> = {
   cognitive: "Thinking-task result",
   speech: "Speech/language signal",
   eye_tracking: "Eye-tracking signal",
+  memory_pattern: "Memory pattern (recall vs recognition)",
+  clock: "Clock-drawing task",
+  profile: "Consistent cross-domain pattern",
+  confirmatory: "Confirmatory test",
 };
 
 const pct = (p: number): number => Math.round(p * 1000) / 10;
@@ -77,7 +81,17 @@ export interface ScreeningTrace {
 /** Build the trace for an intake, the post-test step, and (when done) the confirmatory step. */
 export function explainScreening(
   intake: Intake,
-  options: { testPositive?: boolean; confirmatoryPositive?: boolean; target?: Target; version?: string } = {},
+  options: {
+    testPositive?: boolean;
+    confirmatoryPositive?: boolean;
+    target?: Target;
+    version?: string;
+    // Multi-domain fusion features (brief v3) — mirrored through so the trace's signals + final
+    // probability match the scorer's actual computePostTest call.
+    memoryPattern?: "storage" | "retrieval";
+    clock?: "pos" | "neg";
+    coherentProfile?: boolean;
+  } = {},
 ): ScreeningTrace {
   const target = options.target ?? "dementia";
   const config = getScoringConfig(options.version);
@@ -96,7 +110,13 @@ export function explainScreening(
   };
 
   if (options.testPositive !== undefined) {
-    const post = computePostTest(intake, options.testPositive, { target, version: options.version });
+    const post = computePostTest(intake, options.testPositive, {
+      target,
+      version: options.version,
+      memoryPattern: options.memoryPattern,
+      clock: options.clock,
+      coherentProfile: options.coherentProfile,
+    });
     trace.signals = post.signals.map((s) => ({ source: s.source, label: SIGNAL_LABELS[s.source] ?? s.source, lr: Math.round(s.lr * 100) / 100 }));
     trace.postTestPercent = pct(post.postTestProb);
     trace.zone = post.zone;

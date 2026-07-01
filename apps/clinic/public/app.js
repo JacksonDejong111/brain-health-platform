@@ -1118,6 +1118,20 @@ function analysisCards(s) {
     // Backward compatibility with screenings scored before the Five-Word Test.
     tiles.push(`<div class="dstat"><div class="microlabel">${esc(t("detRecall"))}</div><div class="dstat__v"><span data-count="${r.recall.correct}">0</span>/${r.recall.total}</div><div class="dstat__h">${esc(t("detRecallHint"))}</div></div>`);
   }
+  // Recognition trial (memory recognition) + clock drawing — the multi-domain additions. Each is a
+  // per-domain SCORE; the fusion multiplier it produces shows in the "how we read this" breakdown below.
+  const dom = r.domains || {};
+  const recog = dom.memory && dom.memory.recognition;
+  if (recog) {
+    const patKey = { storage: "recogStorage", retrieval: "recogRetrieval" }[dom.memory.fusionPattern] || null;
+    const patLabel = patKey ? " · " + t(patKey) : "";
+    tiles.push(`<div class="dstat"><div class="microlabel">${esc(t("detRecognition"))}</div><div class="dstat__v"><span data-count="${recog.hits}">0</span>/${recog.max}</div><div class="dstat__h">${esc(t("recogFalse", { n: recog.falseAlarms }))}${esc(patLabel)}</div></div>`);
+  }
+  const vis = dom.visuospatial;
+  if (vis) {
+    const outKey = !vis.attempted ? "clockNA" : vis.fusionOutcome === "pos" ? "clockConcern" : "clockOk";
+    tiles.push(`<div class="dstat"><div class="microlabel">${esc(t("detClock"))}</div><div class="dstat__v">${esc(t(outKey))}</div><div class="dstat__h">${esc(t("clockStrokes", { n: vis.strokeCount }))}</div></div>`);
+  }
   const flu = r.fluency;
   if (flu) {
     const bandKey = { within: "fluencyWithin", borderline: "fluencyBorderline", below: "fluencyBelow" }[flu.band];

@@ -32,11 +32,13 @@ function clearProgress() {
 const state = {
   wordsByLang: {},
   catsByLang: {},
+  recognitionByLang: {}, // targets + distractors, shuffled per language (memory recognition trial)
   answers: {
     conditions: [],
     immediateCued: ["", "", "", "", ""],
     freeRecall: ["", "", "", "", ""],
     delayedCued: ["", "", "", "", ""],
+    recognition: [], // words the patient recognizes from the mixed list
     fluencyAnimals: [],
   },
   i: 0,
@@ -44,6 +46,11 @@ const state = {
   consent: { accepted: false, secondaryUse: false },
   consentCopy: null, // versioned GDPR copy from the server (clinic = controller); PLACEHOLDER
 };
+
+// Clock-drawing capture (visuospatial + executive). Stroke-level: each stroke is a list of {x,y,t}
+// points; the server derives features + a placeholder outcome and stores the raw strokes for a future
+// vision-based scorer. Lives outside `state` so the transient in-progress path isn't persisted.
+let clockState = { strokes: [], drawing: false, cur: null, t0: null };
 
 // Steps reference i18n keys, never literal copy. Word/category lists come from the server.
 const STEPS = [
@@ -63,6 +70,8 @@ const STEPS = [
   { kind: "fluency", titleKey: "fluencyTitle" },
   { kind: "fwtFree", titleKey: "fwtFreeTitle" },
   { kind: "fwtCued", titleKey: "fwtCuedTitle" },
+  { kind: "fwtRecognition", titleKey: "recognitionTitle" },
+  { kind: "clock", titleKey: "clockTitle" },
 ];
 const SCALE = [{ v: 0, k: "scale0" }, { v: 1, k: "scale1" }, { v: 2, k: "scale2" }, { v: 3, k: "scale3" }];
 
@@ -89,7 +98,7 @@ function stopFluencyTimer() {
 function nextLabel(step) {
   if (step.kind === "intro") return t("begin");
   if (step.kind === "fwtEncode") return t("gotThem");
-  if (step.kind === "fwtCued") return t("submit");
+  if (state.i === STEPS.length - 1) return t("submit"); // the last step submits
   return t("continue");
 }
 
@@ -179,6 +188,109 @@ function render() {
     body.innerHTML = head(step) + `<p class="lead">${esc(t("fwtCuedLead"))}</p><div class="recall">${cuedFields("cued", state.answers.delayedCued)}</div><p class="muted small">${esc(t("fwtCuedHint"))}</p>`;
     return;
   }
+  if (step.kind === "fwtRecognition") {
+    const opts = wordsFor(state.recognitionByLang);
+    const sel = new Set(state.answers.recognition || []);
+    body.innerHTML = head(step) + `<p class="lead">${esc(t("recognitionLead"))}</p>
+      <div class="opts opts--wrap" role="group" aria-label="${esc(t("recognitionTitle"))}">${opts
+        .map((w) => `<button type="button" aria-pressed="${sel.has(w)}" class="opt opt--chip ${sel.has(w) ? "opt--on" : ""}" data-recog="${esc(w)}">${esc(w)}</button>`)
+        .join("")}</div>
+      <p class="muted small" aria-live="polite">${esc(t("recognitionCount", { n: sel.size }))}</p>
+      <p class="muted small">${esc(t("recognitionHint"))}</p>`;
+    return;
+  }
+  if (step.kind === "clock") {
+    body.innerHTML = head(step) + `<p class="lead">${esc(t("clockLead"))}</p>
+      <div class="clockwrap"><canvas id="clockCanvas" class="clockcanvas" width="300" height="300" role="img" aria-label="${esc(t("clockTitle"))}"></canvas></div>
+      <button type="button" id="clockClear" class="opt opt--none">${esc(t("clockClear"))}</button>
+      <p class="muted small">${esc(t("clockHint"))}</p>`;
+    setupClock($("clockCanvas"));
+    return;
+  }
+}
+
+// ---- Clock-drawing task (canvas + stroke-level capture) ----
+function setupClock(canvas) {
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  ctx.lineWidth = 3;
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.strokeStyle = "#0f172a";
+  // Restore any previously-drawn strokes (resume / Back-then-forward within the session).
+  const existing = state.answers.clock && Array.isArray(state.answers.clock.strokes) ? state.answers.clock.strokes : [];
+  clockState = { strokes: existing.map((s) => s.slice()), drawing: false, cur: null, t0: null };
+  redrawClock(ctx);
+
+  const point = (e) => {
+    const r = canvas.getBoundingClientRect();
+    return {
+      x: Math.round((e.clientX - r.left) * (canvas.width / r.width)),
+      y: Math.round((e.clientY - r.top) * (canvas.height / r.height)),
+    };
+  };
+  const stamp = () => {
+    if (clockState.t0 == null) clockState.t0 = performance.now();
+    return Math.round(performance.now() - clockState.t0);
+  };
+  canvas.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    try { canvas.setPointerCapture(e.pointerId); } catch { /* not supported */ }
+    clockState.drawing = true;
+    const p = point(e);
+    clockState.cur = [{ ...p, t: stamp() }];
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!clockState.drawing) return;
+    const p = point(e);
+    clockState.cur.push({ ...p, t: stamp() });
+    ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+  });
+  const endStroke = () => {
+    if (!clockState.drawing) return;
+    clockState.drawing = false;
+    if (clockState.cur && clockState.cur.length) clockState.strokes.push(clockState.cur);
+    clockState.cur = null;
+    captureClock();
+  };
+  canvas.addEventListener("pointerup", endStroke);
+  canvas.addEventListener("pointercancel", endStroke);
+  canvas.addEventListener("pointerleave", endStroke);
+
+  const clearBtn = $("clockClear");
+  if (clearBtn) {
+    clearBtn.addEventListener("click", () => {
+      clockState.strokes = [];
+      clockState.cur = null;
+      state.answers.clock = undefined;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      saveProgress();
+    });
+  }
+}
+function redrawClock(ctx) {
+  ctx.clearRect(0, 0, 300, 300);
+  for (const s of clockState.strokes) {
+    if (!s.length) continue;
+    ctx.beginPath();
+    ctx.moveTo(s[0].x, s[0].y);
+    for (let i = 1; i < s.length; i++) ctx.lineTo(s[i].x, s[i].y);
+    ctx.stroke();
+  }
+}
+function captureClock() {
+  const canvas = $("clockCanvas");
+  if (!clockState.strokes.length) { state.answers.clock = undefined; saveProgress(); return; }
+  state.answers.clock = {
+    strokes: clockState.strokes,
+    width: canvas ? canvas.width : 300,
+    height: canvas ? canvas.height : 300,
+    elapsedMs: clockState.t0 == null ? 0 : Math.round(performance.now() - clockState.t0),
+  };
+  saveProgress();
 }
 
 // ---- Timed category fluency ----
@@ -244,6 +356,7 @@ function captureCurrent() {
   if (step.kind === "fwtImmediate") state.answers.immediateCued = grab("immediate");
   if (step.kind === "fwtFree") state.answers.freeRecall = grab("free");
   if (step.kind === "fwtCued") state.answers.delayedCued = grab("cued");
+  if (step.kind === "clock") captureClock();
   if (step.kind === "fluency") {
     const box = $("fluencyBox");
     if (box) state.answers.fluencyAnimals = parseFluency(box.value);
@@ -258,6 +371,16 @@ $("stepBody").addEventListener("click", (e) => {
     const raw = pick.getAttribute("data-pick");
     state.answers[step.key] = step.kind === "scale" ? Number(raw) : raw;
     next();
+    return;
+  }
+  const recog = e.target.closest("[data-recog]");
+  if (recog) {
+    const w = recog.getAttribute("data-recog");
+    const set = new Set(state.answers.recognition || []);
+    set.has(w) ? set.delete(w) : set.add(w);
+    state.answers.recognition = [...set];
+    saveProgress();
+    render();
     return;
   }
   const toggle = e.target.closest("[data-toggle]");
@@ -404,6 +527,7 @@ async function init() {
     if (data.status === "completed") return void show("invalid");
     state.wordsByLang = data.words && typeof data.words === "object" ? data.words : {};
     state.catsByLang = data.categories && typeof data.categories === "object" ? data.categories : {};
+    state.recognitionByLang = data.recognitionOptions && typeof data.recognitionOptions === "object" ? data.recognitionOptions : {};
     state.label = data.patientLabel;
     state.consentCopy = data.consent || null;
     // Resume from any saved progress for this token (survives a tab close mid-questionnaire).

@@ -1755,6 +1755,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         status: row.status,
         words: fwt.words,
         categories: fwt.categories,
+        // Recognition-trial options (the 5 targets + 5 matched distractors, shuffled per language) for the
+        // memory recognition step (brief v3 multi-domain assessment).
+        recognitionOptions: fwt.recognitionOptions,
         // GDPR consent copy the patient must accept before the questionnaire (versioned; clinic = controller).
         consent: CLINIC_CONSENT_COPY,
       });

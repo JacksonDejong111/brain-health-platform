@@ -61,6 +61,10 @@
     "lr_informant_unused_reference": { "ad8_pos": 2.5, "ad8_neg": 0.5 },
     "lr_speech": { "pos": 3.0, "neg": 0.4 },
     "lr_eye_tracking": { "pos": 2.0, "neg": 0.6 },
+    "_multidomain_note": "Multi-domain cognitive assessment (project brief v3): each domain feeds the SINGLE fused model as a down-weighted signal — NOT a per-domain pass/fail gate. The cognitive test (memory recall) stays the primary signal (lr[mini_cog]); the additions below refine/extend it. lr_memory_pattern encodes the recognition trial: STORAGE (recall fails AND recognition does NOT rescue) is the AD-specific pattern -> boost; RETRIEVAL (recognition preserved) points toward non-AD causes (depression/normal aging) -> down-weight. lr_clock is the clock-drawing task (visuospatial + executive) as ONE observation (not double-counted across the two domains). lr_profile is the cross-domain PATTERN feature: a coherent multi-domain profile is more specific to real disease than any single low score. All PLACEHOLDER + deliberately modest, pending calibration + clinical sign-off; the FUSION_MULTIPLIER_CAP bounds combined over-confidence.",
+    "lr_memory_pattern": { "storage": 1.8, "retrieval": 0.7 },
+    "lr_clock": { "pos": 1.7, "neg": 0.7 },
+    "lr_profile": 1.6,
     "FUSION_MULTIPLIER_CAP": 8.0
   },
   "calibration": {

@@ -24,7 +24,7 @@ import {
   explainScreening,
   type ScreeningTrace,
 } from "@dp/scoring";
-import type { AgeBand, CardiometabolicCode, Intake, Tier, Zone } from "@dp/contracts";
+import type { AgeBand, CardiometabolicCode, FusionSignal, Intake, Tier, Zone } from "@dp/contracts";
 
 export interface QuestionnaireAnswers {
   sex?: "M" | "F" | "other";
@@ -42,6 +42,29 @@ export interface QuestionnaireAnswers {
   freeRecall?: string[];
   /** FWT delayed CUED recall: one answer per category index (category prompt given). */
   delayedCued?: string[];
+  /**
+   * MEMORY RECOGNITION trial (brief v3): the words the patient selected as "seen before" from a mixed
+   * list of the 5 targets + 5 semantically-matched distractors. Recognition that rescues a failed free
+   * recall points to a RETRIEVAL problem (non-AD); recognition that stays impaired is the STORAGE
+   * pattern (AD-specific). Recorded separately from recall so the pattern is a fusion feature, not a gate.
+   */
+  recognition?: string[];
+  /**
+   * CLOCK-DRAWING task (brief v3): stroke-level capture (visuospatial + executive). Real clock scoring
+   * (number placement, hand accuracy, spatial layout) is a deferred vision-model step — like the speech
+   * classifier — so today we derive a conservative attempt/degeneracy heuristic from the strokes and
+   * PERSIST the raw stroke features for that future scorer. `strokes` is a list of pen-down paths; each
+   * point carries device-normalized coords + a timestamp (ms from task start) so hesitations/pen-lifts
+   * are recoverable.
+   */
+  clock?: {
+    strokes?: Array<Array<{ x: number; y: number; t: number }>>;
+    /** Canvas dimensions the coords were captured in (for coverage). */
+    width?: number;
+    height?: number;
+    /** Total time on the clock task, ms. */
+    elapsedMs?: number;
+  };
   /** CATEGORY FLUENCY: the animal names the patient produced within the time limit. */
   fluencyAnimals?: string[];
   /** Language the patient took the questionnaire in (en/es/fr/de) — selects the word set to score against. */
@@ -106,6 +129,54 @@ export interface QuestionnaireResult {
    *   clinical_review  — warrants prompt in-person clinical review
    */
   recommendation: "retest" | "reassure_monitor" | "reassure_mood" | "primary_care" | "clinical_review";
+  /**
+   * Multi-domain cognitive assessment (brief v3). Per-domain SCORES — each is an independent
+   * observation, NOT a pass/fail gate. The scores below drive the fusion features in `fusionSignals`,
+   * which are what actually update the single deterministic model. All cutoffs are PLACEHOLDERS
+   * pending clinical sign-off.
+   */
+  domains: {
+    memory: {
+      /** Delayed total recall (free + cued), 0-5. */
+      recall: number;
+      max: number;
+      /** Recognition trial (null when not administered). */
+      recognition: {
+        hits: number; // targets correctly recognized (0-5)
+        falseAlarms: number; // distractors wrongly endorsed
+        discrimination: number; // hits - falseAlarms
+        max: number;
+        preserved: boolean; // recognition rescued (retrieval pattern) vs stayed impaired (storage)
+      } | null;
+      /**
+       * The storage/retrieval FUSION feature fed to the model — set ONLY when recall is impaired AND
+       * a recognition trial was administered ("storage" = AD-specific, "retrieval" = non-AD). Null
+       * otherwise (nothing fused).
+       */
+      fusionPattern: "storage" | "retrieval" | null;
+    };
+    /** Clock-drawing task (visuospatial + executive). Null when not administered. */
+    visuospatial: {
+      administered: boolean;
+      attempted: boolean;
+      strokeCount: number;
+      pointCount: number;
+      elapsedMs: number | null;
+      hesitations: number;
+      /** Bounding-box ink coverage as a fraction of the canvas (0-1). */
+      coverage: number;
+      /**
+       * PLACEHOLDER heuristic outcome fed to the model: "pos" only on a degenerate attempt, "neg" on a
+       * plausible attempt, null when not attempted (missing, never imputed). Real clock scoring is a
+       * deferred vision model; these stroke features are captured for it.
+       */
+      fusionOutcome: "pos" | "neg" | null;
+    } | null;
+    /** Cross-domain coherence feature: multiple domains impaired in a consistent way (more specific than any one). */
+    coherentProfile: boolean;
+  };
+  /** The independent signals actually fused into the post-test update (the domain scores feeding the model). */
+  fusionSignals: FusionSignal[];
   trace: ScreeningTrace;
 }
 
@@ -117,6 +188,16 @@ const FREE_RECALL_INTACT_AT_LEAST = 4;
 /** Immediate cued recall (encoding) below this many of 5 means the words weren't reliably learned,
  *  so a poor delayed recall is uninterpretable — flag the session low-quality (re-test). PLACEHOLDER. */
 const ENCODING_VALID_AT_LEAST = 4;
+/** Recognition is "preserved" (rescues the failed recall → retrieval pattern) when the patient
+ *  recognizes at least this many of the 5 targets with no more than the allowed false alarms. PLACEHOLDER. */
+const RECOGNITION_INTACT_AT_LEAST = 4;
+const RECOGNITION_MAX_FALSE_ALARMS = 1;
+/** Clock task: fewer captured points than this counts as "not attempted" (missing, not a low score). PLACEHOLDER. */
+const CLOCK_MIN_POINTS = 12;
+/** Bounding-box ink coverage below this fraction of the canvas = a degenerate drawing (concerning). PLACEHOLDER. */
+const CLOCK_MIN_COVERAGE = 0.06;
+/** A gap larger than this between consecutive points within one stroke is counted as a hesitation (ms). PLACEHOLDER. */
+const CLOCK_HESITATION_GAP_MS = 1500;
 
 /**
  * Animal (category) fluency norms — unique animals named in 60s. PLACEHOLDER table seeded from the
@@ -178,9 +259,60 @@ function formIndexFor(token: string): number {
   return sum % FWT_FORMS.length;
 }
 
-/** The FWT spec for a screening: the words to encode + their category cues, per language. */
-export function fwtSpecForToken(token: string): { words: WordForm; categories: WordForm } {
-  return { words: FWT_FORMS[formIndexFor(token)]!, categories: FWT_CATEGORIES };
+/**
+ * Recognition distractors: the words of the NEXT form (same five semantic categories, different
+ * exemplars) make semantically-matched foils — the standard recognition-test design. Deriving them
+ * from the token means GET and scoring agree with no extra storage.
+ */
+function distractorIndexFor(token: string): number {
+  return (formIndexFor(token) + 1) % FWT_FORMS.length;
+}
+
+/** Small deterministic seed from a token (FNV-ish), so a shuffle is stable per screening. */
+function seedFor(token: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < token.length; i++) {
+    h ^= token.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+/** Deterministic Fisher-Yates shuffle seeded by the token (mulberry32). */
+function seededShuffle<T>(items: T[], seed: number): T[] {
+  const out = items.slice();
+  let s = seed || 1;
+  const rand = () => {
+    s |= 0;
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [out[i], out[j]] = [out[j]!, out[i]!];
+  }
+  return out;
+}
+
+/**
+ * The FWT spec for a screening: the words to encode + their category cues, plus the recognition-trial
+ * options (the 5 targets + 5 distractors, shuffled per language) — all per language.
+ */
+export function fwtSpecForToken(
+  token: string,
+): { words: WordForm; categories: WordForm; recognitionOptions: WordForm } {
+  const words = FWT_FORMS[formIndexFor(token)]!;
+  const distractors = FWT_FORMS[distractorIndexFor(token)]!;
+  const seed = seedFor(token);
+  const recognitionOptions = {
+    en: seededShuffle([...words.en, ...distractors.en], seed),
+    es: seededShuffle([...words.es, ...distractors.es], seed),
+    fr: seededShuffle([...words.fr, ...distractors.fr], seed),
+    de: seededShuffle([...words.de, ...distractors.de], seed),
+  };
+  return { words, categories: FWT_CATEGORIES, recognitionOptions };
 }
 
 /** Case- and accent-insensitive normalization so "rio" matches "río", "kuche" matches "Küche", etc. */
@@ -256,6 +388,82 @@ export function buildIntake(answers: QuestionnaireAnswers, ageBand: AgeBand | nu
 
 const arr = (v: unknown): string[] => (Array.isArray(v) ? v.filter((w): w is string => typeof w === "string") : []);
 
+/** How many of `targets` are matched (fuzzily, consume-once) by some entry in `picked`. */
+function countMatches(picked: string[], targets: string[]): number {
+  const used = new Array<boolean>(picked.length).fill(false);
+  let n = 0;
+  for (const t of targets) {
+    const idx = picked.findIndex((p, j) => !used[j] && fuzzyMatch(p, t));
+    if (idx >= 0) {
+      used[idx] = true;
+      n++;
+    }
+  }
+  return n;
+}
+
+/**
+ * Clock-drawing task — derive stroke features + a CONSERVATIVE placeholder outcome. This is NOT real
+ * clock scoring (which grades number placement, hand angles, spatial arrangement and needs a vision
+ * model — deferred, like the speech classifier). The heuristic only distinguishes "plausible attempt"
+ * from "not attempted / degenerate", so it can't manufacture false positives from a messy-but-real
+ * clock; the rich stroke features are captured so the future scorer can grade properly. All thresholds
+ * are PLACEHOLDERS pending clinical sign-off.
+ */
+function scoreClock(clock: QuestionnaireAnswers["clock"]): NonNullable<QuestionnaireResult["domains"]["visuospatial"]> {
+  const strokes = Array.isArray(clock?.strokes) ? clock!.strokes! : [];
+  const points = strokes.flat().filter((p) => p && typeof p.x === "number" && typeof p.y === "number");
+  const pointCount = points.length;
+  const strokeCount = strokes.length;
+  const attempted = pointCount >= CLOCK_MIN_POINTS;
+  const elapsedMs = typeof clock?.elapsedMs === "number" ? clock!.elapsedMs! : null;
+
+  // Bounding-box coverage relative to the capture canvas.
+  let coverage = 0;
+  if (pointCount > 0) {
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const p of points) {
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+    const w = clock?.width && clock.width > 0 ? clock.width : Math.max(1, maxX);
+    const h = clock?.height && clock.height > 0 ? clock.height : Math.max(1, maxY);
+    coverage = Math.min(1, ((maxX - minX) * (maxY - minY)) / (w * h));
+  }
+
+  // Hesitations: large time gaps between consecutive points WITHIN a stroke (pen paused mid-draw).
+  let hesitations = 0;
+  for (const s of strokes) {
+    for (let i = 1; i < s.length; i++) {
+      const prev = s[i - 1];
+      const cur = s[i];
+      if (prev && cur && typeof prev.t === "number" && typeof cur.t === "number" && cur.t - prev.t > CLOCK_HESITATION_GAP_MS) {
+        hesitations++;
+      }
+    }
+  }
+
+  // Conservative fusion outcome: null when not attempted (missing, not imputed); "pos" only when a real
+  // attempt is degenerate (near-empty ink); "neg" for a plausible attempt.
+  const fusionOutcome: "pos" | "neg" | null = !attempted ? null : coverage < CLOCK_MIN_COVERAGE ? "pos" : "neg";
+
+  return {
+    administered: true,
+    attempted,
+    strokeCount,
+    pointCount,
+    elapsedMs,
+    hesitations,
+    coverage: Math.round(coverage * 1000) / 1000,
+    fusionOutcome,
+  };
+}
+
 /**
  * Score the questionnaire for a screening. The FWT target words are derived from the token (so they
  * match exactly what the patient was shown), in the patient's language.
@@ -298,6 +506,29 @@ export function scoreQuestionnaire(
   const pattern: "intact" | "retrieval" | "storage" =
     freeRecall >= FREE_RECALL_INTACT_AT_LEAST ? "intact" : totalRecall >= FREE_RECALL_INTACT_AT_LEAST ? "retrieval" : "storage";
 
+  // ---- Memory recognition trial (brief v3) ----
+  // Targets = this form's words; distractors = the next form's words (semantically-matched foils).
+  let recognition: NonNullable<QuestionnaireResult["domains"]["memory"]["recognition"]> | null = null;
+  if (Array.isArray(answers.recognition)) {
+    const distractors = FWT_FORMS[distractorIndexFor(token)]![lang].map(norm);
+    const picked = arr(answers.recognition).map(norm).filter((w) => w.length > 0);
+    const hits = countMatches(picked, target);
+    const falseAlarms = countMatches(picked, distractors);
+    const preserved = hits >= RECOGNITION_INTACT_AT_LEAST && falseAlarms <= RECOGNITION_MAX_FALSE_ALARMS;
+    recognition = { hits, falseAlarms, discrimination: hits - falseAlarms, max: target.length, preserved };
+  }
+  // The storage/retrieval FUSION feature is meaningful ONLY when recall failed AND recognition was run:
+  // recognition rescues -> retrieval (non-AD); recognition stays impaired -> storage (AD-specific).
+  const fusionPattern: "storage" | "retrieval" | null =
+    testPositive && recognition ? (recognition.preserved ? "retrieval" : "storage") : null;
+
+  // ---- Clock-drawing task (brief v3) ----
+  const clockDomain = answers.clock ? scoreClock(answers.clock) : null;
+  const clockOutcome = clockDomain?.fusionOutcome ?? undefined;
+
+  // ---- Cross-domain coherence feature: memory impaired AND clock degenerate = a consistent profile. ----
+  const coherentProfile = testPositive && clockOutcome === "pos";
+
   // ---- Category fluency vs age/education-adjusted norms (supplementary) ----
   let fluency: QuestionnaireResult["fluency"] = null;
   if (Array.isArray(answers.fluencyAnimals)) {
@@ -306,8 +537,13 @@ export function scoreQuestionnaire(
     fluency = fluencyNorm(ageBand, eduYears, unique.size);
   }
 
-  const post = computePostTest(intake, testPositive);
-  const trace = explainScreening(intake, { testPositive });
+  const fusionOptions = {
+    ...(fusionPattern ? { memoryPattern: fusionPattern } : {}),
+    ...(clockOutcome ? { clock: clockOutcome } : {}),
+    ...(coherentProfile ? { coherentProfile: true } : {}),
+  };
+  const post = computePostTest(intake, testPositive, fusionOptions);
+  const trace = explainScreening(intake, { testPositive, ...fusionOptions });
   const phq2 = (answers.phq2LittleInterest ?? 0) + (answers.phq2Down ?? 0);
   const moodPositive = phq2 >= 3;
 
@@ -324,7 +560,11 @@ export function scoreQuestionnaire(
   const validityFlags: string[] = [];
   if (encoding < ENCODING_VALID_AT_LEAST) validityFlags.push("encoding_incomplete");
   if (intake.hearing === "hearing_untreated") validityFlags.push("untreated_hearing");
+  // Quality reflects whether the MEMORY result is interpretable (encoding + sensory), which drives retest.
   const quality: "ok" | "low" = validityFlags.length ? "low" : "ok";
+  // A clock that was offered but not attempted is missing supplementary data — note it, but it does NOT
+  // make the (still-interpretable) memory result low-quality.
+  if (clockDomain && !clockDomain.attempted) validityFlags.push("clock_not_attempted");
   const validity = { flags: validityFlags, quality };
 
   // (A–C) Decision-oriented recommendation (does this person need to come in?). Derived; not the tier.
@@ -347,6 +587,12 @@ export function scoreQuestionnaire(
     worriedWell,
     validity,
     recommendation,
+    domains: {
+      memory: { recall: totalRecall, max: target.length, recognition, fusionPattern },
+      visuospatial: clockDomain,
+      coherentProfile,
+    },
+    fusionSignals: post.signals,
     trace,
   };
 }

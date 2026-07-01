@@ -107,6 +107,20 @@ export function computePostTest(
      */
     speech?: "pos" | "neg";
     eyeTracking?: "pos" | "neg";
+    /**
+     * Multi-domain assessment (project brief v3). Each is a DOWN-WEIGHTED fusion feature into the one
+     * model — never a per-domain pass/fail gate (that would multiply false positives). All optional /
+     * off by default so single-task screenings are unchanged.
+     *   memoryPattern — from the recognition trial: "storage" (recall fails AND recognition does NOT
+     *     rescue) is the AD-specific pattern (boost); "retrieval" (recognition preserved) points to
+     *     non-AD causes (down-weight). Only meaningful when the memory test is positive.
+     *   clock — the clock-drawing task (visuospatial + executive) as ONE observation.
+     *   coherentProfile — the cross-domain PATTERN feature: a coherent multi-domain profile is more
+     *     specific to real disease than any single low score. Specificity-boosting when true.
+     */
+    memoryPattern?: "storage" | "retrieval";
+    clock?: "pos" | "neg";
+    coherentProfile?: boolean;
   } = {},
 ): PostTestResult {
   const target = options.target ?? "dementia";
@@ -129,6 +143,16 @@ export function computePostTest(
   }
   if (options.eyeTracking) {
     signals.push({ source: "eye_tracking", lr: config.fusion.lr_eye_tracking[options.eyeTracking] });
+  }
+  // Multi-domain fusion (brief v3) — each a down-weighted feature, all bounded by the cap below.
+  if (options.memoryPattern) {
+    signals.push({ source: "memory_pattern", lr: config.fusion.lr_memory_pattern[options.memoryPattern] });
+  }
+  if (options.clock) {
+    signals.push({ source: "clock", lr: config.fusion.lr_clock[options.clock] });
+  }
+  if (options.coherentProfile) {
+    signals.push({ source: "profile", lr: config.fusion.lr_profile });
   }
   const rawFused = signals.reduce((acc, s) => acc * s.lr, 1);
   // Correlated signals overstate confidence; cap the upside as for the intake multipliers.

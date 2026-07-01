@@ -35,6 +35,10 @@ export interface ScoringConfig {
     // Informant is modeled in the prior, not fused (see scoring.v0_1.json fusion._note).
     lr_speech: { pos: number; neg: number };
     lr_eye_tracking: { pos: number; neg: number };
+    // Multi-domain assessment (brief v3): domain signals fused into the ONE model, never gates.
+    lr_memory_pattern: { storage: number; retrieval: number };
+    lr_clock: { pos: number; neg: number };
+    lr_profile: number;
     FUSION_MULTIPLIER_CAP: number;
   };
 }

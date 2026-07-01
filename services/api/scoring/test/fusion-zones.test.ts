@@ -42,6 +42,45 @@ describe("post-test fusion (Amendments v3 §2)", () => {
   });
 });
 
+/** Multi-domain assessment (brief v3): domains fuse as features, never gates. */
+describe("multi-domain fusion (brief v3)", () => {
+  const intake = baseIntake({ ageBand: "70-74", informant: "inf_concern", functional: "func_one" });
+
+  it("recognition storage pattern boosts vs retrieval pattern (recall positive)", () => {
+    const base = computePostTest(intake, true).postTestProb;
+    const storage = computePostTest(intake, true, { memoryPattern: "storage" }).postTestProb;
+    const retrieval = computePostTest(intake, true, { memoryPattern: "retrieval" }).postTestProb;
+    // Storage (recognition does NOT rescue) is AD-specific -> higher; retrieval (recognition preserved) -> lower.
+    expect(storage).toBeGreaterThan(base);
+    expect(retrieval).toBeLessThan(base);
+    expect(storage).toBeGreaterThan(retrieval);
+  });
+
+  it("the clock task fuses as one visuospatial+executive observation", () => {
+    const pos = computePostTest(intake, true, { clock: "pos" });
+    const neg = computePostTest(intake, true, { clock: "neg" });
+    expect(pos.signals.map((s) => s.source)).toContain("clock");
+    expect(pos.postTestProb).toBeGreaterThan(neg.postTestProb);
+  });
+
+  it("a coherent cross-domain profile is a specificity-boosting feature", () => {
+    const withProfile = computePostTest(intake, true, { coherentProfile: true }).postTestProb;
+    const without = computePostTest(intake, true).postTestProb;
+    expect(withProfile).toBeGreaterThan(without);
+  });
+
+  it("stacked domain signals never exceed the fusion cap (no runaway from gating)", () => {
+    const r = computePostTest(intake, true, { memoryPattern: "storage", clock: "pos", coherentProfile: true, speech: "pos" });
+    expect(r.fusedLikelihoodRatio).toBeLessThanOrEqual(config.fusion.FUSION_MULTIPLIER_CAP + 1e-9);
+    expect(r.signals.map((s) => s.source)).toEqual(["cognitive", "speech", "memory_pattern", "clock", "profile"]);
+  });
+
+  it("omitted domains are simply not fused (single-task screening unchanged)", () => {
+    const r = computePostTest(intake, true);
+    expect(r.signals).toHaveLength(1);
+  });
+});
+
 /** Two-stage sequential screening (specificity-maximization). */
 describe("two-stage sequential screening", () => {
   const intake = baseIntake({ ageBand: "75-79", informant: "inf_concern", functional: "func_one", famhx: "famhx_yes" });
