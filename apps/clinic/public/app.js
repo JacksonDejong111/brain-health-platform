@@ -915,6 +915,28 @@ function printLetterhead(pt) {
   </div>`;
 }
 
+// Risk RANGE across screenings (min–max, not an average) — an animated bar from lowest to highest
+// with the latest marked. A wide spread is flagged as inconsistent elsewhere.
+function rangeCard(pt) {
+  const rr = pt.riskRange;
+  if (!rr) return "";
+  const span = Math.max(0, rr.max - rr.min);
+  const color = rr.inconsistent ? "var(--risk-some)" : "var(--risk-low)";
+  return `<div class="card">
+    <div class="section">${esc(t("rangeTitle"))}</div>
+    <p class="sub" style="margin-top:6px">${esc(t("rangeSub", { n: rr.count }))}</p>
+    <div class="rangebar">
+      <div class="rangebar__fill" style="left:${rr.min}%;width:0;background:${color}" data-grow="w:${span}"></div>
+      <span class="rangebar__latest" style="left:${rr.latest}%" aria-hidden="true"></span>
+    </div>
+    <div class="rangebar__labels">
+      <span class="mono"><span data-count="${rr.min}" data-count-suffix="%">0%</span></span>
+      <span class="muted small">${esc(t("rangeLatestLbl"))} <span class="mono" data-count="${rr.latest}" data-count-suffix="%">0%</span></span>
+      <span class="mono"><span data-count="${rr.max}" data-count-suffix="%">0%</span></span>
+    </div>
+  </div>`;
+}
+
 function renderPatient() {
   const pt = currentPatient;
   if (!pt) return;
@@ -942,6 +964,10 @@ function renderPatient() {
   // (D) Confident rule-out banner: stable across screenings -> reassure, keep monitoring, no visit.
   const stable = pt.stableRuleOut
     ? `<div class="card stable"><span class="stable__ico" aria-hidden="true">✓</span><div><div class="caution__t">${esc(t("stableTitle"))}</div><div class="caution__b">${esc(t("stableBody", { n: pt.stableCount }))}</div></div></div>`
+    : "";
+  // Inconsistent-screenings caution: wide risk spread across visits -> interpret with caution / re-test.
+  const inconsistent = pt.riskRange && pt.riskRange.inconsistent
+    ? `<div class="card caution"><span class="caution__ico" aria-hidden="true">!</span><div><div class="caution__t">${esc(t("rangeInconsistentTitle"))}</div><div class="caution__b">${esc(t("rangeInconsistentBody"))}</div></div></div>`
     : "";
 
   // Visit selector chips (most recent first).
@@ -977,7 +1003,9 @@ function renderPatient() {
 
     ${stable}
     ${decline}
+    ${inconsistent}
     ${trendCardHtml}
+    ${rangeCard(pt)}
 
     <div class="card">
       <div class="section">${esc(t("visitsTitle"))}</div>

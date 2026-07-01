@@ -343,6 +343,20 @@ function patientDetailPayload(patient: import("@dp/db").ClinicPatient, screening
   const completedTiers = completedAsc.map((b) => ((b.result ?? null) as ClinicResultShape | null)?.tier ?? null);
   const stableRuleOut = completedTiers.length >= 2 && completedTiers.every((t) => t === 0) && !declineConfirmed;
 
+  // Risk spread across screenings — surface the RANGE (not an average, which would hide the pattern).
+  // A wide spread across visits flags inconsistent sessions to interpret with caution / re-test.
+  const riskPcts = trend.map((v) => v.postPct).filter((v): v is number => v != null);
+  const RISK_INCONSISTENT_SPREAD = 30; // percentage points; PLACEHOLDER pending clinical sign-off
+  const riskRange = riskPcts.length >= 2
+    ? {
+        min: Math.min(...riskPcts),
+        max: Math.max(...riskPcts),
+        latest: riskPcts[riskPcts.length - 1]!,
+        count: riskPcts.length,
+        inconsistent: Math.max(...riskPcts) - Math.min(...riskPcts) >= RISK_INCONSISTENT_SPREAD,
+      }
+    : null;
+
   return {
     id: patient.id,
     label: patient.label,
@@ -354,6 +368,7 @@ function patientDetailPayload(patient: import("@dp/db").ClinicPatient, screening
     dispositionAt: patient.dispositionAt,
     stableRuleOut,
     stableCount: completedTiers.length,
+    riskRange,
     intervalOverride: patient.intervalDays,
     intervalDays: due.intervalDays,
     nextDue: due.nextDue,

@@ -345,6 +345,39 @@ describe("clinical product — register patient, screen by link, review analysis
     expect(wrong.statusCode).toBe(404);
   });
 
+  it("reports the risk range across screenings and flags a wide (inconsistent) spread", async () => {
+    const h = clinician("clinician-001");
+    const submit = async (token: string, high: boolean) => {
+      const words = (await app.inject({ method: "GET", url: `/screening/${token}` })).json().words.en;
+      await app.inject({
+        method: "POST", url: `/screening/${token}`,
+        payload: high
+          ? {
+              sex: "F", educationYears: 12, memoryConcern: "definite", familyHistory: "yes", functionalDifficulty: "multi",
+              conditions: ["hypertension"], hearing: "ok", phq2LittleInterest: 0, phq2Down: 0,
+              immediateCued: words, freeRecall: ["", "", "", "", ""], delayedCued: ["", "", "", "", ""], fluencyAnimals: ["dog", "cat"],
+              consent: { accepted: true }, lang: "en",
+            }
+          : {
+              sex: "F", educationYears: 16, memoryConcern: "none", familyHistory: "no", functionalDifficulty: "none",
+              conditions: [], hearing: "ok", phq2LittleInterest: 0, phq2Down: 0,
+              immediateCued: words, freeRecall: words, delayedCued: ["", "", "", "", ""], fluencyAnimals: ["dog", "cat", "cow"],
+              consent: { accepted: true }, lang: "en",
+            },
+      });
+    };
+    const reg = await app.inject({ method: "POST", url: "/clinic/screenings", headers: h, payload: { patientLabel: "Range One", patientDob: "1946-04-10" } });
+    const { token, patientId } = reg.json();
+    await submit(token, false); // low-risk visit
+    const re = await app.inject({ method: "POST", url: `/clinic/patients/${patientId}/screen`, headers: h });
+    await submit(re.json().token, true); // high-risk visit
+
+    const detail = (await app.inject({ method: "GET", url: `/clinic/patients/${patientId}`, headers: h })).json();
+    expect(detail.riskRange.count).toBe(2);
+    expect(detail.riskRange.max).toBeGreaterThan(detail.riskRange.min);
+    expect(detail.riskRange.inconsistent).toBe(true);
+  });
+
   it("flags a confident rule-out after repeat low-risk screenings (stable over time)", async () => {
     const h = clinician("clinician-001");
     const completeNegative = async (token: string) => {

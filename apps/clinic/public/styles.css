@@ -585,3 +585,11 @@ button.cal__cell:not(.cal__cell--today):not(.cal__cell--sel):hover { background:
 
 /* Selection-bar actions (cancel + delete) */
 .selbar__actions { display: flex; gap: 8px; align-items: center; }
+
+/* Risk range bar (min-max across screenings; animated like the other bars) */
+.rangebar { position: relative; height: 12px; border-radius: 6px; background: var(--risk-track); margin: 14px 0 10px; }
+.rangebar__fill { position: absolute; top: 0; bottom: 0; border-radius: 6px; }
+.anim-on .rangebar__fill { transition: width 0.91s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.rangebar__latest { position: absolute; top: -3px; width: 3px; height: 18px; border-radius: 2px; background: var(--text); transform: translateX(-1.5px); }
+.rangebar__labels { display: flex; justify-content: space-between; align-items: center; }
+@media (prefers-reduced-motion: reduce) { .rangebar__fill { transition: none !important; } }
