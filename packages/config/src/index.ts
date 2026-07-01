@@ -21,6 +21,8 @@ export interface GovernanceConfig {
   status: string;
   note?: string;
   MIN_AGGREGATE_CELL: number;
+  /** Retention period (days) for completed clinical screenings before they're eligible for purge. */
+  CLINIC_RETENTION_DAYS: number;
 }
 
 const GOVERNANCE_CONFIGS: Record<string, GovernanceConfig> = {

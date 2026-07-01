@@ -1,5 +1,7 @@
 import type {
   AuditEntry,
+  AuditQuery,
+  AuditRecord,
   AuditStore,
   ConsentRecord,
   ConsentStore,
@@ -132,5 +134,50 @@ export class PgAuditRepo implements AuditStore {
         JSON.stringify(entry.detail ?? {}),
       ],
     );
+  }
+
+  async list(query: AuditQuery): Promise<AuditRecord[]> {
+    const where: string[] = [];
+    const params: unknown[] = [];
+    if (query.actors && query.actors.length) {
+      params.push(query.actors);
+      where.push(`actor = any($${params.length}::text[])`);
+    }
+    if (query.entityIds && query.entityIds.length) {
+      params.push(query.entityIds);
+      where.push(`entity_id = any($${params.length}::uuid[])`);
+    }
+    if (query.action) {
+      params.push(query.action);
+      where.push(`action = $${params.length}`);
+    }
+    if (query.entity) {
+      params.push(query.entity);
+      where.push(`entity = $${params.length}`);
+    }
+    if (query.since) {
+      params.push(query.since);
+      where.push(`at >= $${params.length}`);
+    }
+    params.push(Math.min(Math.max(query.limit ?? 200, 1), 1000));
+    const limitIdx = params.length;
+    const res = await this.db.query<{
+      id: string; at: string | Date; actor: string | null; action: string;
+      entity: string | null; entity_id: string | null; detail: unknown;
+    }>(
+      `select id, at, actor, action, entity, entity_id, detail from audit_log
+        ${where.length ? "where " + where.join(" and ") : ""}
+        order by at desc limit $${limitIdx}`,
+      params,
+    );
+    return res.rows.map((r) => ({
+      id: r.id,
+      at: r.at instanceof Date ? r.at.toISOString() : String(r.at),
+      actor: r.actor,
+      action: r.action,
+      entity: r.entity,
+      entityId: r.entity_id,
+      detail: r.detail,
+    }));
   }
 }

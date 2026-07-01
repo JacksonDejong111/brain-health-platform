@@ -1507,6 +1507,8 @@ function showApp() {
   applyProfile();
   syncNav();
   startIdle();
+  // Record the login in the audit trail (best-effort; never blocks the UI).
+  api("/me/session", { method: "POST" }).catch(() => {});
   void load();
 }
 function showReset(rec) {

@@ -2,7 +2,7 @@ import { createHmac, createPublicKey, type KeyObject, timingSafeEqual, verify as
 import type { FastifyRequest } from "fastify";
 import type { Principal, PrincipalRole } from "@dp/contracts";
 
-const ROLES = new Set<PrincipalRole>(["employee", "employer_admin", "clinician", "service"]);
+const ROLES = new Set<PrincipalRole>(["employee", "employer_admin", "clinician", "org_admin", "service"]);
 
 /** A request -> Principal resolver. May be async (JWKS fetch). The whole API depends only on
  *  the resulting Principal, so the verification strategy is isolated behind this type. */
@@ -37,6 +37,7 @@ export function principalFromClaims(raw: Record<string, unknown>): Principal | n
     authUserId: typeof raw.sub === "string" ? raw.sub : undefined,
     tenantId: typeof raw.tenant_id === "string" ? raw.tenant_id : undefined,
     clinicianId: typeof raw.clinician_id === "string" ? raw.clinician_id : undefined,
+    orgId: typeof raw.org_id === "string" ? raw.org_id : undefined,
   };
 }
 

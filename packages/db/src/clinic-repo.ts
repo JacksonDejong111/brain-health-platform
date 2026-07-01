@@ -27,6 +27,7 @@ export interface ClinicPatient {
   intervalDays: number | null; // clinician override for retest cadence; null = band default
   archived: boolean;
   createdAt: string;
+  consentWithdrawnAt: string | null; // GDPR: set when the patient withdraws consent (else null)
 }
 
 /** A patient plus their latest screening + counts (for the dashboard list). */
@@ -90,6 +91,32 @@ export class PgClinicRepo {
       [clinicianId, orgId],
     );
     return orgId;
+  }
+
+  /** Clinician ids belonging to an organization (for org_admin: membership list + audit scoping). */
+  async listOrgClinicianIds(orgId: string): Promise<string[]> {
+    const { rows } = await this.db.query<{ clinician_id: string }>(
+      `select clinician_id from clinician_org where org_id = $1 order by created_at asc`,
+      [orgId],
+    );
+    return rows.map((r) => r.clinician_id);
+  }
+
+  /** Add a clinician to an organization (org_admin provisioning). Idempotent. */
+  async addClinicianToOrg(clinicianId: string, orgId: string): Promise<void> {
+    await this.db.query(
+      `insert into clinician_org (clinician_id, org_id) values ($1, $2) on conflict do nothing`,
+      [clinicianId, orgId],
+    );
+  }
+
+  /** Remove a clinician from an organization. Returns whether a membership row was removed. */
+  async removeClinicianFromOrg(clinicianId: string, orgId: string): Promise<boolean> {
+    const { rows } = await this.db.query<{ clinician_id: string }>(
+      `delete from clinician_org where clinician_id = $1 and org_id = $2 returning clinician_id`,
+      [clinicianId, orgId],
+    );
+    return rows.length > 0;
   }
 
   // --- Registration (writes; service connection, org-scoped) ---------------------------------
@@ -191,6 +218,7 @@ export class PgClinicRepo {
       patient: {
         id: p.id, clinicianId: p.clinician_id, orgId: p.org_id, mrn: p.mrn, label: p.label, dob: p.dob,
         intervalDays: p.interval_days, archived: p.archived, createdAt: iso(p.created_at)!,
+        consentWithdrawnAt: iso(p.consent_withdrawn_at),
       },
       screenings: scrs.map(mapRow),
     };
@@ -233,6 +261,27 @@ export class PgClinicRepo {
     const { rows } = await this.db.query<{ id: string }>(
       `delete from clinic_screenings where org_id = $1 and id = any($2::uuid[]) returning id`,
       [orgId, ids],
+    );
+    return rows.length;
+  }
+
+  /** GDPR: record that a patient has withdrawn consent (org-scoped). Returns whether it matched. */
+  async withdrawConsent(patientId: string, orgId: string): Promise<boolean> {
+    const { rows } = await this.db.query<{ id: string }>(
+      `update patients set consent_withdrawn_at = now()
+        where id = $1 and org_id = $2 and consent_withdrawn_at is null returning id`,
+      [patientId, orgId],
+    );
+    return rows.length > 0;
+  }
+
+  /** Retention: delete completed screenings older than `before` in an org. Returns how many. */
+  async purgeOldScreenings(orgId: string, before: string): Promise<number> {
+    const { rows } = await this.db.query<{ id: string }>(
+      `delete from clinic_screenings
+        where org_id = $1 and status = 'completed' and coalesce(completed_at, created_at) < $2
+      returning id`,
+      [orgId, before],
     );
     return rows.length;
   }
@@ -284,6 +333,7 @@ interface PatientRow {
   interval_days: number | null;
   archived: boolean;
   created_at: string | Date;
+  consent_withdrawn_at: string | Date | null;
 }
 
 const iso = (v: string | Date | null): string | null =>

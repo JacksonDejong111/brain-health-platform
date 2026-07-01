@@ -27,7 +27,7 @@ import {
   type LlmMessage,
   type SafetyClassifier,
 } from "@dp/conversation";
-import { ACTIVE_VERSION, getClinicConsentCopy, getCognitiveTasksConfig, getConsentCopy, getInstrumentsConfig, getMonitoringConfig, getScoringConfig } from "@dp/config";
+import { ACTIVE_VERSION, getClinicConsentCopy, getCognitiveTasksConfig, getConsentCopy, getGovernanceConfig, getInstrumentsConfig, getMonitoringConfig, getScoringConfig } from "@dp/config";
 import type {
   AgeBand,
   AuditStore,
@@ -330,6 +330,7 @@ function patientDetailPayload(patient: import("@dp/db").ClinicPatient, screening
     label: patient.label,
     mrn: patient.mrn,
     dob: patient.dob,
+    consentWithdrawnAt: patient.consentWithdrawnAt,
     intervalOverride: patient.intervalDays,
     intervalDays: due.intervalDays,
     nextDue: due.nextDue,
@@ -799,6 +800,23 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   // Principal-scoped reads: these run AS the principal's Postgres role with RLS applied,
   // so the confidentiality firewall is enforced through the API too (defense in depth).
   if (db) {
+    /**
+     * POST /me/session — record a login / session-start in the audit trail. Any authenticated
+     * principal; clients call it right after sign-in. Best-effort audit of "who signed in when"
+     * (comprehensive login capture would ingest Supabase auth logs; this covers the product side).
+     */
+    app.post("/me/session", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal) return reply.code(401).send({ error: "unauthenticated" });
+      await auditStore?.record({
+        actor: principal.clinicianId || principal.authUserId || principal.orgId || "unknown",
+        action: "login",
+        entity: "session",
+        detail: { role: principal.role },
+      });
+      return reply.code(200).send({ ok: true });
+    });
+
     /** GET /me/results — an employee's own screening results (RLS scopes to their rows). */
     app.get("/me/results", async (request, reply) => {
       const principal = await verifyPrincipal(request);
@@ -1307,6 +1325,42 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       return reply.code(200).send(patientDetailPayload(detail.patient, detail.screenings));
     });
 
+    // GDPR right to withdraw consent (Art. 7(3)) — the clinician records the patient's withdrawal.
+    app.post<{ Params: { id: string } }>("/clinic/patients/:id/consent/withdraw", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "clinician" || !principal.clinicianId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      if (!UUID_RE.test(request.params.id)) return reply.code(404).send({ error: "not_found" });
+      const orgId = await clinicStore.getClinicianOrgId(principal.clinicianId);
+      if (!orgId) return reply.code(404).send({ error: "not_found" });
+      const ok = await clinicStore.withdrawConsent(request.params.id, orgId);
+      if (!ok) return reply.code(404).send({ error: "not_found" }); // not in org, or already withdrawn
+      await auditStore?.record({ actor: principal.clinicianId, action: "consent_withdraw", entity: "patients", entityId: request.params.id });
+      return reply.code(200).send({ ok: true });
+    });
+
+    // GDPR subject-access / portability (Art. 15/20): everything held about one patient, as JSON.
+    app.get<{ Params: { id: string } }>("/clinic/patients/:id/export", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "clinician" || !principal.clinicianId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      if (!UUID_RE.test(request.params.id)) return reply.code(404).send({ error: "not_found" });
+      const detail = await readAsClinician(principal, (exec) => clinicStore.getPatientDetail(request.params.id, exec));
+      if (!detail) return reply.code(404).send({ error: "not_found" });
+      // Processing records (audit) for this patient + their screenings — disclosable under Art. 15.
+      const entityIds = [detail.patient.id, ...detail.screenings.map((s) => s.id)];
+      const processing = auditStore ? await auditStore.list({ entityIds, limit: 1000 }) : [];
+      await auditStore?.record({ actor: principal.clinicianId, action: "phi_export", entity: "patients", entityId: request.params.id, detail: { format: "dsar" } });
+      return reply.code(200).send({
+        exportedAt: new Date().toISOString(),
+        patient: detail.patient,
+        screenings: detail.screenings,
+        processingRecords: processing,
+      });
+    });
+
     // FHIR export: the patient + their completed screenings as a FHIR R4 Bundle (Patient +
     // DiagnosticReport + Observations). Lets a hospital ingest the screening summary into the EHR.
     app.get<{ Params: { id: string } }>("/clinic/patients/:id/fhir", async (request, reply) => {
@@ -1390,6 +1444,10 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       const orgId = await clinicStore.getClinicianOrgId(principal.clinicianId);
       const deleted = orgId ? await clinicStore.deletePatientsByIdsForOrg(ids, orgId) : 0;
       await auditStore?.record({ actor: principal.clinicianId, action: "phi_delete", entity: "patients", detail: { requested: ids.length, deleted } });
+      // GDPR erasure receipt: an explicit, auditable record of the deletion (who/what/how many).
+      if (deleted > 0) {
+        await auditStore?.record({ actor: principal.clinicianId, action: "data_erasure", entity: "patients", detail: { patientIds: ids, deleted, orgId } });
+      }
       return reply.code(200).send({ deleted });
     });
 
@@ -1441,6 +1499,80 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       if (!row) return reply.code(404).send({ error: "not_found" });
       await auditStore?.record({ actor: principal.clinicianId, action: "phi_read", entity: "clinic_screenings", entityId: row.id });
       return reply.code(200).send(clinicDetail(row));
+    });
+
+    // --- Organization admin (org_admin role, scoped by the org_id claim) -----------------------
+    // Backend-only tables (audit_log, clinician_org) via the service connection; gated in-handler.
+
+    // Compliance review: the org's audit trail (scoped to the org's clinicians' actions).
+    app.get("/admin/audit", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "org_admin" || !principal.orgId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      if (!auditStore) return reply.code(501).send({ error: "audit_unavailable" });
+      const orgClinicians = await clinicStore.listOrgClinicianIds(principal.orgId);
+      const q = request.query as { action?: string; entity?: string; since?: string; limit?: string };
+      const rows = await auditStore.list({
+        actors: orgClinicians.length ? orgClinicians : ["__none__"],
+        action: q.action,
+        entity: q.entity,
+        since: q.since,
+        limit: q.limit ? Number(q.limit) : undefined,
+      });
+      // Reviewing the audit log is itself an audited action.
+      await auditStore.record({ actor: principal.clinicianId || principal.orgId, action: "audit_read", entity: "audit_log", detail: { count: rows.length } });
+      return reply.code(200).send({ audit: rows });
+    });
+
+    // Organization membership management (provisioning): list / add / remove clinicians in the org.
+    app.get("/admin/clinicians", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "org_admin" || !principal.orgId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      return reply.code(200).send({ clinicians: await clinicStore.listOrgClinicianIds(principal.orgId) });
+    });
+
+    app.post<{ Body: { clinicianId?: unknown } }>("/admin/clinicians", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "org_admin" || !principal.orgId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      const raw = (request.body ?? {}).clinicianId;
+      const cid = typeof raw === "string" ? raw.trim() : "";
+      if (!cid) return reply.code(400).send({ error: "clinician_id_required" });
+      await clinicStore.addClinicianToOrg(cid, principal.orgId);
+      await auditStore?.record({ actor: principal.orgId, action: "org_member_add", entity: "clinician_org", detail: { clinicianId: cid, orgId: principal.orgId } });
+      return reply.code(201).send({ ok: true });
+    });
+
+    app.post<{ Body: { clinicianId?: unknown } }>("/admin/clinicians/remove", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "org_admin" || !principal.orgId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      const raw = (request.body ?? {}).clinicianId;
+      const cid = typeof raw === "string" ? raw.trim() : "";
+      if (!cid) return reply.code(400).send({ error: "clinician_id_required" });
+      const removed = await clinicStore.removeClinicianFromOrg(cid, principal.orgId);
+      await auditStore?.record({ actor: principal.orgId, action: "org_member_remove", entity: "clinician_org", detail: { clinicianId: cid, orgId: principal.orgId, removed } });
+      return reply.code(200).send({ removed });
+    });
+
+    // Data-retention purge: delete completed screenings older than the configured retention period,
+    // scoped to the admin's org. org_admin-triggered here; a scheduled job (pg-boss) can call the
+    // same path. Audit is append-only and NOT purged.
+    app.post("/admin/retention/purge", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "org_admin" || !principal.orgId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      const days = getGovernanceConfig().CLINIC_RETENTION_DAYS;
+      const before = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+      const purged = await clinicStore.purgeOldScreenings(principal.orgId, before);
+      await auditStore?.record({ actor: principal.orgId, action: "retention_purge", entity: "clinic_screenings", detail: { retentionDays: days, before, purged } });
+      return reply.code(200).send({ purged, retentionDays: days, before });
     });
 
     // Patient-side (public, token-gated): load the questionnaire. (Distinct prefix from the

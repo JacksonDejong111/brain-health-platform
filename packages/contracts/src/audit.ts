@@ -16,6 +16,31 @@ export interface AuditEntry {
   detail?: unknown;
 }
 
+/** A recorded audit row (read side, for compliance review). */
+export interface AuditRecord {
+  id: string;
+  at: string;
+  actor: string | null;
+  action: string;
+  entity: string | null;
+  entityId: string | null;
+  detail: unknown;
+}
+
+/** Filters for a compliance-review query over the audit log. */
+export interface AuditQuery {
+  /** Restrict to these actors (e.g. the clinician ids belonging to an organization). */
+  actors?: string[];
+  /** Restrict to these entity ids (e.g. a patient + their screening ids, for a subject-access export). */
+  entityIds?: string[];
+  action?: string;
+  entity?: string;
+  since?: string; // ISO timestamp lower bound
+  limit?: number;
+}
+
 export interface AuditStore {
   record(entry: AuditEntry): Promise<void>;
+  /** Read audit rows for a compliance review (append-only table; service connection). */
+  list(query: AuditQuery): Promise<AuditRecord[]>;
 }
