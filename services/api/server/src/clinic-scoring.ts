@@ -187,6 +187,40 @@ export function fwtSpecForToken(token: string): { words: WordForm; categories: W
 const norm = (s: string): string =>
   s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim();
 
+/** Levenshtein edit distance (small single-word inputs). */
+function editDistance(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  if (!m) return n;
+  if (!n) return m;
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  let cur = new Array<number>(n + 1).fill(0);
+  for (let i = 1; i <= m; i++) {
+    cur[0] = i;
+    for (let j = 1; j <= n; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      cur[j] = Math.min(cur[j - 1]! + 1, prev[j]! + 1, prev[j - 1]! + cost);
+    }
+    [prev, cur] = [cur, prev];
+  }
+  return prev[n]!;
+}
+
+/**
+ * Tolerant word match for the recall task: exact (after norm), or within a small edit distance so a
+ * remembered-but-MISSPELLED word isn't scored as a memory failure (typos are common on phones / for
+ * older patients, and would otherwise inflate false positives). Short words (<=3 letters) require an
+ * exact match — fuzzy matching 2-3 letter words is unsafe (e.g. "ox" vs "ax"). Tolerance is a
+ * PLACEHOLDER pending clinical sign-off.
+ */
+function fuzzyMatch(a: string, b: string): boolean {
+  if (a === b) return true;
+  const len = Math.max(a.length, b.length);
+  if (len <= 3) return false;
+  const tol = len >= 8 ? 2 : 1;
+  return editDistance(a, b) <= tol;
+}
+
 export function buildIntake(answers: QuestionnaireAnswers, ageBand: AgeBand | null): Intake {
   const conditions = answers.conditions ?? [];
   const phq2 = (answers.phq2LittleInterest ?? 0) + (answers.phq2Down ?? 0);
@@ -237,20 +271,25 @@ export function scoreQuestionnaire(
   const target = words.map(norm);
 
   // ---- Dubois Five-Word Test ----
+  // Matching tolerates one-off typos (fuzzyMatch), so a recalled-but-misspelled word still counts.
   const immediate = arr(answers.immediateCued).map(norm);
-  const freeSet = new Set(arr(answers.freeRecall).map(norm).filter((w) => w.length > 0));
+  const freeEntries = arr(answers.freeRecall).map(norm).filter((w) => w.length > 0);
   const cued = arr(answers.delayedCued).map(norm);
 
   // Encoding: immediate cued recall is positional (the answer to category i should be word i).
   let encoding = 0;
-  for (let i = 0; i < target.length; i++) if (immediate[i] && immediate[i] === target[i]) encoding++;
+  for (let i = 0; i < target.length; i++) if (immediate[i] && fuzzyMatch(immediate[i]!, target[i]!)) encoding++;
 
-  // A word is recalled freely (order-independent) or recovered by its category cue (positional).
+  // A word is recalled freely (order-independent) or recovered by its category cue (positional). Each
+  // free entry is consumed once so a single typo can't be credited against two different target words.
+  const usedFree = new Array<boolean>(freeEntries.length).fill(false);
   let freeRecall = 0;
   let totalRecall = 0;
   for (let i = 0; i < target.length; i++) {
-    const free = freeSet.has(target[i]!);
-    const byCue = cued[i] === target[i];
+    const fi = freeEntries.findIndex((e, j) => !usedFree[j] && fuzzyMatch(e, target[i]!));
+    const free = fi >= 0;
+    if (free) usedFree[fi] = true;
+    const byCue = !!cued[i] && fuzzyMatch(cued[i]!, target[i]!);
     if (free) freeRecall++;
     if (free || byCue) totalRecall++;
   }

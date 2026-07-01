@@ -38,6 +38,28 @@ describe("clinic rule-out signals — (A) mood-likely explanation", () => {
   });
 });
 
+describe("Five-Word Test — tolerant (typo-forgiving) recall matching", () => {
+  it("counts a recalled word with a one-letter typo", () => {
+    const typo = WORDS.map((w, i) => (i === 0 ? `${w}x` : w)); // one extra letter in the first word
+    const r = scoreQuestionnaire(worriedWell({ freeRecall: typo }), "55-59", TOKEN);
+    expect(r.memory.freeRecall).toBe(5);
+    expect(r.memory.totalRecall).toBe(5);
+  });
+
+  it("still does NOT count a completely different word", () => {
+    const wrong = WORDS.map((w, i) => (i === 0 ? "xyzzyq" : w));
+    const r = scoreQuestionnaire(worriedWell({ freeRecall: wrong }), "55-59", TOKEN);
+    expect(r.memory.freeRecall).toBe(4);
+  });
+
+  it("does not let one typo be credited to two target words", () => {
+    // Only the first word (typo'd) is provided; the rest blank -> exactly one match, not more.
+    const one = [`${WORDS[0]}x`, "", "", "", ""];
+    const r = scoreQuestionnaire(worriedWell({ freeRecall: one }), "55-59", TOKEN);
+    expect(r.memory.freeRecall).toBe(1);
+  });
+});
+
 describe("clinic rule-out signals — (B) worried-well discordance", () => {
   it("recognizes the worried-well pattern (high concern, normal objective) and recommends reassure+monitor", () => {
     const r = scoreQuestionnaire(worriedWell({ memoryConcern: "mild" }), "55-59", TOKEN);
