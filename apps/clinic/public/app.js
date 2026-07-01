@@ -962,7 +962,7 @@ function renderPatient() {
         ${dueBadge(pt)}
         ${pt.disposition ? `<span class="chip ${pt.disposition === "reassured" ? "chip--done" : "chip--wait"}">${esc(t(pt.disposition === "reassured" ? "dispReassured" : "dispInvited"))}</span>` : ""}
         <button class="btn btn--ghost btn--sm" data-disp="reassured" data-disp-id="${esc(pt.id)}" type="button">${esc(t("dispReassure"))}</button>
-        <button class="btn btn--primary btn--sm" data-disp="invited" data-disp-id="${esc(pt.id)}" type="button">${esc(t("dispInvite"))}</button>
+        <button class="btn btn--ghost btn--sm" data-disp="invited" data-disp-id="${esc(pt.id)}" type="button">${esc(t("dispInvite"))}</button>
         <button class="btn btn--ghost btn--sm" data-screen="${esc(pt.id)}" type="button">${esc(t("screenAgain"))}</button>
         <button class="btn btn--ghost btn--sm" data-print="1" type="button">${esc(t("printPdf"))}</button>
         <button class="btn btn--ghost btn--sm" data-fhir="${esc(pt.id)}" type="button">${esc(t("exportFhir"))}</button>
@@ -1297,10 +1297,22 @@ $("copyLink").addEventListener("click", async () => {
 });
 
 // ---- Delete selected patients (with confirmation) ----
+// Generic "are you sure?" confirm. Sets the modal copy + OK label/style, stores the callback to run.
+let pendingConfirm = null;
+function askConfirm({ title, body, okLabel, danger, onConfirm }) {
+  $("confirmTitle").textContent = title;
+  $("confirmBody").textContent = body;
+  const ok = $("confirmOk");
+  ok.textContent = okLabel;
+  ok.classList.toggle("btn--danger", !!danger);
+  ok.classList.toggle("btn--primary", !danger);
+  pendingConfirm = onConfirm;
+  $("confirmModal").hidden = false;
+  ok.focus();
+}
 function openConfirmDelete() {
   if (!selected.size) return;
-  $("confirmBody").textContent = t("confirmDelBody", { n: selected.size });
-  $("confirmModal").hidden = false;
+  askConfirm({ title: t("confirmDelTitle"), body: t("confirmDelBody", { n: selected.size }), okLabel: t("confirmDelOk"), danger: true, onConfirm: performDelete });
 }
 function closeConfirm() { $("confirmModal").hidden = true; }
 async function performDelete() {
@@ -1322,7 +1334,12 @@ async function performDelete() {
   }
 }
 $("confirmCancel").addEventListener("click", closeConfirm);
-$("confirmOk").addEventListener("click", () => void performDelete());
+$("confirmOk").addEventListener("click", () => {
+  const fn = pendingConfirm;
+  pendingConfirm = null;
+  closeConfirm();
+  if (fn) void fn();
+});
 $("confirmModal").addEventListener("click", (e) => { if (e.target === $("confirmModal")) closeConfirm(); });
 
 $("newBtn").addEventListener("click", openModal);
@@ -1335,17 +1352,24 @@ $("search").addEventListener("input", (e) => {
 });
 $("detailBody").addEventListener("click", async (e) => {
   if (e.target.closest("[data-print]")) return void window.print();
-  // Record the clinician's disposition (reassured / invited), then reload the patient.
+  // Record the clinician's disposition (reassured / invited) — confirm first, then reload the patient.
   const disp = e.target.closest("[data-disp]");
   if (disp) {
     const id = disp.getAttribute("data-disp-id");
     const disposition = disp.getAttribute("data-disp");
-    try {
-      const res = await api(`/clinic/patients/${encodeURIComponent(id)}/disposition`, {
-        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ disposition }),
-      });
-      if (res.ok) await showPatient(id);
-    } catch { /* ignore */ }
+    askConfirm({
+      title: t("confirmTitleGeneric"),
+      body: t(disposition === "reassured" ? "confirmReassureBody" : "confirmInviteBody"),
+      okLabel: t("okConfirm"),
+      onConfirm: async () => {
+        try {
+          const res = await api(`/clinic/patients/${encodeURIComponent(id)}/disposition`, {
+            method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ disposition }),
+          });
+          if (res.ok) await showPatient(id);
+        } catch { /* ignore */ }
+      },
+    });
     return;
   }
   // Export a FHIR bundle (Patient + DiagnosticReport + Observations) — download as .json.
@@ -1370,15 +1394,23 @@ $("detailBody").addEventListener("click", async (e) => {
   // Due badge -> cadence override modal (patient page header).
   const iv = e.target.closest("[data-interval]");
   if (iv) { if (currentPatient) openInterval(currentPatient); return; }
-  // Re-invite from the patient page.
+  // Re-invite from the patient page — confirm first.
   const screen = e.target.closest("[data-screen]");
   if (screen) {
-    try {
-      const res = await api(`/clinic/patients/${encodeURIComponent(screen.getAttribute("data-screen"))}/screen`, { method: "POST" });
-      if (res.ok) showLink(window.location.origin + (await res.json()).path);
-    } catch (err) {
-      if (err && (err.message === "auth_required" || err.message === "session_expired")) return;
-    }
+    const id = screen.getAttribute("data-screen");
+    askConfirm({
+      title: t("confirmTitleGeneric"),
+      body: t("confirmScreenBody"),
+      okLabel: t("okConfirm"),
+      onConfirm: async () => {
+        try {
+          const res = await api(`/clinic/patients/${encodeURIComponent(id)}/screen`, { method: "POST" });
+          if (res.ok) showLink(window.location.origin + (await res.json()).path);
+        } catch (err) {
+          if (err && (err.message === "auth_required" || err.message === "session_expired")) return;
+        }
+      },
+    });
   }
 });
 
@@ -1413,15 +1445,23 @@ $("list").addEventListener("click", async (e) => {
     if (p) openInterval(p);
     return;
   }
-  // Re-invite: mint a fresh screening link for an existing patient.
+  // Re-invite: mint a fresh screening link for an existing patient — confirm first.
   const screen = e.target.closest("[data-screen]");
   if (screen) {
-    try {
-      const res = await api(`/clinic/patients/${encodeURIComponent(screen.getAttribute("data-screen"))}/screen`, { method: "POST" });
-      if (res.ok) showLink(window.location.origin + (await res.json()).path);
-    } catch (err) {
-      if (err && (err.message === "auth_required" || err.message === "session_expired")) return;
-    }
+    const id = screen.getAttribute("data-screen");
+    askConfirm({
+      title: t("confirmTitleGeneric"),
+      body: t("confirmScreenBody"),
+      okLabel: t("okConfirm"),
+      onConfirm: async () => {
+        try {
+          const res = await api(`/clinic/patients/${encodeURIComponent(id)}/screen`, { method: "POST" });
+          if (res.ok) showLink(window.location.origin + (await res.json()).path);
+        } catch (err) {
+          if (err && (err.message === "auth_required" || err.message === "session_expired")) return;
+        }
+      },
+    });
     return;
   }
   // Row selection (checkbox) — toggle without opening the detail.
