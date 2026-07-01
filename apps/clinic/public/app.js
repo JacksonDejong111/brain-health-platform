@@ -998,12 +998,12 @@ function renderPatient() {
     ${decline}
     ${inconsistent}
 
+    ${analysis}
+
     <div class="card">
       <div class="section">${esc(t("visitsTitle"))}</div>
       <div class="vchips">${chips || `<span class="muted small">${esc(t("noVisitYet"))}</span>`}${pending ? `<span class="vchip vchip--pending">${esc(t("duePending"))}</span>` : ""}</div>
     </div>
-
-    ${analysis}
 
     ${trendCardHtml}
     ${rangeCard(pt)}
@@ -1135,6 +1135,15 @@ function analysisCards(s) {
     : "";
 
   return `
+    <div class="card est">
+      <div class="est__fig">${gaugeArc(r.postTestProb, b.color)}</div>
+      <div class="est__body">
+        <div class="microlabel">${esc(t("detEstTitle"))}</div>
+        <div class="est__line"><span class="riskband riskband--${b.cls}">${esc(b.label)}</span><span class="est__age">${esc(t("detAge"))}: ${esc(ageBand)}</span></div>
+        <p class="reco__hint" style="margin-top:8px">${esc(t("detEstSupporting"))}</p>
+      </div>
+    </div>
+
     ${ageCaution}
 
     <div class="card">
@@ -1144,15 +1153,6 @@ function analysisCards(s) {
     </div>
 
     ${recoCard(r, b)}
-
-    <div class="card est">
-      <div class="est__fig">${gaugeArc(r.postTestProb, b.color)}</div>
-      <div class="est__body">
-        <div class="microlabel">${esc(t("detEstTitle"))}</div>
-        <div class="est__line"><span class="riskband riskband--${b.cls}">${esc(b.label)}</span><span class="est__age">${esc(t("detAge"))}: ${esc(ageBand)}</span></div>
-        <p class="reco__hint" style="margin-top:8px">${esc(t("detEstSupporting"))}</p>
-      </div>
-    </div>
 
     <div class="card">
       <div class="section">${esc(t("detHowTitle"))}</div>
