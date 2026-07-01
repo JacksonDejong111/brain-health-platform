@@ -21,6 +21,17 @@ class FakeAnalytics implements AnalyticsClient {
   }
 }
 
+// An authenticated employee (dev-shim). The monitoring-session ingest route is now auth-gated;
+// ownership is RLS-enforced only when buildApp receives a `db` (it doesn't here), so any valid
+// employee principal is accepted for these orchestration tests.
+const EMP = {
+  "x-dp-claims": JSON.stringify({
+    role: "employee",
+    sub: "11111111-1111-1111-1111-111111111111",
+    tenant_id: "22222222-2222-2222-2222-222222222222",
+  }),
+};
+
 async function newParticipant(db: DbClient): Promise<string> {
   const tenant = await db.query<{ id: string }>(
     `insert into tenants (name) values ('Acme') returning id`,
@@ -65,6 +76,7 @@ describe("monitoring ingest -> queue -> worker -> decline_event (system-arch §4
 
     const res = await app.inject({
       method: "POST",
+      headers: EMP,
       url: `/participants/${pid}/monitoring-sessions`,
       payload: {
         sequenceIndex: 2,
@@ -103,6 +115,7 @@ describe("monitoring ingest -> queue -> worker -> decline_event (system-arch §4
 
     await app.inject({
       method: "POST",
+      headers: EMP,
       url: `/participants/${pid}/monitoring-sessions`,
       payload: {
         sequenceIndex: 2, phase: "monitoring", qualityStatus: "discarded",
@@ -124,6 +137,7 @@ describe("monitoring ingest -> queue -> worker -> decline_event (system-arch §4
     const pid = await newParticipant(db); // no baseline upserted
     await app.inject({
       method: "POST",
+      headers: EMP,
       url: `/participants/${pid}/monitoring-sessions`,
       payload: {
         sequenceIndex: 2, phase: "monitoring", qualityStatus: "valid",
@@ -134,5 +148,20 @@ describe("monitoring ingest -> queue -> worker -> decline_event (system-arch §4
 
     // Worker short-circuits before calling analytics.
     expect(analytics.lastRequest).toBeNull();
+  });
+
+  it("rejects an unauthenticated monitoring-session ingest (401)", async () => {
+    await registerDeclineWorker(queue, repo, new FakeAnalytics(null));
+    app = buildApp({ monitoringStore: repo, queue });
+    const pid = await newParticipant(db);
+    const res = await app.inject({
+      method: "POST",
+      url: `/participants/${pid}/monitoring-sessions`,
+      payload: {
+        sequenceIndex: 2, phase: "monitoring", qualityStatus: "valid",
+        startedAt: "2026-02-01T00:00:00.000Z", taskResults: [{ task: "clock_draw", rawScore: 2, maxScore: 5 }],
+      },
+    });
+    expect(res.statusCode).toBe(401);
   });
 });

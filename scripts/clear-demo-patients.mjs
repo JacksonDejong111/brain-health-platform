@@ -20,7 +20,9 @@ const NAMES = [
   "Thomas Müller", "Eleanor Cho", "David Nguyen", "Carmen Ortiz", "Henry Abbott",
 ];
 
-const c = new Client({ connectionString: url, ssl: { rejectUnauthorized: false } });
+// Verify the server's TLS cert (Supabase presents a valid public cert) — prevents a MITM on this
+// admin connection. Escape hatch: PGSSL_NO_VERIFY=1 for a self-signed/proxy setup only.
+const c = new Client({ connectionString: url, ssl: { rejectUnauthorized: process.env.PGSSL_NO_VERIFY !== "1" } });
 await c.connect();
 try {
   const res = await c.query("delete from clinic_screenings where patient_label = any($1::text[])", [NAMES]);

@@ -1,4 +1,4 @@
-import type { DbClient } from "./client.js";
+import type { DbClient, TxClient } from "./client.js";
 
 /** A clinic screening row (doctor + patient clinical flow). */
 export interface ClinicScreening {
@@ -50,10 +50,12 @@ export interface ScreeningBrief {
 }
 
 /**
- * Persistence for the clinical product. Uses the trusted service connection only — the table has
- * no app-role grants (backend-only, like audit_log), and the routes gate access in-handler:
- * a clinician reads rows where clinician_id matches their token claim; the patient step is gated
- * by the unguessable token. RLS hardening can be layered on later without changing this surface.
+ * Persistence for the clinical product. The tables are under RLS (migration 0014): the clinician
+ * role can SELECT only its own rows; employer/employee get zero privilege. READ methods accept an
+ * optional `exec` executor so callers can run them AS the clinician via `withPrincipal` — then the
+ * data layer (RLS), not just the in-handler `clinician_id` filter, enforces scoping (defense in
+ * depth). WRITE methods stay on the trusted service connection (SELECT-only grant model); the
+ * patient step is gated by the unguessable token.
  */
 export class PgClinicRepo {
   constructor(private readonly db: DbClient) {}
@@ -91,12 +93,12 @@ export class PgClinicRepo {
   }
 
   /** Patients for the dashboard list, each with their latest screening + counts. */
-  async listPatientsByClinician(clinicianId: string): Promise<PatientSummary[]> {
-    const { rows: pats } = await this.db.query<PatientRow>(
+  async listPatientsByClinician(clinicianId: string, exec: TxClient = this.db): Promise<PatientSummary[]> {
+    const { rows: pats } = await exec.query<PatientRow>(
       `select * from patients where clinician_id = $1 and archived = false`,
       [clinicianId],
     );
-    const { rows: scrs } = await this.db.query<ClinicScreeningRow>(
+    const { rows: scrs } = await exec.query<ClinicScreeningRow>(
       `select * from clinic_screenings where clinician_id = $1`,
       [clinicianId],
     );
@@ -130,14 +132,14 @@ export class PgClinicRepo {
   }
 
   /** A patient + their full screening timeline (oldest -> newest), scoped to the clinician. */
-  async getPatientDetail(patientId: string, clinicianId: string): Promise<{ patient: ClinicPatient; screenings: ClinicScreening[] } | null> {
-    const { rows: pats } = await this.db.query<PatientRow>(
+  async getPatientDetail(patientId: string, clinicianId: string, exec: TxClient = this.db): Promise<{ patient: ClinicPatient; screenings: ClinicScreening[] } | null> {
+    const { rows: pats } = await exec.query<PatientRow>(
       `select * from patients where id = $1 and clinician_id = $2`,
       [patientId, clinicianId],
     );
     if (!pats[0]) return null;
     const p = pats[0];
-    const { rows: scrs } = await this.db.query<ClinicScreeningRow>(
+    const { rows: scrs } = await exec.query<ClinicScreeningRow>(
       `select * from clinic_screenings where patient_id = $1 order by created_at asc`,
       [patientId],
     );
@@ -166,16 +168,16 @@ export class PgClinicRepo {
     return rows.length;
   }
 
-  async listByClinician(clinicianId: string): Promise<ClinicScreening[]> {
-    const { rows } = await this.db.query<ClinicScreeningRow>(
+  async listByClinician(clinicianId: string, exec: TxClient = this.db): Promise<ClinicScreening[]> {
+    const { rows } = await exec.query<ClinicScreeningRow>(
       `select * from clinic_screenings where clinician_id = $1 order by created_at desc`,
       [clinicianId],
     );
     return rows.map(mapRow);
   }
 
-  async getByIdForClinician(id: string, clinicianId: string): Promise<ClinicScreening | null> {
-    const { rows } = await this.db.query<ClinicScreeningRow>(
+  async getByIdForClinician(id: string, clinicianId: string, exec: TxClient = this.db): Promise<ClinicScreening | null> {
+    const { rows } = await exec.query<ClinicScreeningRow>(
       `select * from clinic_screenings where id = $1 and clinician_id = $2`,
       [id, clinicianId],
     );

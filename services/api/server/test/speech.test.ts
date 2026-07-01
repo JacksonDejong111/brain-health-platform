@@ -83,6 +83,7 @@ describe("§3 passive-speech capture (consent-gated) + §2 fusion wiring", () =>
     const { sessionId } = intake.json();
     const result = await app.inject({
       method: "POST",
+      headers: empHeaders(tenantId),
       url: `/sessions/${sessionId}/result`,
       payload: { testPositive: false }, // negative cognitive test
     });

@@ -47,10 +47,11 @@ describe("clinician portal — consented referrals only (firewall RLS)", () => {
     // An employee runs intake + scores to Tier 3 (two-stage: positive -> confirm -> rule_in).
     const intake = await app.inject({ method: "POST", url: "/intake", payload: exampleA, headers: empHeaders });
     const { sessionId } = intake.json();
-    await app.inject({ method: "POST", url: `/sessions/${sessionId}/result`, payload: { testPositive: true } });
+    await app.inject({ method: "POST", url: `/sessions/${sessionId}/result`, headers: empHeaders, payload: { testPositive: true } });
     await app.inject({
       method: "POST",
       url: `/sessions/${sessionId}/result`,
+      headers: empHeaders,
       payload: { testPositive: true, confirmatoryPositive: true },
     });
     participantId = (await db.query<{ id: string }>(`select id from participants limit 1`)).rows[0]!.id;

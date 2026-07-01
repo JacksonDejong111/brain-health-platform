@@ -26,7 +26,9 @@ if (!url) {
 
 const TENANT_ID = "22222222-2222-2222-2222-222222222222"; // employee + employer share one tenant
 const CLINICIAN_ID = "clinician-001"; // must match FAST_TRACK_CLINICIAN_ID on Railway
-const ssl = { rejectUnauthorized: false };
+// Verify the server's TLS cert (Supabase presents a valid public cert) — prevents a MITM on this
+// admin connection. Escape hatch: PGSSL_NO_VERIFY=1 for a self-signed/proxy setup only.
+const ssl = { rejectUnauthorized: process.env.PGSSL_NO_VERIFY !== "1" };
 
 const HOOK_SQL = `
 create or replace function public.custom_access_token_hook(event jsonb)

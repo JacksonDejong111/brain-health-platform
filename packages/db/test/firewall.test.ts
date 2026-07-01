@@ -103,6 +103,19 @@ beforeAll(async () => {
      values ($1, 'operating_safety', 'deterministic', false)`,
     [aliceId],
   );
+
+  // Clinical-product rows (0012-0014): two clinicians, each with one patient + screening. These
+  // tables key on the clinician's text claim (app.jwt_clinician()), not on tenant/participant.
+  await db.query(
+    `insert into patients (id, clinician_id, label) values
+       ('11111111-aaaa-4000-8000-000000000001', 'clin-1', 'Patient One'),
+       ('22222222-bbbb-4000-8000-000000000002', 'clin-2', 'Patient Two')`,
+  );
+  await db.query(
+    `insert into clinic_screenings (clinician_id, patient_label, token, status, patient_id) values
+       ('clin-1', 'Patient One', 'tok-clin1', 'invited', '11111111-aaaa-4000-8000-000000000001'),
+       ('clin-2', 'Patient Two', 'tok-clin2', 'invited', '22222222-bbbb-4000-8000-000000000002')`,
+  );
 });
 
 afterAll(async () => {
@@ -121,6 +134,10 @@ describe("FIREWALL #1 — an employer cannot read any individual health row", ()
     "consent_records",
     "chat_transcripts", // Brief v2: transcripts are health data — employer must not read them.
     "safety_flags", // Safety-Interrupt §8: safety flags are health data — employer must not read them.
+    "speech_samples", // §3: passive-speech samples are health data — employer excluded.
+    "referral_acknowledgements", // clinician handoff records — employer excluded.
+    "clinic_screenings", // clinical product PHI (patient label/DOB/answers/result) — employer excluded (0014).
+    "patients", // clinical product PHI (patient label/DOB) — employer excluded (0014).
   ];
 
   for (const table of phiTables) {
@@ -134,19 +151,21 @@ describe("FIREWALL #1 — an employer cannot read any individual health row", ()
   }
 });
 
-describe("FIREWALL #1b — audit_log is backend-only (no principal can read it)", () => {
-  // audit_log records consent grants/handoffs and references participant ids. It has no
-  // app-role grant, so it is structurally a service-connection-only table — proven here.
-  for (const [role, claims] of [
-    ["app_employer", { tenant_id: tenantA, role: "employer" }],
-    ["app_employee", { sub: ALICE, role: "employee" }],
-    ["app_clinician", { clinician_id: "clin-1", role: "clinician" }],
-  ] as const) {
-    it(`${role} is denied SELECT on audit_log`, async () => {
-      await expect(
-        asPrincipal(role, claims, () => db.query(`select * from audit_log limit 1`)),
-      ).rejects.toThrow(/permission denied/i);
-    });
+describe("FIREWALL #1b — audit_log + calibration_samples are backend-only (no principal can read them)", () => {
+  // Both record participant-referencing data and have NO app-role grant, so they are structurally
+  // service-connection-only tables — proven here for every principal.
+  for (const backendOnly of ["audit_log", "calibration_samples"] as const) {
+    for (const [role, claims] of [
+      ["app_employer", { tenant_id: tenantA, role: "employer" }],
+      ["app_employee", { sub: ALICE, role: "employee" }],
+      ["app_clinician", { clinician_id: "clin-1", role: "clinician" }],
+    ] as const) {
+      it(`${role} is denied SELECT on ${backendOnly}`, async () => {
+        await expect(
+          asPrincipal(role, claims, () => db.query(`select * from ${backendOnly} limit 1`)),
+        ).rejects.toThrow(/permission denied/i);
+      });
+    }
   }
 });
 
@@ -248,6 +267,42 @@ describe("FIREWALL #4 — a clinician reads only consented referrals", () => {
       asPrincipal("app_clinician", { clinician_id: "clin-1", role: "clinician" }, () =>
         db.query(`select * from sessions limit 1`),
       ),
+    ).rejects.toThrow(/permission denied/i);
+  });
+});
+
+describe("FIREWALL #5 — clinic tables are clinician-scoped (RLS), one clinician cannot see another's", () => {
+  it("clin-1 sees only their own patients + screenings", async () => {
+    const pats = await asPrincipal("app_clinician", { clinician_id: "clin-1", role: "clinician" }, () =>
+      db.query<{ clinician_id: string }>(`select clinician_id from patients`),
+    );
+    expect(pats.rows.map((r) => r.clinician_id)).toEqual(["clin-1"]);
+    const scr = await asPrincipal("app_clinician", { clinician_id: "clin-1", role: "clinician" }, () =>
+      db.query<{ clinician_id: string }>(`select clinician_id from clinic_screenings`),
+    );
+    expect(scr.rows.map((r) => r.clinician_id)).toEqual(["clin-1"]);
+  });
+
+  it("clin-2 cannot see clin-1's clinic rows (only their own)", async () => {
+    const scr = await asPrincipal("app_clinician", { clinician_id: "clin-2", role: "clinician" }, () =>
+      db.query<{ clinician_id: string }>(`select clinician_id from clinic_screenings`),
+    );
+    expect(scr.rows.map((r) => r.clinician_id)).toEqual(["clin-2"]);
+  });
+
+  it("a clinician with no clinic rows sees none", async () => {
+    const scr = await asPrincipal("app_clinician", { clinician_id: "clin-nobody", role: "clinician" }, () =>
+      db.query(`select clinician_id from clinic_screenings`),
+    );
+    expect(scr.rows).toHaveLength(0);
+  });
+
+  it("an employee is denied the clinic tables entirely (no grant)", async () => {
+    await expect(
+      asPrincipal("app_employee", { sub: ALICE, role: "employee" }, () => db.query(`select * from patients limit 1`)),
+    ).rejects.toThrow(/permission denied/i);
+    await expect(
+      asPrincipal("app_employee", { sub: ALICE, role: "employee" }, () => db.query(`select * from clinic_screenings limit 1`)),
     ).rejects.toThrow(/permission denied/i);
   });
 });

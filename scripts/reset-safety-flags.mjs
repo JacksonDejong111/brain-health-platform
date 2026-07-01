@@ -15,7 +15,9 @@ if (!url) {
   process.exit(1);
 }
 
-const c = new Client({ connectionString: url, ssl: { rejectUnauthorized: false } });
+// Verify the server's TLS cert (Supabase presents a valid public cert). Escape hatch:
+// PGSSL_NO_VERIFY=1 for a self-signed/proxy setup only.
+const c = new Client({ connectionString: url, ssl: { rejectUnauthorized: process.env.PGSSL_NO_VERIFY !== "1" } });
 c.on("error", () => {});
 
 async function main() {

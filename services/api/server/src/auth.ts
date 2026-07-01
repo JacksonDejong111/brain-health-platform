@@ -66,11 +66,16 @@ function decodeJwt(token: string): DecodedJwt | null {
   }
 }
 
+// Small tolerance (seconds) for clock drift between the token issuer and this server, so a valid
+// token isn't spuriously rejected right at its exp/nbf boundary by a slightly-off clock.
+const CLOCK_SKEW_S = 60;
+
 /** Validate exp/nbf and (if required) aud. Returns false on any failure. */
 function claimsValid(payload: Record<string, unknown>, opts: { audience?: string; now?: number }): boolean {
   const now = opts.now ?? Math.floor(Date.now() / 1000);
-  if (typeof payload.exp === "number" && now >= payload.exp) return false;
-  if (typeof payload.nbf === "number" && now < payload.nbf) return false;
+  // Allow the token to live CLOCK_SKEW_S past exp / become valid CLOCK_SKEW_S before nbf.
+  if (typeof payload.exp === "number" && now >= payload.exp + CLOCK_SKEW_S) return false;
+  if (typeof payload.nbf === "number" && now < payload.nbf - CLOCK_SKEW_S) return false;
   if (opts.audience !== undefined) {
     const aud = payload.aud;
     const ok = Array.isArray(aud) ? aud.includes(opts.audience) : aud === opts.audience;
@@ -213,7 +218,11 @@ export class JwksKeyStore {
     for (const jwk of keys) {
       try {
         const ko = createPublicKey({ key: jwk as never, format: "jwk" });
-        next.set(jwk.kid ?? `__nokid_${next.size}`, ko);
+        const id = typeof jwk.kid === "string" && jwk.kid ? jwk.kid : `__nokid_${next.size}`;
+        // Don't let a duplicate `kid` silently overwrite an earlier key (key-substitution sharp
+        // edge): first definition wins.
+        if (next.has(id)) continue;
+        next.set(id, ko);
       } catch {
         // skip a malformed/unsupported key rather than failing the whole set
       }

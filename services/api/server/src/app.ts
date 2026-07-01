@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import Fastify, { type FastifyInstance } from "fastify";
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import {
   checkEligibility,
   computeConfirmatory,
@@ -45,7 +45,7 @@ import type {
   Test,
 } from "@dp/contracts";
 import type { SpeechAnalyticsClient } from "./speech-client.js";
-import { type DbClient, type JobQueue, type PgClinicRepo, withPrincipal } from "@dp/db";
+import { type DbClient, type JobQueue, type PgClinicRepo, type TxClient, withPrincipal } from "@dp/db";
 import { fwtSpecForToken, scoreQuestionnaire, type QuestionnaireAnswers } from "./clinic-scoring.js";
 import {
   chatBodySchema,
@@ -131,6 +131,16 @@ export interface BuildAppOptions {
    * verifier directly. This is the confidentiality firewall's auth boundary.
    */
   authVerifier?: PrincipalVerifier;
+  /**
+   * Abuse protection, off by default so tests (many injects from one IP) aren't throttled;
+   * server.ts enables it in real deployments. `rateLimit` turns on a small in-memory limiter
+   * (dependency-free, per-instance) — a global per-IP cap plus a tighter cap on the public
+   * token routes and the LLM-backed /chat (token-cost abuse). `hsts` adds Strict-Transport-
+   * Security (HTTPS deployments only). Other security headers (CSP, frame/sniff/referrer) are
+   * always applied.
+   */
+  rateLimit?: boolean;
+  hsts?: boolean;
 }
 
 // Consent wording is versioned config (single source of truth; PLACEHOLDER pending legal
@@ -141,6 +151,13 @@ const DEFAULT_TARGET: Target = "dementia";
 const DEFAULT_TEST: Test = "mini_cog";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// A patient screening link is a capability URL (a 122-bit token). Cap how long an unused invite
+// stays valid so a leaked-but-never-used link can't be redeemed indefinitely. A completed screening
+// is already closed (409). PLACEHOLDER window pending clinical/ops sign-off.
+const SCREENING_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const screeningTokenExpired = (status: string, createdAt: string): boolean =>
+  status !== "completed" && Date.now() - new Date(createdAt).getTime() > SCREENING_TOKEN_TTL_MS;
 
 /** Deterministically derive the age band from a date of birth (the engine, never the LLM). */
 function ageBandFromDob(dob: string | Date, now = new Date()): string {
@@ -357,6 +374,64 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const verifyPrincipal: PrincipalVerifier = options.authVerifier ?? resolveVerifier();
   const app = Fastify({ logger: false });
 
+  // Security headers on every response (defense in depth; clickjacking + MIME-sniff + referrer
+  // leakage). CSP is intentionally inline-tolerant: the dependency-free PWAs use inline styles and
+  // load same-origin scripts, and must reach Supabase over https for auth. `frame-ancestors 'none'`
+  // + `object-src 'none'` + `base-uri 'self'` are the high-value hardening bits.
+  const CSP = [
+    "default-src 'self'",
+    "base-uri 'self'",
+    "frame-ancestors 'none'",
+    "object-src 'none'",
+    "img-src 'self' data:",
+    "style-src 'self' 'unsafe-inline'",
+    "script-src 'self' 'unsafe-inline'",
+    "connect-src 'self' https:",
+  ].join("; ");
+  const hstsEnabled = options.hsts ?? false;
+  app.addHook("onSend", async (_request, reply, payload) => {
+    reply.header("X-Content-Type-Options", "nosniff");
+    reply.header("X-Frame-Options", "DENY");
+    reply.header("Referrer-Policy", "no-referrer");
+    reply.header("Cross-Origin-Opener-Policy", "same-origin");
+    reply.header("Content-Security-Policy", CSP);
+    if (hstsEnabled) reply.header("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+    return payload;
+  });
+
+  // Basic abuse protection (opt-in; server.ts turns it on). Dependency-free fixed-window limiter,
+  // per-instance and in-memory — a first line against brute force / token-cost abuse, NOT a
+  // distributed rate limiter. A global per-IP cap, plus a tighter cap on the unauthenticated token
+  // routes and the LLM-backed /chat. Off in tests (many injects from 127.0.0.1 would trip it).
+  if (options.rateLimit) {
+    const windowMs = 60_000;
+    const limiter = (max: number) => {
+      const hits = new Map<string, { count: number; resetAt: number }>();
+      return (key: string, now: number): boolean => {
+        const e = hits.get(key);
+        if (!e || now >= e.resetAt) {
+          hits.set(key, { count: 1, resetAt: now + windowMs });
+          if (hits.size > 10_000) for (const [k, v] of hits) if (now >= v.resetAt) hits.delete(k); // bounded
+          return true;
+        }
+        e.count += 1;
+        return e.count <= max;
+      };
+    };
+    const globalAllow = limiter(300);
+    const strictAllow = limiter(20);
+    const STRICT = [/^\/screening\//, /^\/chat$/, /^\/instruments\b/];
+    app.addHook("onRequest", async (request, reply) => {
+      const ip = request.ip || "unknown";
+      const now = Date.now();
+      const path = request.url.split("?", 1)[0] ?? request.url;
+      if (!globalAllow(ip, now)) return reply.code(429).send({ error: "rate_limited" });
+      if (STRICT.some((re) => re.test(path)) && !strictAllow(ip, now)) {
+        return reply.code(429).send({ error: "rate_limited" });
+      }
+    });
+  }
+
   app.get("/health", async () => ({ status: "ok" }));
 
   /**
@@ -520,7 +595,44 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     return { outcome: "result" as const, ...scoredPayload(updated!) };
   }
 
+  /**
+   * A screening session holds PHI (intake answers, scores, trace). Every /sessions/:id/* route
+   * must confirm the caller is the authenticated employee who owns it — otherwise anyone who
+   * learns a session id could read or overwrite another person's result (confidentiality-firewall
+   * bypass). Ownership is enforced by RLS (the source of truth) when a real DB is present: we run
+   * a SELECT as the principal's Postgres role and 404 if RLS hides the row. The in-memory store is
+   * dev/test-only and explicitly not access-controlled (see store.ts), so it only requires auth.
+   * Returns the principal on success, or null AFTER sending 401/404 — callers must return on null.
+   */
+  async function authSessionOwner(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    id: string,
+  ): Promise<NonNullable<Awaited<ReturnType<typeof verifyPrincipal>>> | null> {
+    const principal = await verifyPrincipal(request);
+    if (!principal || principal.role !== "employee" || !principal.authUserId) {
+      reply.code(401).send({ error: "unauthenticated" });
+      return null;
+    }
+    // Non-UUID ids can't exist and would raise a Postgres cast error -> normalize to 404.
+    if (db && !UUID_RE.test(id)) {
+      reply.code(404).send({ error: "session_not_found" });
+      return null;
+    }
+    if (db) {
+      const owns = await withPrincipal(db, principal, (tx) =>
+        tx.query(`select 1 from screening_results where id = $1`, [id]).then((r) => r.rows.length > 0),
+      );
+      if (!owns) {
+        reply.code(404).send({ error: "session_not_found" });
+        return null;
+      }
+    }
+    return principal;
+  }
+
   app.post<{ Params: { id: string } }>("/sessions/:id/result", async (request, reply) => {
+    if (!(await authSessionOwner(request, reply, request.params.id))) return reply;
     const parsed = testResultBodySchema.safeParse(request.body);
     if (!parsed.success) {
       return reply.code(400).send({ error: "invalid_result", issues: parsed.error.issues });
@@ -538,6 +650,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
    * probability + zone. The transparent "how your answers were tracked" view (not a diagnosis).
    */
   app.get<{ Params: { id: string } }>("/sessions/:id/trace", async (request, reply) => {
+    if (!(await authSessionOwner(request, reply, request.params.id))) return reply;
     const record = await store.get(request.params.id);
     if (!record) {
       return reply.code(404).send({ error: "session_not_found" });
@@ -554,6 +667,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
    * flaw where a 1-of-3 recall was glossed as fine and the result came back falsely reassuring.
    */
   app.post<{ Params: { id: string } }>("/sessions/:id/cognitive", async (request, reply) => {
+    if (!(await authSessionOwner(request, reply, request.params.id))) return reply;
     const parsed = cognitiveBodySchema.safeParse(request.body);
     if (!parsed.success) {
       return reply.code(400).send({ error: "invalid_cognitive", issues: parsed.error.issues });
@@ -603,6 +717,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
 
   /** GET /sessions/:id — current state (pre-test, or the full scored result). */
   app.get<{ Params: { id: string } }>("/sessions/:id", async (request, reply) => {
+    if (!(await authSessionOwner(request, reply, request.params.id))) return reply;
     const record = await store.get(request.params.id);
     if (!record) {
       return reply.code(404).send({ error: "session_not_found" });
@@ -633,12 +748,30 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     app.post<{ Params: { id: string } }>(
       "/participants/:id/monitoring-sessions",
       async (request, reply) => {
+        // A monitoring session is health data tied to a person. Only the authenticated employee
+        // who owns the participant may add one — otherwise anyone could inject fabricated sessions
+        // into someone's baseline and trigger worker jobs. Ownership is enforced by RLS (source of
+        // truth) when a real DB is present; the in-memory path is dev/test only.
+        const principal = await verifyPrincipal(request);
+        if (!principal || principal.role !== "employee" || !principal.authUserId) {
+          return reply.code(401).send({ error: "unauthenticated" });
+        }
+        const participantId = request.params.id;
+        if (db && !UUID_RE.test(participantId)) {
+          return reply.code(404).send({ error: "participant_not_found" });
+        }
+        if (db) {
+          const owns = await withPrincipal(db, principal, (tx) =>
+            tx.query(`select 1 from participants where id = $1`, [participantId]).then((r) => r.rows.length > 0),
+          );
+          if (!owns) return reply.code(404).send({ error: "participant_not_found" });
+        }
+
         const parsed = monitoringSessionBodySchema.safeParse(request.body);
         if (!parsed.success) {
           return reply.code(400).send({ error: "invalid_session", issues: parsed.error.issues });
         }
 
-        const participantId = request.params.id;
         const { sessionId } = await monitoringStore.insertSession(participantId, parsed.data);
 
         // Only valid sessions are worth (re-)evaluating; discarded ones never enter stats (§4).
@@ -1103,6 +1236,15 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
 
   // --- Clinical product: doctor registers a patient -> secure link -> patient screens before the visit ---
   if (clinicStore) {
+    // Clinic READS run AS the clinician so RLS (migration 0014) enforces clinician_id scoping at
+    // the DATA layer, layered on top of the explicit in-handler filter (defense in depth). When no
+    // db is wired (dev/in-memory), the repo falls back to its own connection. Writes stay on the
+    // trusted service connection (SELECT-only grant model).
+    const readAsClinician = <T,>(
+      principal: NonNullable<Awaited<ReturnType<typeof verifyPrincipal>>>,
+      run: (exec?: TxClient) => Promise<T>,
+    ): Promise<T> => (db ? withPrincipal(db, principal, (tx) => run(tx)) : run());
+
     // Clinician creates a screening invite, gets a one-time patient link.
     app.post("/clinic/screenings", async (request, reply) => {
       const principal = await verifyPrincipal(request);
@@ -1125,7 +1267,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       if (!principal || principal.role !== "clinician" || !principal.clinicianId) {
         return reply.code(401).send({ error: "unauthenticated" });
       }
-      const patients = await clinicStore.listPatientsByClinician(principal.clinicianId);
+      const cid = principal.clinicianId;
+      const patients = await readAsClinician(principal, (exec) => clinicStore.listPatientsByClinician(cid, exec));
       const exporting = (request.query as { export?: string } | undefined)?.export === "1";
       await auditStore?.record({
         actor: principal.clinicianId,
@@ -1142,7 +1285,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       if (!principal || principal.role !== "clinician" || !principal.clinicianId) {
         return reply.code(401).send({ error: "unauthenticated" });
       }
-      const detail = await clinicStore.getPatientDetail(request.params.id, principal.clinicianId);
+      if (!UUID_RE.test(request.params.id)) return reply.code(404).send({ error: "not_found" });
+      const cid = principal.clinicianId;
+      const detail = await readAsClinician(principal, (exec) => clinicStore.getPatientDetail(request.params.id, cid, exec));
       if (!detail) return reply.code(404).send({ error: "not_found" });
       await auditStore?.record({ actor: principal.clinicianId, action: "phi_read", entity: "patients", entityId: request.params.id });
       return reply.code(200).send(patientDetailPayload(detail.patient, detail.screenings));
@@ -1154,6 +1299,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       if (!principal || principal.role !== "clinician" || !principal.clinicianId) {
         return reply.code(401).send({ error: "unauthenticated" });
       }
+      if (!UUID_RE.test(request.params.id)) return reply.code(404).send({ error: "not_found" });
       const token = randomUUID().replace(/-/g, "");
       const row = await clinicStore.createScreeningForPatient(request.params.id, principal.clinicianId, token);
       if (!row) return reply.code(404).send({ error: "not_found" });
@@ -1167,6 +1313,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       if (!principal || principal.role !== "clinician" || !principal.clinicianId) {
         return reply.code(401).send({ error: "unauthenticated" });
       }
+      if (!UUID_RE.test(request.params.id)) return reply.code(404).send({ error: "not_found" });
       const raw = (request.body ?? {}).intervalDays;
       const intervalDays = raw === null ? null : typeof raw === "number" && raw > 0 ? Math.round(raw) : undefined;
       if (intervalDays === undefined) return reply.code(400).send({ error: "invalid_interval" });
@@ -1183,7 +1330,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         return reply.code(401).send({ error: "unauthenticated" });
       }
       const raw = (request.body ?? {}).ids;
-      const ids = Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : [];
+      const ids = Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string" && UUID_RE.test(x)) : [];
       if (!ids.length) return reply.code(400).send({ error: "no_ids" });
       const deleted = await clinicStore.deletePatientsByIdsForClinician(ids, principal.clinicianId);
       await auditStore?.record({ actor: principal.clinicianId, action: "phi_delete", entity: "patients", detail: { requested: ids.length, deleted } });
@@ -1196,7 +1343,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       if (!principal || principal.role !== "clinician" || !principal.clinicianId) {
         return reply.code(401).send({ error: "unauthenticated" });
       }
-      const rows = await clinicStore.listByClinician(principal.clinicianId);
+      const cid = principal.clinicianId;
+      const rows = await readAsClinician(principal, (exec) => clinicStore.listByClinician(cid, exec));
       const exporting = (request.query as { export?: string } | undefined)?.export === "1";
       await auditStore?.record({
         actor: principal.clinicianId,
@@ -1214,7 +1362,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         return reply.code(401).send({ error: "unauthenticated" });
       }
       const raw = (request.body ?? {}).ids;
-      const ids = Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : [];
+      const ids = Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string" && UUID_RE.test(x)) : [];
       if (!ids.length) return reply.code(400).send({ error: "no_ids" });
       const deleted = await clinicStore.deleteByIdsForClinician(ids, principal.clinicianId);
       await auditStore?.record({
@@ -1232,7 +1380,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       if (!principal || principal.role !== "clinician" || !principal.clinicianId) {
         return reply.code(401).send({ error: "unauthenticated" });
       }
-      const row = await clinicStore.getByIdForClinician(request.params.id, principal.clinicianId);
+      if (!UUID_RE.test(request.params.id)) return reply.code(404).send({ error: "not_found" });
+      const cid = principal.clinicianId;
+      const row = await readAsClinician(principal, (exec) => clinicStore.getByIdForClinician(request.params.id, cid, exec));
       if (!row) return reply.code(404).send({ error: "not_found" });
       await auditStore?.record({ actor: principal.clinicianId, action: "phi_read", entity: "clinic_screenings", entityId: row.id });
       return reply.code(200).send(clinicDetail(row));
@@ -1243,6 +1393,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     app.get<{ Params: { token: string } }>("/screening/:token", async (request, reply) => {
       const row = await clinicStore.getByToken(request.params.token);
       if (!row) return reply.code(404).send({ error: "not_found" });
+      if (screeningTokenExpired(row.status, row.createdAt)) return reply.code(410).send({ error: "token_expired" });
       // Dubois Five-Word Test spec: the 5 words to encode + their category cues, as full {en,es,fr,de}
       // sets for this screening's form; the client shows the active language. `words[i]` belongs to
       // `categories[i]`.
@@ -1260,6 +1411,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       const row = await clinicStore.getByToken(request.params.token);
       if (!row) return reply.code(404).send({ error: "not_found" });
       if (row.status === "completed") return reply.code(409).send({ error: "already_completed" });
+      if (screeningTokenExpired(row.status, row.createdAt)) return reply.code(410).send({ error: "token_expired" });
       const answers = (request.body ?? {}) as QuestionnaireAnswers;
       const band = row.patientDob ? ageBandFromDob(row.patientDob) : "below-55";
       const ageBand = band === "below-55" ? null : (band as AgeBand);

@@ -80,6 +80,7 @@ describe("intake + screening API (system-arch §4.1)", () => {
     // clinician on stage 1 alone — it requires a distinct confirmatory test.
     const stage1 = await app.inject({
       method: "POST",
+      headers: EMP_HEADERS,
       url: `/sessions/${sessionId}/result`,
       payload: { testPositive: true },
     });
@@ -90,6 +91,7 @@ describe("intake + screening API (system-arch §4.1)", () => {
     // Stage 2 (confirmatory positive): NOW it rule-ins to a clinician.
     const stage2 = await app.inject({
       method: "POST",
+      headers: EMP_HEADERS,
       url: `/sessions/${sessionId}/result`,
       payload: { testPositive: true, confirmatoryPositive: true },
     });
@@ -107,9 +109,10 @@ describe("intake + screening API (system-arch §4.1)", () => {
       body({ ageBand: "75-79", informant: "inf_concern", functional: "func_one", famhx: "famhx_yes" }),
     );
     const { sessionId } = intakeRes.json();
-    await app.inject({ method: "POST", url: `/sessions/${sessionId}/result`, payload: { testPositive: true } });
+    await app.inject({ method: "POST", headers: EMP_HEADERS, url: `/sessions/${sessionId}/result`, payload: { testPositive: true } });
     const stage2 = await app.inject({
       method: "POST",
+      headers: EMP_HEADERS,
       url: `/sessions/${sessionId}/result`,
       payload: { testPositive: true, confirmatoryPositive: false },
     });
@@ -131,6 +134,7 @@ describe("intake + screening API (system-arch §4.1)", () => {
 
     const res = await app.inject({
       method: "POST",
+      headers: EMP_HEADERS,
       url: `/sessions/${sessionId}/result`,
       payload: { testPositive: false },
     });
@@ -147,6 +151,7 @@ describe("intake + screening API (system-arch §4.1)", () => {
 
     const res = await app.inject({
       method: "POST",
+      headers: EMP_HEADERS,
       url: `/sessions/${sessionId}/result`,
       payload: { testPositive: false },
     });
@@ -161,22 +166,37 @@ describe("intake + screening API (system-arch §4.1)", () => {
     const intakeRes = await intake(app, body());
     const { sessionId } = intakeRes.json();
 
-    const pre = await app.inject({ method: "GET", url: `/sessions/${sessionId}` });
+    const pre = await app.inject({ method: "GET", headers: EMP_HEADERS, url: `/sessions/${sessionId}` });
     expect(pre.json().outcome).toBe("pre_test");
     expect(pre.json().status).toBe("awaiting_test");
 
     await app.inject({
       method: "POST",
+      headers: EMP_HEADERS,
       url: `/sessions/${sessionId}/result`,
       payload: { testPositive: true },
     });
-    const post = await app.inject({ method: "GET", url: `/sessions/${sessionId}` });
+    const post = await app.inject({ method: "GET", headers: EMP_HEADERS, url: `/sessions/${sessionId}` });
     expect(post.json().outcome).toBe("result");
     expect(post.json().tier).toBeTypeOf("number");
   });
 
   it("GET /sessions/:id 404s for an unknown session", async () => {
-    const res = await app.inject({ method: "GET", url: "/sessions/does-not-exist" });
+    const res = await app.inject({ method: "GET", headers: EMP_HEADERS, url: "/sessions/does-not-exist" });
     expect(res.statusCode).toBe(404);
+  });
+
+  it("/sessions/:id routes require an authenticated employee (no header -> 401)", async () => {
+    const intakeRes = await intake(app, body());
+    const { sessionId } = intakeRes.json();
+    // A session holds PHI: unauthenticated read/write must be refused, not served.
+    expect((await app.inject({ method: "GET", url: `/sessions/${sessionId}` })).statusCode).toBe(401);
+    expect((await app.inject({ method: "GET", url: `/sessions/${sessionId}/trace` })).statusCode).toBe(401);
+    expect(
+      (await app.inject({ method: "POST", url: `/sessions/${sessionId}/result`, payload: { testPositive: true } })).statusCode,
+    ).toBe(401);
+    expect(
+      (await app.inject({ method: "POST", url: `/sessions/${sessionId}/cognitive`, payload: {} })).statusCode,
+    ).toBe(401);
   });
 });

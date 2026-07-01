@@ -147,6 +147,10 @@ const app = buildApp({
     supabaseUrl: process.env.SUPABASE_URL,
     supabaseAnonKey: process.env.SUPABASE_ANON_KEY,
   },
+  // Abuse protection on for real deployments; HSTS when we're actually behind HTTPS (opt out with
+  // DISABLE_HSTS=1 for a plain-http local run).
+  rateLimit: true,
+  hsts: process.env.DISABLE_HSTS !== "1",
 });
 
 // Start the queue + register the decline worker (consumer side of §4.2).
