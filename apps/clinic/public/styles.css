@@ -574,3 +574,7 @@ button.cal__cell:not(.cal__cell--today):not(.cal__cell--sel):hover { background:
   .lh__pt { font: 500 12px var(--mono); margin-top: 6px; color: #333; }
   .dhead__actions, .trseg, .vchips { display: none !important; }
 }
+
+/* Recommendation reasons (rule-out decision support) */
+.reco__reasons { margin: 10px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font: 500 12px var(--sans); color: var(--text-muted); }
+.reco__reasons li { list-style: disc; }

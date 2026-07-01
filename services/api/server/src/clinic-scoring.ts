@@ -72,6 +72,40 @@ export interface QuestionnaireResult {
     band: "within" | "borderline" | "below";
   } | null;
   mood: { phq2: number; positive: boolean };
+  /**
+   * Decision support for the RULE-OUT goal (keep the worried-well out of the clinic safely). These
+   * are SUPPLEMENTARY and never change the deterministic tier — they explain it and shape the
+   * clinician recommendation. All thresholds/copy are PLACEHOLDERS pending clinical sign-off.
+   *
+   * moodLikelyExplanation: objective screen normal + high self-concern + a positive mood screen →
+   * the worry is more likely mood/anxiety-driven than dementia (the commonest worried-well profile).
+   * Uses PHQ-2 today; adding GAD-2 (anxiety) + a sleep item would sharpen it (sign-off needed).
+   */
+  moodLikelyExplanation: boolean;
+  /**
+   * (B) The worried-well signature: high self-concern but a normal objective screen and no informant
+   * concern — the discordance that distinguishes the worried-well from early dementia (which usually
+   * shows informant concern the patient downplays). Raises rule-out confidence. informantConcern is
+   * always false on a self-screen today; kept so informant input can flip it later.
+   */
+  worriedWell: { concernHigh: boolean; objectiveNormal: boolean; informantConcern: boolean; isPattern: boolean };
+  /**
+   * (C) Session validity. If the five words weren't reliably ENCODED (poor immediate cued recall) or
+   * a sensory confound (untreated hearing) is present, a "positive" delayed recall is uninterpretable
+   * — the safe action is a re-test, not a referral. Keeps test artifact out of the "invite in" bucket.
+   */
+  validity: { flags: string[]; quality: "ok" | "low" };
+  /**
+   * (A–C) Decision-oriented recommendation for the clinician's real question — does this person need to
+   * come in? Derived from the zone + the rule-out signals; does NOT change the tier. Mapping + copy are
+   * PLACEHOLDERS pending clinical sign-off.
+   *   retest           — uninterpretable/low-quality session; re-screen before deciding
+   *   reassure_monitor — normal screen; reassure + remote monitoring, no visit
+   *   reassure_mood    — normal screen, likely mood-driven; reassure re: dementia + offer mood support
+   *   primary_care     — some signal; primary-care first-line workup (bloods, meds, mood), not specialist
+   *   clinical_review  — warrants prompt in-person clinical review
+   */
+  recommendation: "retest" | "reassure_monitor" | "reassure_mood" | "primary_care" | "clinical_review";
   trace: ScreeningTrace;
 }
 
@@ -80,6 +114,9 @@ export interface QuestionnaireResult {
 const TOTAL_RECALL_POSITIVE_AT_MOST = 3;
 /** Delayed free recall at or above this is treated as intact memory (no concerning pattern). */
 const FREE_RECALL_INTACT_AT_LEAST = 4;
+/** Immediate cued recall (encoding) below this many of 5 means the words weren't reliably learned,
+ *  so a poor delayed recall is uninterpretable — flag the session low-quality (re-test). PLACEHOLDER. */
+const ENCODING_VALID_AT_LEAST = 4;
 
 /**
  * Animal (category) fluency norms — unique animals named in 60s. PLACEHOLDER table seeded from the
@@ -233,6 +270,31 @@ export function scoreQuestionnaire(
   const post = computePostTest(intake, testPositive);
   const trace = explainScreening(intake, { testPositive });
   const phq2 = (answers.phq2LittleInterest ?? 0) + (answers.phq2Down ?? 0);
+  const moodPositive = phq2 >= 3;
+
+  // (A) Mood-likely explanation: objective screen normal + high self-concern + positive mood screen.
+  const objectiveNormal = post.zone === "rule_out" && !testPositive;
+  const concernHigh = answers.memoryConcern === "mild" || answers.memoryConcern === "definite";
+  const moodLikelyExplanation = objectiveNormal && concernHigh && moodPositive;
+
+  // (B) Worried-well discordance: high concern, normal objective, no informant concern (self-screen).
+  const informantConcern = false; // self-screen has no informant; future informant input flips this
+  const worriedWell = { concernHigh, objectiveNormal, informantConcern, isPattern: concernHigh && objectiveNormal && !informantConcern };
+
+  // (C) Session validity: uninterpretable if encoding was poor or a sensory confound is present.
+  const validityFlags: string[] = [];
+  if (encoding < ENCODING_VALID_AT_LEAST) validityFlags.push("encoding_incomplete");
+  if (intake.hearing === "hearing_untreated") validityFlags.push("untreated_hearing");
+  const quality: "ok" | "low" = validityFlags.length ? "low" : "ok";
+  const validity = { flags: validityFlags, quality };
+
+  // (A–C) Decision-oriented recommendation (does this person need to come in?). Derived; not the tier.
+  let recommendation: QuestionnaireResult["recommendation"];
+  if (testPositive && quality === "low") recommendation = "retest";
+  else if (post.zone === "rule_out") recommendation = moodLikelyExplanation ? "reassure_mood" : "reassure_monitor";
+  else if (post.zone === "monitor") recommendation = "primary_care";
+  else recommendation = "clinical_review";
+
   return {
     tier: post.tier,
     zone: post.zone,
@@ -241,7 +303,11 @@ export function scoreQuestionnaire(
     testPositive,
     memory: { encoding, freeRecall, totalRecall, cuedRecovery, max: target.length, pattern },
     fluency,
-    mood: { phq2, positive: phq2 >= 3 },
+    mood: { phq2, positive: moodPositive },
+    moodLikelyExplanation,
+    worriedWell,
+    validity,
+    recommendation,
     trace,
   };
 }

@@ -1034,6 +1034,30 @@ function qaPanel(s) {
 
 // The analysis cards for a single screening (no patient header — reused by the single-screening view
 // and embedded under the patient timeline header).
+// Decision-oriented recommendation card (does this person need to come in?). Uses the engine's
+// `recommendation` + rule-out reasons when present; falls back to the tier-band action otherwise.
+function recoCard(r, b) {
+  const map = {
+    retest: "reco_retest", reassure_monitor: "reco_reassure_monitor", reassure_mood: "reco_reassure_mood",
+    primary_care: "reco_primary_care", clinical_review: "reco_clinical_review",
+  };
+  const clsMap = { retest: "some", reassure_monitor: "low", reassure_mood: "low", primary_care: "some", clinical_review: "elevated" };
+  const key = map[r.recommendation];
+  const cls = clsMap[r.recommendation] || b.cls;
+  const label = key ? t(key + "_t") : b.action;
+  const hint = key ? t(key + "_s") : t("detDecisionSupport");
+  const reasons = [];
+  if (r.moodLikelyExplanation) reasons.push(t("reasonMood"));
+  if (r.worriedWell && r.worriedWell.isPattern) reasons.push(t("reasonWorriedWell"));
+  if (r.validity && r.validity.quality === "low") reasons.push(t("reasonLowQuality"));
+  return `<div class="card reco reco--${cls}">
+    <div class="microlabel">${esc(t("detRecommend"))}</div>
+    <div class="reco__action">${esc(label)}</div>
+    <div class="reco__hint">${esc(hint)}</div>
+    ${reasons.length ? `<ul class="reco__reasons">${reasons.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+  </div>`;
+}
+
 function analysisCards(s) {
   const r = s.result || {};
   const b = bandOf(r.tier);
@@ -1083,11 +1107,7 @@ function analysisCards(s) {
       <div class="statrow statrow--auto" style="margin-top:14px">${tiles.join("")}</div>
     </div>
 
-    <div class="card reco reco--${b.cls}">
-      <div class="microlabel">${esc(t("detRecommend"))}</div>
-      <div class="reco__action">${esc(b.action)}</div>
-      <div class="reco__hint">${esc(t("detDecisionSupport"))}</div>
-    </div>
+    ${recoCard(r, b)}
 
     <div class="card est">
       <div class="est__fig">${gaugeArc(r.postTestProb, b.color)}</div>
