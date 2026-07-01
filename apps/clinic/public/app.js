@@ -915,13 +915,17 @@ function rangeCard(pt) {
   return `<div class="card">
     <div class="section">${esc(t("rangeTitle"))}</div>
     <p class="sub" style="margin-top:6px">${esc(t("rangeSub", { n: rr.count }))}</p>
+    <div class="rangebar__tags">
+      <span class="rangebar__tag rangebar__tag--min" style="left:${rr.min}%"><span class="mono" data-count="${rr.min}" data-count-suffix="%">0%</span></span>
+      <span class="rangebar__tag rangebar__tag--max" style="left:${rr.max}%"><span class="mono" data-count="${rr.max}" data-count-suffix="%">0%</span></span>
+    </div>
     <div class="rangebar">
       <div class="rangebar__fill" style="left:${rr.min}%;width:0;background:${color}" data-grow="w:${span}"></div>
     </div>
-    <div class="rangebar__labels">
-      <span class="mono"><span data-count="${rr.min}" data-count-suffix="%">0%</span></span>
+    <div class="rangebar__axis">
+      <span class="mono muted">0%</span>
       <span class="muted small">${esc(t("rangeLatestLbl"))} <span class="mono" data-count="${rr.latest}" data-count-suffix="%">0%</span></span>
-      <span class="mono"><span data-count="${rr.max}" data-count-suffix="%">0%</span></span>
+      <span class="mono muted">100%</span>
     </div>
   </div>`;
 }
