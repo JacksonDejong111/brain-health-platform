@@ -1468,6 +1468,7 @@ function startIdle() {
       const paint = () => { $("idleBody").textContent = t("idleWarnBody", { sec }); };
       paint();
       o.hidden = false;
+      const stay = $("idleStay"); if (stay) stay.focus(); // move focus into the alertdialog
       clearInterval(idleTick);
       idleTick = setInterval(() => { sec -= 1; if (sec > 0) paint(); else clearInterval(idleTick); }, 1000);
     },
@@ -1599,6 +1600,28 @@ if (ssoBtnEl) {
 $("logout").addEventListener("click", () => {
   logout();
   showSignin();
+});
+
+// --- Modal accessibility: Escape-to-close + focus-trap on whichever modal is open (WCAG 2.1.2/2.4.3) ---
+function openModalEl() {
+  return [modal, $("confirmModal"), $("intervalModal"), $("idleModal")].find((m) => m && !m.hidden) || null;
+}
+document.addEventListener("keydown", (e) => {
+  const m = openModalEl();
+  if (!m) return;
+  if (e.key === "Escape") {
+    const closer = m.querySelector("#modalCancel, #confirmCancel, #intervalCancel, #idleStay, #modalDone");
+    if (closer) closer.click();
+    else m.hidden = true;
+    e.preventDefault();
+  } else if (e.key === "Tab") {
+    const f = [...m.querySelectorAll("button, input, select, textarea, a[href]")].filter((el) => !el.hidden && el.offsetParent !== null);
+    if (!f.length) return;
+    const first = f[0];
+    const last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { last.focus(); e.preventDefault(); }
+    else if (!e.shiftKey && document.activeElement === last) { first.focus(); e.preventDefault(); }
+  }
 });
 
 async function init() {

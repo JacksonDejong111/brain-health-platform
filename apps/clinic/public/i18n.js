@@ -456,6 +456,8 @@ export function setLang(l) {
   if (STR[l]) {
     lang = l;
     localStorage.setItem("dp_lang", l);
+    // Keep the document language in sync for screen readers (WCAG 3.1.2).
+    if (typeof document !== "undefined") document.documentElement.lang = l;
   }
 }
 export function t(key, vars) {

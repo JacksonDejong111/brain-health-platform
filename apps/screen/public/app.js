@@ -125,23 +125,23 @@ function render() {
   }
   if (step.kind === "single") {
     const cur = state.answers[step.key];
-    body.innerHTML = head(step) + `<div class="opts">${step.options
-      .map((o) => `<button type="button" class="opt ${cur === o.v ? "opt--on" : ""}" data-pick="${esc(o.v)}">${esc(t(o.k))}</button>`)
+    body.innerHTML = head(step) + `<div class="opts" role="radiogroup" aria-label="${esc(t(step.titleKey))}">${step.options
+      .map((o) => `<button type="button" role="radio" aria-checked="${cur === o.v}" class="opt ${cur === o.v ? "opt--on" : ""}" data-pick="${esc(o.v)}">${esc(t(o.k))}</button>`)
       .join("")}</div>`;
     return;
   }
   if (step.kind === "scale") {
     const cur = state.answers[step.key];
-    body.innerHTML = head(step) + `<div class="opts">${SCALE
-      .map((o) => `<button type="button" class="opt ${cur === o.v ? "opt--on" : ""}" data-pick="${o.v}">${esc(t(o.k))}</button>`)
+    body.innerHTML = head(step) + `<div class="opts" role="radiogroup" aria-label="${esc(t(step.titleKey))}">${SCALE
+      .map((o) => `<button type="button" role="radio" aria-checked="${cur === o.v}" class="opt ${cur === o.v ? "opt--on" : ""}" data-pick="${o.v}">${esc(t(o.k))}</button>`)
       .join("")}</div>`;
     return;
   }
   if (step.kind === "multi") {
     const cur = state.answers[step.key] || [];
-    body.innerHTML = head(step) + `<div class="opts">${step.options
-      .map((o) => `<button type="button" class="opt ${cur.includes(o.v) ? "opt--on" : ""}" data-toggle="${esc(o.v)}">${esc(t(o.k))}</button>`)
-      .join("")}</div><button type="button" class="opt opt--none ${cur.length === 0 ? "opt--on" : ""}" data-none="1">${esc(t("none"))}</button>`;
+    body.innerHTML = head(step) + `<div class="opts" role="group" aria-label="${esc(t(step.titleKey))}">${step.options
+      .map((o) => `<button type="button" aria-pressed="${cur.includes(o.v)}" class="opt ${cur.includes(o.v) ? "opt--on" : ""}" data-toggle="${esc(o.v)}">${esc(t(o.k))}</button>`)
+      .join("")}</div><button type="button" aria-pressed="${cur.length === 0}" class="opt opt--none ${cur.length === 0 ? "opt--on" : ""}" data-none="1">${esc(t("none"))}</button>`;
     return;
   }
   if (step.kind === "number") {
@@ -155,7 +155,7 @@ function render() {
   if (step.kind === "fwtFree") {
     const w = state.answers.freeRecall;
     const inputs = [0, 1, 2, 3, 4]
-      .map((i) => `<input class="bigInput" data-free="${i}" placeholder="${esc(t("recallN", { n: i + 1 }))}" value="${esc(w[i] || "")}" autocomplete="off" />`)
+      .map((i) => `<input class="bigInput" data-free="${i}" aria-label="${esc(t("recallN", { n: i + 1 }))}" placeholder="${esc(t("recallN", { n: i + 1 }))}" value="${esc(w[i] || "")}" autocomplete="off" />`)
       .join("");
     body.innerHTML = head(step) + `<p class="lead">${esc(t("fwtFreeLead"))}</p><div class="recall">${inputs}<p class="muted small">${esc(t("fwtFreeHint"))}</p></div>`;
     return;
@@ -178,9 +178,9 @@ function renderFluency(body) {
   }
   body.innerHTML = `<h1 class="h1">${esc(t("fluencyTitle"))}</h1>
     <p class="lead">${esc(t("fluencyLead"))}</p>
-    <div class="timer"><span id="timerNum" class="timer__num">${FLUENCY_SECONDS}</span> <span class="timer__lbl">${esc(t("fluencySecondsLbl"))}</span></div>
-    <textarea id="fluencyBox" class="bigArea" placeholder="${esc(t("fluencyPlaceholder"))}" autocomplete="off"></textarea>
-    <p class="muted small" id="fluencyCount">${esc(t("fluencyCount", { n: 0 }))}</p>`;
+    <div class="timer" role="timer" aria-live="polite" aria-atomic="true"><span id="timerNum" class="timer__num">${FLUENCY_SECONDS}</span> <span class="timer__lbl">${esc(t("fluencySecondsLbl"))}</span></div>
+    <textarea id="fluencyBox" class="bigArea" aria-label="${esc(t("fluencyTitle"))}" placeholder="${esc(t("fluencyPlaceholder"))}" autocomplete="off"></textarea>
+    <p class="muted small" id="fluencyCount" aria-live="polite">${esc(t("fluencyCount", { n: 0 }))}</p>`;
   const box = $("fluencyBox");
   box.focus();
   box.addEventListener("input", () => {
@@ -271,6 +271,13 @@ $("stepBody").addEventListener("change", (e) => {
   }
 });
 
+// Move focus to the new step's heading so keyboard + screen-reader users are told the question
+// changed (WCAG 2.4.3). The fluency step manages its own focus (the timed textarea), so skip it.
+function focusHeading() {
+  if (STEPS[state.i].kind === "fluency") return;
+  const h = $("stepBody").querySelector("h1");
+  if (h) { h.setAttribute("tabindex", "-1"); h.focus(); }
+}
 function next() {
   captureCurrent();
   const step = STEPS[state.i];
@@ -278,6 +285,7 @@ function next() {
   if (state.i < STEPS.length - 1) {
     state.i++;
     render();
+    focusHeading();
   } else {
     submit();
   }
@@ -287,6 +295,7 @@ function back() {
   if (state.i > 0) {
     state.i--;
     render();
+    focusHeading();
   }
 }
 $("nextBtn").addEventListener("click", next);

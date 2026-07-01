@@ -558,3 +558,8 @@ button.cal__cell:not(.cal__cell--today):not(.cal__cell--sel):hover { background:
   .thead span:nth-child(3), .thead span:nth-child(4), .thead span:nth-child(6),
   .cell--detail, .trow .cell:nth-child(4), .cell--status { display: none; }
 }
+
+/* --- Accessibility (WCAG 2.1 AA) --- */
+:root { --text-faint: #6b7280; } /* raise faint-text contrast to ~4.8:1 on white */
+*:focus-visible { outline: 3px solid #4c8dff !important; outline-offset: 2px; border-radius: 3px; }
+@media (prefers-reduced-motion: reduce) { .anim-on .risk__fill, .risk__fill, .donut { transition: none !important; animation: none !important; } }

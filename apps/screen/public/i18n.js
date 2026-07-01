@@ -244,6 +244,8 @@ export function setLang(l) {
   if (STR[l]) {
     lang = l;
     localStorage.setItem("dp_lang", l);
+    // Keep the document language in sync so screen readers use the right pronunciation (WCAG 3.1.2).
+    if (typeof document !== "undefined") document.documentElement.lang = l;
   }
 }
 export function t(key, vars) {
@@ -251,9 +253,13 @@ export function t(key, vars) {
   if (vars) for (const k in vars) s = s.replace(`{${k}}`, vars[k]);
   return s;
 }
-// Apply translations to any element marked with data-i18n (static HTML).
+// Apply translations to any element marked with data-i18n / data-i18n-ph (static HTML).
 export function applyStatic(root = document) {
+  if (root === document) document.documentElement.lang = lang;
   root.querySelectorAll("[data-i18n]").forEach((el) => {
     el.textContent = t(el.getAttribute("data-i18n"));
+  });
+  root.querySelectorAll("[data-i18n-ph]").forEach((el) => {
+    el.setAttribute("placeholder", t(el.getAttribute("data-i18n-ph")));
   });
 }

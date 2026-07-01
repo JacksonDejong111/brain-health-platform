@@ -190,8 +190,8 @@
 
     <!-- New-screening modal -->
     <div id="modal" class="modal" hidden>
-      <div class="modal__card">
-        <h2 class="modal__title" data-i18n="modalTitle">New patient screening</h2>
+      <div class="modal__card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+        <h2 class="modal__title" id="modalTitle" data-i18n="modalTitle">New patient screening</h2>
         <form id="newForm" class="form">
           <label class="field"><span data-i18n="fldPatientName">Patient name or initials</span>
             <input id="patientLabel" type="text" required placeholder="e.g. J. Doe" /></label>
@@ -218,7 +218,7 @@
 
     <!-- Confirm-delete modal -->
     <div id="confirmModal" class="modal" hidden>
-      <div class="modal__card">
+      <div class="modal__card" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
         <h2 class="modal__title" id="confirmTitle" data-i18n="confirmDelTitle">Delete patients?</h2>
         <p class="muted" id="confirmBody">Are you sure you want to delete the selected patients? This can't be undone.</p>
         <div class="modal__actions">
@@ -230,7 +230,7 @@
 
     <!-- Retest-cadence override modal -->
     <div id="intervalModal" class="modal" hidden>
-      <div class="modal__card">
+      <div class="modal__card" role="dialog" aria-modal="true" aria-labelledby="intervalTitle">
         <h2 class="modal__title" id="intervalTitle" data-i18n="cadenceTitle">Next screening</h2>
         <p class="muted small" id="intervalSub"></p>
         <div class="ivopts" id="ivopts">
