@@ -337,12 +337,20 @@ function patientDetailPayload(patient: import("@dp/db").ClinicPatient, screening
     }
   }
 
+  // (D) Confident rule-out: >=2 completed visits, all cleared (tier 0), and no confirmed decline ->
+  // stable within-person. The strongest, safest reassurance ("stable over N screenings; keep
+  // monitoring remotely, no visit"). Threshold is a PLACEHOLDER pending clinical sign-off.
+  const completedTiers = completedAsc.map((b) => ((b.result ?? null) as ClinicResultShape | null)?.tier ?? null);
+  const stableRuleOut = completedTiers.length >= 2 && completedTiers.every((t) => t === 0) && !declineConfirmed;
+
   return {
     id: patient.id,
     label: patient.label,
     mrn: patient.mrn,
     dob: patient.dob,
     consentWithdrawnAt: patient.consentWithdrawnAt,
+    stableRuleOut,
+    stableCount: completedTiers.length,
     intervalOverride: patient.intervalDays,
     intervalDays: due.intervalDays,
     nextDue: due.nextDue,

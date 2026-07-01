@@ -325,4 +325,29 @@ describe("clinical product — register patient, screen by link, review analysis
     const outsider = (await app.inject({ method: "GET", url: "/clinic/patients", headers: clinician("clinician-outsider") })).json().patients;
     expect(outsider.some((x: { id: string }) => x.id === patientId)).toBe(false);
   });
+
+  it("flags a confident rule-out after repeat low-risk screenings (stable over time)", async () => {
+    const h = clinician("clinician-001");
+    const completeNegative = async (token: string) => {
+      const words = (await app.inject({ method: "GET", url: `/screening/${token}` })).json().words.en;
+      await app.inject({
+        method: "POST", url: `/screening/${token}`,
+        payload: {
+          sex: "F", educationYears: 16, memoryConcern: "none", familyHistory: "no", functionalDifficulty: "none",
+          conditions: [], hearing: "ok", phq2LittleInterest: 0, phq2Down: 0,
+          immediateCued: words, freeRecall: words, delayedCued: ["", "", "", "", ""], fluencyAnimals: ["dog", "cat", "cow"],
+          consent: { accepted: true }, lang: "en",
+        },
+      });
+    };
+    const reg = await app.inject({ method: "POST", url: "/clinic/screenings", headers: h, payload: { patientLabel: "Stable One", patientDob: "1958-01-01" } });
+    const { token, patientId } = reg.json();
+    await completeNegative(token);
+    const re = await app.inject({ method: "POST", url: `/clinic/patients/${patientId}/screen`, headers: h });
+    await completeNegative(re.json().token);
+
+    const detail = await app.inject({ method: "GET", url: `/clinic/patients/${patientId}`, headers: h });
+    expect(detail.json().stableCount).toBe(2);
+    expect(detail.json().stableRuleOut).toBe(true);
+  });
 });

@@ -578,3 +578,7 @@ button.cal__cell:not(.cal__cell--today):not(.cal__cell--sel):hover { background:
 /* Recommendation reasons (rule-out decision support) */
 .reco__reasons { margin: 10px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font: 500 12px var(--sans); color: var(--text-muted); }
 .reco__reasons li { list-style: disc; }
+
+/* (D) Confident rule-out (stable) banner */
+.stable { display: flex; gap: 12px; align-items: flex-start; border-left: 3px solid var(--risk-low); }
+.stable__ico { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--chip-done-bg); color: var(--risk-low); font-weight: 700; flex: none; }

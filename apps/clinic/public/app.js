@@ -933,6 +933,10 @@ function renderPatient() {
   const decline = pt.decline && pt.decline.confirmed
     ? `<div class="card caution"><span class="caution__ico" aria-hidden="true">!</span><div><div class="caution__t">${esc(t("declineTitle"))}</div><div class="caution__b">${esc(t(pt.decline.metric === "recall" ? "declineRecall" : "declineRisk"))}</div></div></div>`
     : "";
+  // (D) Confident rule-out banner: stable across screenings -> reassure, keep monitoring, no visit.
+  const stable = pt.stableRuleOut
+    ? `<div class="card stable"><span class="stable__ico" aria-hidden="true">✓</span><div><div class="caution__t">${esc(t("stableTitle"))}</div><div class="caution__b">${esc(t("stableBody", { n: pt.stableCount }))}</div></div></div>`
+    : "";
 
   // Visit selector chips (most recent first).
   const chips = completedDesc.map((s) =>
@@ -962,6 +966,7 @@ function renderPatient() {
       </div>
     </div>
 
+    ${stable}
     ${decline}
     ${trendCardHtml}
 
