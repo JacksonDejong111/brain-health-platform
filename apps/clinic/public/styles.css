@@ -274,7 +274,7 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .gaugearc { position: relative; width: 200px; max-width: 100%; }
 .gaugearc__svg { width: 100%; display: block; overflow: visible; }
 .gaugearc__track { fill: none; stroke: var(--risk-track); stroke-width: 11; stroke-linecap: round; }
-.gaugearc__val { fill: none; stroke-width: 11; stroke-linecap: round; stroke-dasharray: 100; transition: stroke-dashoffset 0.6s ease; }
+.gaugearc__val { fill: none; stroke-width: 11; stroke-linecap: round; stroke-dasharray: 100; transition: stroke-dashoffset 0.78s ease; }
 .gaugearc__center { position: absolute; left: 0; right: 0; bottom: 2px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .gauge__pct { font: 600 30px var(--mono); color: var(--text); }
 .gauge__cap { font: 600 10px var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-faint); }
@@ -521,9 +521,9 @@ button.cal__cell:not(.cal__cell--today):not(.cal__cell--sel):hover { background:
 
 /* Scroll-into-view animations (bars fill, donut reveals). Gated by .anim-on so search / language
    re-renders settle instantly without re-firing. Numbers count up via JS (data-count). */
-.anim-on .riskcell__fill, .anim-on .risk__fill { transition: width 0.7s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.anim-on .riskcell__fill, .anim-on .risk__fill { transition: width 0.91s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .donut[data-reveal] { opacity: 0; transform: scale(0.92); }
-.donut--anim { transition: opacity 0.5s ease, transform 0.55s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.donut--anim { transition: opacity 0.65s ease, transform 0.715s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .donut.is-in { opacity: 1; transform: scale(1); }
 @media (prefers-reduced-motion: reduce) { .donut[data-reveal] { opacity: 1; transform: none; } }
 

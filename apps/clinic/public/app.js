@@ -64,7 +64,7 @@ function runCount(el, instant) {
   const suf = el.getAttribute("data-count-suffix") || "";
   const fmt = (v) => `${pre}${v.toFixed(dec)}${suf}`;
   if (instant || target === 0) { el.textContent = fmt(target); return; }
-  const dur = 750;
+  const dur = 975; // count-up duration (30% slower than the original 750ms)
   const ease = (x) => 1 - Math.pow(1 - x, 3);
   let start = null;
   const step = (ts) => {
