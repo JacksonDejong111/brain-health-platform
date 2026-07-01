@@ -72,7 +72,10 @@ create or replace function app.clinician_in_org(p_org uuid) returns boolean
 
 -- Re-scope the clinic RLS: a clinician sees a row they created (clinician_id) OR any row in an
 -- organization they belong to (org sharing). Replaces the clinician-only policies from 0014.
+-- Drop BOTH the old 0014 name and this migration's own name so the whole set stays re-runnable
+-- (CREATE POLICY has no IF NOT EXISTS; the runner may re-apply this file during a tracking baseline).
 drop policy if exists clinic_screenings_clinician_own on clinic_screenings;
+drop policy if exists clinic_screenings_clinician_scope on clinic_screenings;
 create policy clinic_screenings_clinician_scope on clinic_screenings
   for select to app_clinician
   using (
@@ -81,6 +84,7 @@ create policy clinic_screenings_clinician_scope on clinic_screenings
   );
 
 drop policy if exists patients_clinician_own on patients;
+drop policy if exists patients_clinician_scope on patients;
 create policy patients_clinician_scope on patients
   for select to app_clinician
   using (
