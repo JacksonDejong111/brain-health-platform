@@ -350,7 +350,7 @@ function listBodyHtml() {
     items = items.filter((p) => patientDueDay(p) === calDayKey);
     const [yy, mm, dd] = calDayKey.split("-").map(Number);
     const label = new Date(yy, mm, dd).toLocaleDateString(getLang(), { weekday: "long", month: "short", day: "numeric" });
-    banner = `<div class="dayfilter"><span>${esc(t("dueOnDate", { date: label }))}</span><button class="linkbtn" type="button" data-cal-clear>${esc(t("clearFilter"))}</button></div>`;
+    banner = `<div class="dayfilter"><span>${esc(t("dueOnDate", { date: label }))}</span><button class="btn btn--ghost btn--sm" type="button" data-cal-clear>${esc(t("calBack"))}</button></div>`;
   }
   if (total === 0) return emptyCard(t("emptyNoneTitle"), t("emptyNoneBody"));
   if (items.length === 0) {
@@ -457,7 +457,10 @@ function renderList(animate = false) {
     <div class="wsmain">
       <div id="selbar" class="selbar" hidden>
         <span id="selcount" class="selbar__n"></span>
-        <button id="delBtn" class="btn btn--danger btn--sm" type="button">${esc(t("delSelected"))}</button>
+        <span class="selbar__actions">
+          <button id="cancelSelBtn" class="btn btn--ghost btn--sm" type="button">${esc(t("cancel"))}</button>
+          <button id="delBtn" class="btn btn--danger btn--sm" type="button">${esc(t("delSelected"))}</button>
+        </span>
       </div>
       ${listBodyHtml()}
     </div>
@@ -1440,6 +1443,7 @@ $("list").addEventListener("click", async (e) => {
   const calDay = e.target.closest("[data-cal-day]");
   if (calDay) { const k = calDay.getAttribute("data-cal-day"); calDayKey = calDayKey === k ? null : k; renderList(false); return; }
   if (e.target.closest("[data-cal-clear]")) { calDayKey = null; renderList(false); return; }
+  if (e.target.closest("#cancelSelBtn")) { selected.clear(); renderList(false); return; }
   if (e.target.closest("#delBtn")) return void openConfirmDelete();
   // Due badge -> cadence override modal.
   const iv = e.target.closest("[data-interval]");

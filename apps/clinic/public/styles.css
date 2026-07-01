@@ -582,3 +582,6 @@ button.cal__cell:not(.cal__cell--today):not(.cal__cell--sel):hover { background:
 /* (D) Confident rule-out (stable) banner */
 .stable { display: flex; gap: 12px; align-items: flex-start; border-left: 3px solid var(--risk-low); }
 .stable__ico { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--chip-done-bg); color: var(--risk-low); font-weight: 700; flex: none; }
+
+/* Selection-bar actions (cancel + delete) */
+.selbar__actions { display: flex; gap: 8px; align-items: center; }
