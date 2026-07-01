@@ -58,6 +58,7 @@ import {
   toIntake,
 } from "./schemas.js";
 import { type PrincipalVerifier, resolveVerifier } from "./auth.js";
+import { toFhirBundle, type FhirClient } from "./fhir.js";
 import { registerStaticClient } from "./static-client.js";
 import { seedDev } from "./dev-seed.js";
 import { InMemoryScreeningStore } from "./store.js";
@@ -141,6 +142,13 @@ export interface BuildAppOptions {
    */
   rateLimit?: boolean;
   hsts?: boolean;
+  /**
+   * Optional FHIR client for pushing a screening summary to a hospital EHR (constraint: we push a
+   * summary back into the record; we never ingest imaging/EEG). When unset, the FHIR EXPORT endpoint
+   * still works; only the push endpoint returns 503. server.ts wires an HttpFhirClient when
+   * FHIR_BASE_URL is set.
+   */
+  fhirClient?: FhirClient;
 }
 
 // Consent wording is versioned config (single source of truth; PLACEHOLDER pending legal
@@ -369,7 +377,7 @@ function scoredPayload(record: ScreeningRecord) {
 
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const store = options.store ?? new InMemoryScreeningStore();
-  const { monitoringStore, queue, db, llm, chatStore, consentStore, auditStore, referralStore, safetyStore, profileStore, speechStore, speechAnalytics, clientDir, employerClientDir, clinicianClientDir, demoClientDir, clinicClientDir, screenClientDir, clinicStore, fastTrackClinicianId } =
+  const { monitoringStore, queue, db, llm, chatStore, consentStore, auditStore, referralStore, safetyStore, profileStore, speechStore, speechAnalytics, clientDir, employerClientDir, clinicianClientDir, demoClientDir, clinicClientDir, screenClientDir, clinicStore, fastTrackClinicianId, fhirClient } =
     options;
   // Resolve the auth boundary once at boot. In production this THROWS unless a real JWT
   // secret is configured — the dev shim must never ship (firewall guarantee).
@@ -1295,6 +1303,43 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       if (!detail) return reply.code(404).send({ error: "not_found" });
       await auditStore?.record({ actor: principal.clinicianId, action: "phi_read", entity: "patients", entityId: request.params.id });
       return reply.code(200).send(patientDetailPayload(detail.patient, detail.screenings));
+    });
+
+    // FHIR export: the patient + their completed screenings as a FHIR R4 Bundle (Patient +
+    // DiagnosticReport + Observations). Lets a hospital ingest the screening summary into the EHR.
+    app.get<{ Params: { id: string } }>("/clinic/patients/:id/fhir", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "clinician" || !principal.clinicianId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      if (!UUID_RE.test(request.params.id)) return reply.code(404).send({ error: "not_found" });
+      const detail = await readAsClinician(principal, (exec) => clinicStore.getPatientDetail(request.params.id, exec));
+      if (!detail) return reply.code(404).send({ error: "not_found" });
+      const bundle = toFhirBundle(detail.patient, detail.screenings);
+      await auditStore?.record({ actor: principal.clinicianId, action: "phi_export", entity: "patients", entityId: request.params.id, detail: { format: "fhir" } });
+      return reply.code(200).header("content-type", "application/fhir+json").send(bundle);
+    });
+
+    // FHIR push: send the same bundle to the configured hospital FHIR server. Returns 503 when no
+    // FHIR endpoint is wired (the live SMART-on-FHIR launch is deferred; export above still works).
+    app.post<{ Params: { id: string } }>("/clinic/patients/:id/fhir/push", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "clinician" || !principal.clinicianId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      if (!UUID_RE.test(request.params.id)) return reply.code(404).send({ error: "not_found" });
+      if (!fhirClient) {
+        return reply.code(503).send({ error: "fhir_not_configured", detail: "No EHR/FHIR endpoint is configured. Set FHIR_BASE_URL to enable push." });
+      }
+      const detail = await readAsClinician(principal, (exec) => clinicStore.getPatientDetail(request.params.id, exec));
+      if (!detail) return reply.code(404).send({ error: "not_found" });
+      const bundle = toFhirBundle(detail.patient, detail.screenings);
+      const result = await fhirClient.pushBundle(bundle);
+      await auditStore?.record({
+        actor: principal.clinicianId, action: "phi_export", entity: "patients", entityId: request.params.id,
+        detail: { format: "fhir", pushed: result.ok, status: result.status },
+      });
+      return reply.code(result.ok ? 200 : 502).send({ ok: result.ok, status: result.status, detail: result.detail });
     });
 
     // Re-invite: mint a new screening link for an existing patient (joins their timeline).

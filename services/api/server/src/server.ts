@@ -24,6 +24,7 @@ import {
   type JobQueue,
 } from "@dp/db";
 import { HttpSpeechAnalyticsClient } from "./speech-client.js";
+import { HttpFhirClient } from "./fhir.js";
 import { getGovernanceConfig } from "@dp/config";
 import { AnthropicLlmClient, LlmSafetyClassifier, type LlmClient } from "@dp/conversation";
 import type { MonitoringStore, ScreeningStore } from "@dp/contracts";
@@ -151,6 +152,9 @@ const app = buildApp({
   // DISABLE_HSTS=1 for a plain-http local run).
   rateLimit: true,
   hsts: process.env.DISABLE_HSTS !== "1",
+  // EHR push: enabled when a hospital FHIR endpoint is configured (FHIR_BASE_URL, optional FHIR_TOKEN).
+  // Without it, the FHIR export endpoint still works; push returns 503.
+  fhirClient: process.env.FHIR_BASE_URL ? new HttpFhirClient(process.env.FHIR_BASE_URL, process.env.FHIR_TOKEN) : undefined,
 });
 
 // Start the queue + register the decline worker (consumer side of §4.2).

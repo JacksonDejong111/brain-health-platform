@@ -921,6 +921,7 @@ function renderPatient() {
         ${dueBadge(pt)}
         <button class="btn btn--ghost btn--sm" data-screen="${esc(pt.id)}" type="button">${esc(t("screenAgain"))}</button>
         <button class="btn btn--ghost btn--sm" data-print="1" type="button">${esc(t("printPdf"))}</button>
+        <button class="btn btn--ghost btn--sm" data-fhir="${esc(pt.id)}" type="button">${esc(t("exportFhir"))}</button>
       </div>
     </div>
 
@@ -1267,6 +1268,22 @@ $("search").addEventListener("input", (e) => {
 });
 $("detailBody").addEventListener("click", async (e) => {
   if (e.target.closest("[data-print]")) return void window.print();
+  // Export a FHIR bundle (Patient + DiagnosticReport + Observations) — download as .json.
+  const fhir = e.target.closest("[data-fhir]");
+  if (fhir) {
+    try {
+      const res = await api(`/clinic/patients/${encodeURIComponent(fhir.getAttribute("data-fhir"))}/fhir`);
+      if (!res.ok) return;
+      const blob = new Blob([JSON.stringify(await res.json(), null, 2)], { type: "application/fhir+json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `screening-fhir-${fhir.getAttribute("data-fhir")}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch { /* ignore */ }
+    return;
+  }
   // Switch which visit's analysis is shown.
   const visit = e.target.closest("[data-visit]");
   if (visit) { selectedVisitId = visit.getAttribute("data-visit"); renderPatient(); animateDetail(); return; }
