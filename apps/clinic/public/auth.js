@@ -91,6 +91,44 @@ export async function authHeaders() {
   return token ? { Authorization: `Bearer ${token}` } : null;
 }
 
+// ---- Enterprise SSO (Supabase-native SAML / OIDC) ----
+// Hospitals sign in through their own identity provider. Supabase resolves the IdP from the email
+// DOMAIN and returns a redirect URL; after the IdP authenticates the user it returns here with the
+// session in the URL hash (handled by sessionFromHash on load). Per-hospital IdP registration is a
+// Supabase config step (see docs/sso-setup.md) — no separate password store on our side.
+export async function ssoSignIn(email) {
+  const { supabaseUrl, supabaseAnonKey } = _config;
+  const domain = String(email || "").split("@")[1]?.trim().toLowerCase();
+  if (!domain) throw new Error("Enter your work email to sign in with SSO.");
+  const redirectTo = window.location.origin + window.location.pathname;
+  const res = await fetch(`${supabaseUrl}/auth/v1/sso`, {
+    method: "POST",
+    headers: { apikey: supabaseAnonKey, "content-type": "application/json" },
+    body: JSON.stringify({ domain, options: { redirectTo } }),
+  });
+  if (!res.ok) {
+    let msg = "Single sign-on isn't set up for that email domain. Contact your administrator.";
+    try { const e = await res.json(); msg = e.msg || e.error_description || e.error || msg; } catch { /* default */ }
+    throw new Error(msg);
+  }
+  const { url } = await res.json();
+  if (!url) throw new Error("Single sign-on could not be started. Contact your administrator.");
+  window.location.assign(url); // hand off to the IdP
+}
+
+// If this page loaded from an SSO/OAuth redirect, the session is in the URL hash. Store it and clean
+// the URL. (Recovery links are handled separately by recoveryToken(), so we ignore type=recovery.)
+export function sessionFromHash() {
+  const h = window.location.hash || "";
+  if (!h.includes("access_token=") || h.includes("type=recovery")) return false;
+  const p = new URLSearchParams(h.replace(/^#/, ""));
+  const access_token = p.get("access_token");
+  if (!access_token) return false;
+  storeSession({ access_token, refresh_token: p.get("refresh_token") || undefined, expires_in: Number(p.get("expires_in") || 3600) });
+  history.replaceState(null, "", window.location.pathname);
+  return true;
+}
+
 // ---- Inactivity auto-logout (shared clinical workstations must auto-lock) ----
 
 // Start an idle timer that locks the session after `idleMs` of no user activity, warning `warnMs`

@@ -5,6 +5,7 @@
 import {
   authHeaders, isLive, isLoggedIn, loadConfig, login, logout,
   requestPasswordReset, recoveryToken, setPassword, startIdleLogout,
+  ssoSignIn, sessionFromHash,
 } from "./auth.js";
 import { t, getLang, setLang, LANGS, applyStatic } from "./i18n.js";
 
@@ -1490,6 +1491,7 @@ function showSignin() {
   $("loginView").hidden = false;
   $("forgotView").hidden = true;
   $("forgotLink").hidden = !isLive();
+  { const s = $("ssoBtn"); if (s) s.hidden = !isLive(); } // enterprise SSO only in live mode
   $("email").focus();
 }
 function showApp() {
@@ -1580,6 +1582,18 @@ $("loginForm").addEventListener("submit", async (e) => {
   }
 });
 
+const ssoBtnEl = $("ssoBtn");
+if (ssoBtnEl) {
+  ssoBtnEl.addEventListener("click", async () => {
+    $("loginError").textContent = "";
+    try {
+      await ssoSignIn($("email").value.trim()); // redirects to the IdP on success
+    } catch (err) {
+      $("loginError").textContent = (err && err.message) || t("loginFailed");
+    }
+  });
+}
+
 $("logout").addEventListener("click", () => {
   logout();
   showSignin();
@@ -1594,6 +1608,11 @@ async function init() {
   const rec = recoveryToken();
   if (rec && isLive()) {
     showReset(rec);
+    return;
+  }
+  // Returning from an enterprise SSO redirect -> the session is in the URL hash.
+  if (isLive() && sessionFromHash()) {
+    showApp();
     return;
   }
   if (isLive()) {
