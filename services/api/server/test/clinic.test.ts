@@ -326,6 +326,25 @@ describe("clinical product — register patient, screen by link, review analysis
     expect(outsider.some((x: { id: string }) => x.id === patientId)).toBe(false);
   });
 
+  it("records the clinician's disposition (the labeled outcome) and scopes it to the org", async () => {
+    const h = clinician("clinician-001");
+    const reg = await app.inject({ method: "POST", url: "/clinic/screenings", headers: h, payload: { patientLabel: "Disp One" } });
+    const { patientId } = reg.json();
+
+    const bad = await app.inject({ method: "POST", url: `/clinic/patients/${patientId}/disposition`, headers: h, payload: { disposition: "maybe" } });
+    expect(bad.statusCode).toBe(400);
+
+    const ok = await app.inject({ method: "POST", url: `/clinic/patients/${patientId}/disposition`, headers: h, payload: { disposition: "reassured", note: "normal screen" } });
+    expect(ok.statusCode).toBe(200);
+    const detail = await app.inject({ method: "GET", url: `/clinic/patients/${patientId}`, headers: h });
+    expect(detail.json().disposition).toBe("reassured");
+    expect(detail.json().dispositionAt).toBeTruthy();
+
+    // A clinician outside the org can't set it.
+    const wrong = await app.inject({ method: "POST", url: `/clinic/patients/${patientId}/disposition`, headers: clinician("clinician-outsider"), payload: { disposition: "invited" } });
+    expect(wrong.statusCode).toBe(404);
+  });
+
   it("flags a confident rule-out after repeat low-risk screenings (stable over time)", async () => {
     const h = clinician("clinician-001");
     const completeNegative = async (token: string) => {

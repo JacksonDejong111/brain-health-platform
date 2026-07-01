@@ -349,6 +349,9 @@ function patientDetailPayload(patient: import("@dp/db").ClinicPatient, screening
     mrn: patient.mrn,
     dob: patient.dob,
     consentWithdrawnAt: patient.consentWithdrawnAt,
+    disposition: patient.disposition,
+    dispositionNote: patient.dispositionNote,
+    dispositionAt: patient.dispositionAt,
     stableRuleOut,
     stableCount: completedTiers.length,
     intervalOverride: patient.intervalDays,
@@ -1401,6 +1404,26 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       const ok = await clinicStore.withdrawConsent(request.params.id, orgId);
       if (!ok) return reply.code(404).send({ error: "not_found" }); // not in org, or already withdrawn
       await auditStore?.record({ actor: principal.clinicianId, action: "consent_withdraw", entity: "patients", entityId: request.params.id });
+      return reply.code(200).send({ ok: true });
+    });
+
+    // Record the clinician's disposition (the labeled outcome: reassured/kept out vs invited in).
+    // Feeds the visit-reduction metric + the calibration loop.
+    app.post<{ Params: { id: string }; Body: { disposition?: unknown; note?: unknown } }>("/clinic/patients/:id/disposition", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "clinician" || !principal.clinicianId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      if (!UUID_RE.test(request.params.id)) return reply.code(404).send({ error: "not_found" });
+      const b = request.body ?? {};
+      const disposition = b.disposition === "reassured" || b.disposition === "invited" ? b.disposition : null;
+      if (!disposition) return reply.code(400).send({ error: "invalid_disposition" });
+      const note = typeof b.note === "string" && b.note.trim() ? b.note.trim() : null;
+      const orgId = await clinicStore.getClinicianOrgId(principal.clinicianId);
+      if (!orgId) return reply.code(404).send({ error: "not_found" });
+      const ok = await clinicStore.setDisposition(request.params.id, orgId, principal.clinicianId, disposition, note);
+      if (!ok) return reply.code(404).send({ error: "not_found" });
+      await auditStore?.record({ actor: principal.clinicianId, action: "disposition", entity: "patients", entityId: request.params.id, detail: { disposition } });
       return reply.code(200).send({ ok: true });
     });
 

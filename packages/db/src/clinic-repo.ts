@@ -28,6 +28,10 @@ export interface ClinicPatient {
   archived: boolean;
   createdAt: string;
   consentWithdrawnAt: string | null; // GDPR: set when the patient withdraws consent (else null)
+  // Clinician disposition — the labeled outcome (reassured/kept out vs invited in). Null until recorded.
+  disposition: string | null;
+  dispositionNote: string | null;
+  dispositionAt: string | null;
 }
 
 /** A patient plus their latest screening + counts (for the dashboard list). */
@@ -241,6 +245,7 @@ export class PgClinicRepo {
         id: p.id, clinicianId: p.clinician_id, orgId: p.org_id, mrn: p.mrn, label: p.label, dob: p.dob,
         intervalDays: p.interval_days, archived: p.archived, createdAt: iso(p.created_at)!,
         consentWithdrawnAt: iso(p.consent_withdrawn_at),
+        disposition: p.disposition ?? null, dispositionNote: p.disposition_note ?? null, dispositionAt: iso(p.disposition_at),
       },
       screenings: scrs.map(mapRow),
     };
@@ -313,6 +318,17 @@ export class PgClinicRepo {
     return rows.map((r) => ({ id: r.id, clinicianId: r.clinician_id }));
   }
 
+  /** Record the clinician's disposition (reassured/invited) for a patient. Org-scoped. The labeled
+   *  outcome the calibration loop consumes + the visit-reduction metric. */
+  async setDisposition(patientId: string, orgId: string, clinicianId: string, disposition: string, note: string | null): Promise<boolean> {
+    const { rows } = await this.db.query<{ id: string }>(
+      `update patients set disposition = $3, disposition_note = $4, disposition_by = $5, disposition_at = now()
+        where id = $1 and org_id = $2 returning id`,
+      [patientId, orgId, disposition, note, clinicianId],
+    );
+    return rows.length > 0;
+  }
+
   /** Retention: delete completed screenings older than `before` in an org. Returns how many. */
   async purgeOldScreenings(orgId: string, before: string): Promise<number> {
     const { rows } = await this.db.query<{ id: string }>(
@@ -372,6 +388,9 @@ interface PatientRow {
   archived: boolean;
   created_at: string | Date;
   consent_withdrawn_at: string | Date | null;
+  disposition: string | null;
+  disposition_note: string | null;
+  disposition_at: string | Date | null;
 }
 
 const iso = (v: string | Date | null): string | null =>

@@ -960,6 +960,9 @@ function renderPatient() {
       </div>
       <div class="dhead__actions">
         ${dueBadge(pt)}
+        ${pt.disposition ? `<span class="chip ${pt.disposition === "reassured" ? "chip--done" : "chip--wait"}">${esc(t(pt.disposition === "reassured" ? "dispReassured" : "dispInvited"))}</span>` : ""}
+        <button class="btn btn--ghost btn--sm" data-disp="reassured" data-disp-id="${esc(pt.id)}" type="button">${esc(t("dispReassure"))}</button>
+        <button class="btn btn--primary btn--sm" data-disp="invited" data-disp-id="${esc(pt.id)}" type="button">${esc(t("dispInvite"))}</button>
         <button class="btn btn--ghost btn--sm" data-screen="${esc(pt.id)}" type="button">${esc(t("screenAgain"))}</button>
         <button class="btn btn--ghost btn--sm" data-print="1" type="button">${esc(t("printPdf"))}</button>
         <button class="btn btn--ghost btn--sm" data-fhir="${esc(pt.id)}" type="button">${esc(t("exportFhir"))}</button>
@@ -1332,6 +1335,19 @@ $("search").addEventListener("input", (e) => {
 });
 $("detailBody").addEventListener("click", async (e) => {
   if (e.target.closest("[data-print]")) return void window.print();
+  // Record the clinician's disposition (reassured / invited), then reload the patient.
+  const disp = e.target.closest("[data-disp]");
+  if (disp) {
+    const id = disp.getAttribute("data-disp-id");
+    const disposition = disp.getAttribute("data-disp");
+    try {
+      const res = await api(`/clinic/patients/${encodeURIComponent(id)}/disposition`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ disposition }),
+      });
+      if (res.ok) await showPatient(id);
+    } catch { /* ignore */ }
+    return;
+  }
   // Export a FHIR bundle (Patient + DiagnosticReport + Observations) — download as .json.
   const fhir = e.target.closest("[data-fhir]");
   if (fhir) {
