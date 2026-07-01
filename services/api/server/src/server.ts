@@ -152,6 +152,8 @@ const app = buildApp({
   // DISABLE_HSTS=1 for a plain-http local run).
   rateLimit: true,
   hsts: process.env.DISABLE_HSTS !== "1",
+  // Structured request logging (observability). Opt out with DISABLE_HTTP_LOG=1.
+  logger: process.env.DISABLE_HTTP_LOG !== "1",
   // EHR push: enabled when a hospital FHIR endpoint is configured (FHIR_BASE_URL, optional FHIR_TOKEN).
   // Without it, the FHIR export endpoint still works; push returns 503.
   fhirClient: process.env.FHIR_BASE_URL ? new HttpFhirClient(process.env.FHIR_BASE_URL, process.env.FHIR_TOKEN) : undefined,

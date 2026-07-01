@@ -142,6 +142,9 @@ export interface BuildAppOptions {
    */
   rateLimit?: boolean;
   hsts?: boolean;
+  /** Enable Fastify's structured (pino) request logging. Off by default so tests stay quiet;
+   *  server.ts turns it on in real deployments (observability). */
+  logger?: boolean;
   /**
    * Optional FHIR client for pushing a screening summary to a hospital EHR (constraint: we push a
    * summary back into the record; we never ingest imaging/EEG). When unset, the FHIR EXPORT endpoint
@@ -385,7 +388,15 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   // Resolve the auth boundary once at boot. In production this THROWS unless a real JWT
   // secret is configured — the dev shim must never ship (firewall guarantee).
   const verifyPrincipal: PrincipalVerifier = options.authVerifier ?? resolveVerifier();
-  const app = Fastify({ logger: false });
+  const app = Fastify({ logger: options.logger ?? false });
+
+  // Central error handler: log the full error server-side, return a generic body (no stack/detail
+  // leak to the client). Preserves explicit 4xx status codes; everything else is a 500.
+  app.setErrorHandler((err: Error & { statusCode?: number; code?: string }, request, reply) => {
+    request.log.error({ err }, "request_error");
+    const code = typeof err.statusCode === "number" && err.statusCode >= 400 && err.statusCode < 600 ? err.statusCode : 500;
+    reply.code(code).send({ error: code === 500 ? "internal_error" : err.code || "error" });
+  });
 
   // Security headers on every response (defense in depth; clickjacking + MIME-sniff + referrer
   // leakage). CSP is intentionally inline-tolerant: the dependency-free PWAs use inline styles and
@@ -445,7 +456,18 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     });
   }
 
-  app.get("/health", async () => ({ status: "ok" }));
+  // Health/readiness: checks the DB connection (not just liveness), so an orchestrator can tell a
+  // wedged instance from a healthy one.
+  app.get("/health", async (_request, reply) => {
+    if (db) {
+      try {
+        await db.query("select 1");
+      } catch {
+        return reply.code(503).send({ status: "degraded", db: "down" });
+      }
+    }
+    return { status: "ok", db: db ? "ok" : "n/a" };
+  });
 
   /**
    * GET /config — public client bootstrap. Lets the static PWAs discover where to
@@ -1499,6 +1521,29 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       if (!row) return reply.code(404).send({ error: "not_found" });
       await auditStore?.record({ actor: principal.clinicianId, action: "phi_read", entity: "clinic_screenings", entityId: row.id });
       return reply.code(200).send(clinicDetail(row));
+    });
+
+    // Clinician's own profile (display name / credentials / license) — server-side, keyed by token.
+    app.get("/me/clinician-profile", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "clinician" || !principal.clinicianId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      return reply.code(200).send({ profile: await clinicStore.getClinicianProfile(principal.clinicianId) });
+    });
+
+    app.post<{ Body: { displayName?: unknown; credentials?: unknown; licenseNo?: unknown } }>("/me/clinician-profile", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "clinician" || !principal.clinicianId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      const b = request.body ?? {};
+      const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+      await clinicStore.setClinicianProfile(principal.clinicianId, {
+        displayName: str(b.displayName), credentials: str(b.credentials), licenseNo: str(b.licenseNo),
+      });
+      await auditStore?.record({ actor: principal.clinicianId, action: "profile_update", entity: "clinician_profiles" });
+      return reply.code(200).send({ ok: true });
     });
 
     // --- Organization admin (org_admin role, scoped by the org_id claim) -----------------------

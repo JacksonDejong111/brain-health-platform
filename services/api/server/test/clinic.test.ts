@@ -294,6 +294,19 @@ describe("clinical product — register patient, screen by link, review analysis
     expect(matched[0].screeningCount).toBe(2);
   });
 
+  it("stores a clinician's profile server-side, scoped to the clinician", async () => {
+    const save = await app.inject({
+      method: "POST", url: "/me/clinician-profile", headers: clinician("clinician-001"),
+      payload: { displayName: "Dr. A. Smith", credentials: "MD", licenseNo: "LIC-1" },
+    });
+    expect(save.statusCode).toBe(200);
+    const get = await app.inject({ method: "GET", url: "/me/clinician-profile", headers: clinician("clinician-001") });
+    expect(get.json().profile).toMatchObject({ displayName: "Dr. A. Smith", credentials: "MD", licenseNo: "LIC-1" });
+    // A different clinician has their own (unset) profile — no leakage of the first's identity.
+    const other = await app.inject({ method: "GET", url: "/me/clinician-profile", headers: clinician("clinician-002") });
+    expect(other.json().profile).toBeNull();
+  });
+
   it("shares patients across clinicians in the same organization; excludes clinicians outside it", async () => {
     const a = clinician("clinician-shareA");
     const reg = await app.inject({

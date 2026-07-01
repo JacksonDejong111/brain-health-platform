@@ -102,6 +102,28 @@ export class PgClinicRepo {
     return rows.map((r) => r.clinician_id);
   }
 
+  /** A clinician's own profile (display name / credentials / license), or null if unset. */
+  async getClinicianProfile(clinicianId: string): Promise<{ displayName: string | null; credentials: string | null; licenseNo: string | null } | null> {
+    const { rows } = await this.db.query<{ display_name: string | null; credentials: string | null; license_no: string | null }>(
+      `select display_name, credentials, license_no from clinician_profiles where clinician_id = $1`,
+      [clinicianId],
+    );
+    const r = rows[0];
+    return r ? { displayName: r.display_name, credentials: r.credentials, licenseNo: r.license_no } : null;
+  }
+
+  /** Upsert a clinician's own profile. */
+  async setClinicianProfile(clinicianId: string, p: { displayName: string | null; credentials: string | null; licenseNo: string | null }): Promise<void> {
+    await this.db.query(
+      `insert into clinician_profiles (clinician_id, display_name, credentials, license_no, updated_at)
+         values ($1, $2, $3, $4, now())
+       on conflict (clinician_id) do update set
+         display_name = excluded.display_name, credentials = excluded.credentials,
+         license_no = excluded.license_no, updated_at = now()`,
+      [clinicianId, p.displayName, p.credentials, p.licenseNo],
+    );
+  }
+
   /** Add a clinician to an organization (org_admin provisioning). Idempotent. */
   async addClinicianToOrg(clinicianId: string, orgId: string): Promise<void> {
     await this.db.query(

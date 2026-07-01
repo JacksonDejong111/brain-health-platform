@@ -686,21 +686,42 @@ function renderReports(animate = false) {
   wireTrend();
 }
 
-// ---- Clinician profile (stored per-browser for now; see note in renderSettings) ----
-const PROFILE_DEFAULTS = {
-  fullName: "Dr. Elena Marsh",
-  credentials: "MD",
-  specialty: "Neurology — Memory Clinic",
-  department: "Cognitive Health Unit",
-  license: "",
-  phone: "",
-  email: "clinician@demo.co",
-};
+// ---- Clinician profile: identity (name/credentials/license) persisted SERVER-SIDE per clinician,
+// so a shared workstation shows the CURRENT clinician (not the last user). Extras (specialty/
+// department/phone/email) are cached in localStorage. Neutral defaults (no fake seed name). ----
+const PROFILE_DEFAULTS = { fullName: "", credentials: "", specialty: "", department: "", license: "", phone: "", email: "" };
+let profileCache = null;
 function loadProfile() {
-  try { return { ...PROFILE_DEFAULTS, ...JSON.parse(localStorage.getItem("dp_clinician_profile") || "{}") }; }
-  catch { return { ...PROFILE_DEFAULTS }; }
+  if (profileCache) return profileCache;
+  try { profileCache = { ...PROFILE_DEFAULTS, ...JSON.parse(localStorage.getItem("dp_clinician_profile") || "{}") }; }
+  catch { profileCache = { ...PROFILE_DEFAULTS }; }
+  return profileCache;
 }
-function saveProfile(p) { localStorage.setItem("dp_clinician_profile", JSON.stringify(p)); }
+// Rebuild identity from the server in live mode (per-clinician); merge non-identity extras from local.
+async function refreshProfile() {
+  if (!isLive()) { loadProfile(); return; }
+  const next = { ...PROFILE_DEFAULTS };
+  try {
+    const res = await api("/me/clinician-profile");
+    const p = res.ok ? (await res.json()).profile : null;
+    if (p) { next.fullName = p.displayName || ""; next.credentials = p.credentials || ""; next.license = p.licenseNo || ""; }
+  } catch { /* keep defaults */ }
+  try {
+    const local = JSON.parse(localStorage.getItem("dp_clinician_profile") || "{}");
+    next.specialty = local.specialty || ""; next.department = local.department || ""; next.phone = local.phone || ""; next.email = local.email || "";
+  } catch { /* ignore */ }
+  profileCache = next;
+}
+function saveProfile(p) {
+  profileCache = p;
+  localStorage.setItem("dp_clinician_profile", JSON.stringify(p));
+  if (isLive()) {
+    api("/me/clinician-profile", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ displayName: p.fullName, credentials: p.credentials, licenseNo: p.license }),
+    }).catch(() => {});
+  }
+}
 // Reflect the profile in the top bar (name + avatar initials).
 function applyProfile() {
   const p = loadProfile();
@@ -1512,6 +1533,8 @@ function showApp() {
   startIdle();
   // Record the login in the audit trail (best-effort; never blocks the UI).
   api("/me/session", { method: "POST" }).catch(() => {});
+  // Load this clinician's server-side profile so the top bar shows the CURRENT user (not the last).
+  refreshProfile().then(applyProfile).catch(() => {});
   void load();
 }
 function showReset(rec) {
