@@ -598,10 +598,5 @@ button.cal__cell:not(.cal__cell--today):not(.cal__cell--sel):hover { background:
 .rangebar__tags { position: relative; height: 18px; margin-top: 12px; }
 .rangebar__tag { position: absolute; font: 600 12px var(--mono); color: var(--text); white-space: nowrap; }
 .rangebar__tag--min { transform: translateX(0); }
-.rangebar__tag--max { transform: translateX(-100
-/* Risk-range value tags (sit at the yellow ends) + 0-100 axis */
-.rangebar__tags { position: relative; height: 18px; margin-top: 12px; }
-.rangebar__tag { position: absolute; font: 600 12px var(--mono); color: var(--text); white-space: nowrap; }
-.rangebar__tag--min { transform: translateX(0); }
 .rangebar__tag--max { transform: translateX(-100%); }
 .rangebar__axis { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
