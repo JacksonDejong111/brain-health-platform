@@ -25,7 +25,13 @@ insert into patients (id, clinician_id, label, dob, created_at)
   on conflict (id) do nothing;
 update clinic_screenings set patient_id = id where patient_id is null;
 
-alter table clinic_screenings
-  add constraint clinic_screenings_patient_fk foreign key (patient_id) references patients (id) on delete cascade;
+-- Guarded so the whole migration set stays re-runnable: ALTER TABLE ADD CONSTRAINT has no
+-- IF NOT EXISTS, and the runner re-applies every file, so add the FK only if it's not already there.
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'clinic_screenings_patient_fk') then
+    alter table clinic_screenings
+      add constraint clinic_screenings_patient_fk foreign key (patient_id) references patients (id) on delete cascade;
+  end if;
+end $$;
 alter table clinic_screenings alter column patient_id set not null;
 create index if not exists clinic_screenings_patient_idx on clinic_screenings (patient_id);
