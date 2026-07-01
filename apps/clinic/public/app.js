@@ -927,7 +927,6 @@ function rangeCard(pt) {
     <p class="sub" style="margin-top:6px">${esc(t("rangeSub", { n: rr.count }))}</p>
     <div class="rangebar">
       <div class="rangebar__fill" style="left:${rr.min}%;width:0;background:${color}" data-grow="w:${span}"></div>
-      <span class="rangebar__latest" style="left:${rr.latest}%" aria-hidden="true"></span>
     </div>
     <div class="rangebar__labels">
       <span class="mono"><span data-count="${rr.min}" data-count-suffix="%">0%</span></span>
