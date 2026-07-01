@@ -59,6 +59,7 @@ import {
 } from "./schemas.js";
 import { type PrincipalVerifier, resolveVerifier } from "./auth.js";
 import { toFhirBundle, type FhirClient } from "./fhir.js";
+import type { Notifier } from "./notify.js";
 import { registerStaticClient } from "./static-client.js";
 import { seedDev } from "./dev-seed.js";
 import { InMemoryScreeningStore } from "./store.js";
@@ -152,6 +153,12 @@ export interface BuildAppOptions {
    * FHIR_BASE_URL is set.
    */
   fhirClient?: FhirClient;
+  /**
+   * Optional notifier for patient invites + clinician alerts (screening completed, retest due).
+   * When unset, no messages are sent. server.ts wires an HttpNotifier when NOTIFY_WEBHOOK_URL is set;
+   * the hospital's gateway turns the webhook payload into email/SMS. Payloads carry IDs + a link only.
+   */
+  notifier?: Notifier;
 }
 
 // Consent wording is versioned config (single source of truth; PLACEHOLDER pending legal
@@ -383,7 +390,7 @@ function scoredPayload(record: ScreeningRecord) {
 
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const store = options.store ?? new InMemoryScreeningStore();
-  const { monitoringStore, queue, db, llm, chatStore, consentStore, auditStore, referralStore, safetyStore, profileStore, speechStore, speechAnalytics, clientDir, employerClientDir, clinicianClientDir, demoClientDir, clinicClientDir, screenClientDir, clinicStore, fastTrackClinicianId, fhirClient } =
+  const { monitoringStore, queue, db, llm, chatStore, consentStore, auditStore, referralStore, safetyStore, profileStore, speechStore, speechAnalytics, clientDir, employerClientDir, clinicianClientDir, demoClientDir, clinicClientDir, screenClientDir, clinicStore, fastTrackClinicianId, fhirClient, notifier } =
     options;
   // Resolve the auth boundary once at boot. In production this THROWS unless a real JWT
   // secret is configured — the dev shim must never ship (firewall guarantee).
@@ -1297,13 +1304,25 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       run: (exec?: TxClient) => Promise<T>,
     ): Promise<T> => (db ? withPrincipal(db, principal, (tx) => run(tx)) : run());
 
+    // Optionally deliver a screening link to a patient contact via the configured notifier (email/SMS
+    // gateway behind a webhook). The contact is transient — passed for delivery, never stored by us.
+    const maybeDeliverInvite = (deliverTo: unknown, path: string, row: { id: string; patientId: string }) => {
+      const to = typeof deliverTo === "string" && deliverTo.trim() ? deliverTo.trim() : null;
+      if (!notifier || !to) return;
+      notifier.notify({
+        kind: "invite", to, subject: "Your screening link",
+        body: "Your clinic has invited you to complete a short screening. Open your secure link to begin.",
+        meta: { path, token: path.split("token=")[1], screeningId: row.id, patientId: row.patientId },
+      }).catch(() => {});
+    };
+
     // Clinician creates a screening invite, gets a one-time patient link.
     app.post("/clinic/screenings", async (request, reply) => {
       const principal = await verifyPrincipal(request);
       if (!principal || principal.role !== "clinician" || !principal.clinicianId) {
         return reply.code(401).send({ error: "unauthenticated" });
       }
-      const body = (request.body ?? {}) as { patientLabel?: unknown; patientDob?: unknown; mrn?: unknown };
+      const body = (request.body ?? {}) as { patientLabel?: unknown; patientDob?: unknown; mrn?: unknown; deliverTo?: unknown };
       const patientLabel = typeof body.patientLabel === "string" ? body.patientLabel.trim() : "";
       if (!patientLabel) return reply.code(400).send({ error: "patient_label_required" });
       const patientDob = typeof body.patientDob === "string" && body.patientDob ? body.patientDob : null;
@@ -1314,7 +1333,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       const token = randomUUID().replace(/-/g, "");
       const row = await clinicStore.create({ clinicianId: principal.clinicianId, orgId, patientLabel, patientDob, mrn, token });
       await auditStore?.record({ actor: principal.clinicianId, action: "screening_create", entity: "clinic_screenings", entityId: row.id });
-      return reply.code(201).send({ id: row.id, patientId: row.patientId, token: row.token, path: `/screen?token=${row.token}` });
+      const path = `/screen?token=${row.token}`;
+      maybeDeliverInvite(body.deliverTo, path, row);
+      return reply.code(201).send({ id: row.id, patientId: row.patientId, token: row.token, path });
     });
 
     // Patients (own only), each with their latest screening + counts — the dashboard list.
@@ -1433,7 +1454,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       const row = await clinicStore.createScreeningForPatient(request.params.id, orgId, principal.clinicianId, token);
       if (!row) return reply.code(404).send({ error: "not_found" });
       await auditStore?.record({ actor: principal.clinicianId, action: "screening_create", entity: "clinic_screenings", entityId: row.id, detail: { reinvite: true } });
-      return reply.code(201).send({ id: row.id, patientId: row.patientId, token: row.token, path: `/screen?token=${row.token}` });
+      const path = `/screen?token=${row.token}`;
+      maybeDeliverInvite((request.body as { deliverTo?: unknown } | undefined)?.deliverTo, path, row);
+      return reply.code(201).send({ id: row.id, patientId: row.patientId, token: row.token, path });
     });
 
     // Set/clear a patient's retest-cadence override (interval in days, or null for the band default).
@@ -1665,6 +1688,14 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       const result = scoreQuestionnaire(answers, ageBand, row.token);
       await clinicStore.complete(request.params.token, answers, result, consentRecord);
       await auditStore?.record({ actor: "patient", action: "phi_write", entity: "clinic_screenings", entityId: row.id, detail: { via: "questionnaire", secondaryUse: consentRecord.secondaryUse } });
+      // Alert the care team that a screening completed (best-effort; IDs only, no PHI content).
+      if (notifier) {
+        notifier.notify({
+          kind: "screening_complete", subject: "Screening completed",
+          body: "A patient has completed their screening. Open the dashboard to review.",
+          meta: { screeningId: row.id, patientId: row.patientId, clinicianId: row.clinicianId, orgId: row.orgId },
+        }).catch(() => {});
+      }
       return reply.code(200).send({ ok: true });
     });
   }

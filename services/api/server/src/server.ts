@@ -25,6 +25,7 @@ import {
 } from "@dp/db";
 import { HttpSpeechAnalyticsClient } from "./speech-client.js";
 import { HttpFhirClient } from "./fhir.js";
+import { HttpNotifier } from "./notify.js";
 import { getGovernanceConfig } from "@dp/config";
 import { AnthropicLlmClient, LlmSafetyClassifier, type LlmClient } from "@dp/conversation";
 import type { MonitoringStore, ScreeningStore } from "@dp/contracts";
@@ -157,6 +158,9 @@ const app = buildApp({
   // EHR push: enabled when a hospital FHIR endpoint is configured (FHIR_BASE_URL, optional FHIR_TOKEN).
   // Without it, the FHIR export endpoint still works; push returns 503.
   fhirClient: process.env.FHIR_BASE_URL ? new HttpFhirClient(process.env.FHIR_BASE_URL, process.env.FHIR_TOKEN) : undefined,
+  // Notifications: patient invites + clinician alerts delivered to a hospital gateway via webhook.
+  // Without NOTIFY_WEBHOOK_URL, no messages are sent (copy-link invites still work).
+  notifier: process.env.NOTIFY_WEBHOOK_URL ? new HttpNotifier(process.env.NOTIFY_WEBHOOK_URL, process.env.NOTIFY_TOKEN) : undefined,
 });
 
 // Start the queue + register the decline worker (consumer side of §4.2).

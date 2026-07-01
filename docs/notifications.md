@@ -1,0 +1,31 @@
+# Notifications & invite delivery
+
+Patient invites and clinician alerts are delivered through a **pluggable notifier** — we don't bundle
+an email/SMS SDK. A hospital points `NOTIFY_WEBHOOK_URL` at their own gateway (which turns the payload
+into email/SMS on their side), or a custom `Notifier` is injected in code. When unset, nothing is sent
+and copy-link invites still work.
+
+## Payloads (no PHI content)
+
+`NotificationMessage` carries IDs + a link only — never screening answers/results — so a
+misconfigured webhook can't leak health data. Kinds:
+
+- `invite` — a patient screening link. `to` is the patient contact (transient; **never stored** by us).
+- `screening_complete` — the care team is alerted when a screening is submitted (`meta`: screening/patient/clinician/org ids).
+- `retest_due` — reserved for a scheduled retest-reminder job (not yet wired to a schedule).
+
+## Config
+
+- `NOTIFY_WEBHOOK_URL` — where messages are POSTed (`application/json`). `NOTIFY_TOKEN` — optional bearer.
+- The gateway is responsible for resolving `meta.token`/`meta.path` into an absolute link and for the
+  actual email/SMS transport and opt-out handling.
+
+## Sending an invite
+
+`POST /clinic/screenings` (and `/clinic/patients/:id/screen`) accept an optional `deliverTo` (email or
+phone). When a notifier is configured, the link is sent there; otherwise the clinician copies the link.
+
+## Deferred
+
+- A **scheduled retest-due reminder** (pg-boss job that scans `patients.interval_days` and emits
+  `retest_due`) — the signal is computed today but not yet pushed on a schedule.
