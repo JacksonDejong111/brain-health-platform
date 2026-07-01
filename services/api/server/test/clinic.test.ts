@@ -250,4 +250,46 @@ describe("clinical product — register patient, screen by link, review analysis
     const bad = await app.inject({ method: "GET", url: "/screening/does-not-exist" });
     expect(bad.statusCode).toBe(404);
   });
+
+  it("matches on MRN within an organization: re-registering the same MRN joins the SAME patient", async () => {
+    const h = clinician("clinician-001");
+    const first = await app.inject({
+      method: "POST", url: "/clinic/screenings", headers: h,
+      payload: { patientLabel: "A. Patient", patientDob: "1950-01-01", mrn: "MRN-100" },
+    });
+    expect(first.statusCode).toBe(201);
+    const patientId = first.json().patientId;
+
+    // Same MRN again -> matched to the existing patient (no duplicate), a second screening on their timeline.
+    const again = await app.inject({
+      method: "POST", url: "/clinic/screenings", headers: h,
+      payload: { patientLabel: "A. Patient (typo)", mrn: "MRN-100" },
+    });
+    expect(again.statusCode).toBe(201);
+    expect(again.json().patientId).toBe(patientId);
+
+    const patients = (await app.inject({ method: "GET", url: "/clinic/patients", headers: h })).json().patients;
+    const matched = patients.filter((x: { mrn: string | null }) => x.mrn === "MRN-100");
+    expect(matched).toHaveLength(1);
+    expect(matched[0].screeningCount).toBe(2);
+  });
+
+  it("shares patients across clinicians in the same organization; excludes clinicians outside it", async () => {
+    const a = clinician("clinician-shareA");
+    const reg = await app.inject({
+      method: "POST", url: "/clinic/screenings", headers: a,
+      payload: { patientLabel: "Shared One", mrn: "MRN-share" },
+    });
+    const patientId = reg.json().patientId;
+
+    // Add clinician-shareB to clinician-shareA's organization (service-connection insert).
+    const org = await db.query<{ org_id: string }>(`select org_id from clinician_org where clinician_id = 'clinician-shareA'`);
+    await db.query(`insert into clinician_org (clinician_id, org_id) values ('clinician-shareB', $1)`, [org.rows[0]!.org_id]);
+
+    // B (same org) sees A's patient; an outsider clinician does not.
+    const bSees = (await app.inject({ method: "GET", url: "/clinic/patients", headers: clinician("clinician-shareB") })).json().patients;
+    expect(bSees.some((x: { id: string }) => x.id === patientId)).toBe(true);
+    const outsider = (await app.inject({ method: "GET", url: "/clinic/patients", headers: clinician("clinician-outsider") })).json().patients;
+    expect(outsider.some((x: { id: string }) => x.id === patientId)).toBe(false);
+  });
 });

@@ -292,7 +292,7 @@ function rowHtml(p) {
     : `<span class="chip chip--wait">${esc(t("chipAwaiting"))}</span>`;
   return `<div class="trow trow--click" data-patient="${esc(p.id)}">
     <div class="cell cell--cbx"><label class="cbx"><input type="checkbox" data-select="${esc(p.id)}" ${sel ? "checked" : ""} aria-label="Select" /></label></div>
-    <div class="cell cell--patient"><div class="ptile">${initials(p.label)}</div><div class="pcol"><div class="pname">${esc(p.label)}</div><div class="psub">${esc(t("screeningsN", { n: p.screeningCount }))}</div></div></div>
+    <div class="cell cell--patient"><div class="ptile">${initials(p.label)}</div><div class="pcol"><div class="pname">${esc(p.label)}</div><div class="psub">${p.mrn ? esc(t("mrnLabel", { mrn: p.mrn })) + " · " : ""}${esc(t("screeningsN", { n: p.screeningCount }))}</div></div></div>
     <div class="cell cell--detail"><span class="detail-when">${lastScreened}</span></div>
     <div class="cell">${risk}</div>
     <div class="cell cell--due">${dueBadge(p)}</div>
@@ -336,7 +336,10 @@ function statsHtml() {
 function listBodyHtml() {
   const total = allPatients.length;
   const q = query.trim().toLowerCase();
-  let items = q ? allPatients.filter((p) => String(p.label || "").toLowerCase().includes(q)) : allPatients;
+  let items = q
+    ? allPatients.filter((p) =>
+        String(p.label || "").toLowerCase().includes(q) || String(p.mrn || "").toLowerCase().includes(q))
+    : allPatients;
   if (dueFilter === "due") items = items.filter((p) => p.dueStatus === "due_soon" || p.dueStatus === "overdue");
   let banner = "";
   if (calDayKey) {
@@ -911,7 +914,7 @@ function renderPatient() {
         <div class="ptile ptile--lg">${initials(pt.label)}</div>
         <div>
           <h1 class="h1">${esc(pt.label)}</h1>
-          <p class="dmeta">${esc(t("detBorn"))} ${fmtDate(pt.dob)} · ${esc(t("screeningsN", { n: pt.screeningCount }))}</p>
+          <p class="dmeta">${pt.mrn ? esc(t("mrnLabel", { mrn: pt.mrn })) + " · " : ""}${esc(t("detBorn"))} ${fmtDate(pt.dob)} · ${esc(t("screeningsN", { n: pt.screeningCount }))}</p>
         </div>
       </div>
       <div class="dhead__actions">
@@ -1193,12 +1196,13 @@ $("newForm").addEventListener("submit", async (e) => {
     if (!patientDob) { $("dobError").hidden = false; $("patientDob").focus(); return; }
   }
   $("dobError").hidden = true;
+  const mrn = $("patientMrn") ? $("patientMrn").value.trim() : "";
   $("modalCreate").disabled = true;
   try {
     const res = await api("/clinic/screenings", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ patientLabel, patientDob }),
+      body: JSON.stringify({ patientLabel, patientDob, mrn: mrn || undefined }),
     });
     if (!res.ok) throw new Error();
     const { path } = await res.json();

@@ -4,6 +4,7 @@ import type { DbClient, TxClient } from "./client.js";
 export interface ClinicScreening {
   id: string;
   clinicianId: string;
+  orgId: string | null;
   patientId: string;
   patientLabel: string;
   patientDob: string | null;
@@ -19,6 +20,8 @@ export interface ClinicScreening {
 export interface ClinicPatient {
   id: string;
   clinicianId: string;
+  orgId: string | null;
+  mrn: string | null; // medical record number — the hospital's patient identifier (unique per org)
   label: string;
   dob: string | null;
   intervalDays: number | null; // clinician override for retest cadence; null = band default
@@ -30,6 +33,7 @@ export interface ClinicPatient {
 export interface PatientSummary {
   id: string;
   label: string;
+  mrn: string | null;
   dob: string | null;
   intervalDays: number | null;
   createdAt: string;
@@ -50,58 +54,101 @@ export interface ScreeningBrief {
 }
 
 /**
- * Persistence for the clinical product. The tables are under RLS (migration 0014): the clinician
- * role can SELECT only its own rows; employer/employee get zero privilege. READ methods accept an
- * optional `exec` executor so callers can run them AS the clinician via `withPrincipal` — then the
- * data layer (RLS), not just the in-handler `clinician_id` filter, enforces scoping (defense in
- * depth). WRITE methods stay on the trusted service connection (SELECT-only grant model); the
- * patient step is gated by the unguessable token.
+ * Persistence for the clinical product. Patients belong to an ORGANIZATION (hospital/clinic);
+ * clinicians are members of an organization (clinician_org); a patient's MRN is unique within the
+ * organization and is the identity used for patient-matching. RLS (migration 0015) scopes reads to
+ * "rows I created OR rows in an org I belong to" — so READ methods take no explicit filter and rely
+ * on RLS (run them AS the clinician via withPrincipal). WRITE methods run on the trusted service
+ * connection and scope explicitly by organization. The patient step is gated by the unguessable token.
  */
 export class PgClinicRepo {
   constructor(private readonly db: DbClient) {}
 
-  /** Register a NEW patient and mint their first screening in one shot (1:1 to start). */
+  // --- Organization membership ---------------------------------------------------------------
+
+  /** The clinician's primary organization id, or null if they belong to none yet. */
+  async getClinicianOrgId(clinicianId: string, exec: TxClient = this.db): Promise<string | null> {
+    const { rows } = await exec.query<{ org_id: string }>(
+      `select org_id from clinician_org where clinician_id = $1 order by created_at asc limit 1`,
+      [clinicianId],
+    );
+    return rows[0]?.org_id ?? null;
+  }
+
+  /** Get the clinician's org, creating a personal organization + membership if they have none.
+   *  Lazy provisioning: a brand-new clinician gets their own org on first patient registration. */
+  async ensureClinicianOrgId(clinicianId: string): Promise<string> {
+    const existing = await this.getClinicianOrgId(clinicianId);
+    if (existing) return existing;
+    const org = await this.db.query<{ id: string }>(
+      `insert into organizations (name) values ($1) returning id`,
+      [`Clinic ${clinicianId}`],
+    );
+    const orgId = org.rows[0]!.id;
+    await this.db.query(
+      `insert into clinician_org (clinician_id, org_id) values ($1, $2) on conflict do nothing`,
+      [clinicianId, orgId],
+    );
+    return orgId;
+  }
+
+  // --- Registration (writes; service connection, org-scoped) ---------------------------------
+
+  /**
+   * Register a patient and mint their first screening. Patient-matching: if an MRN is given and a
+   * patient with that MRN already exists in the organization, a new screening is added to THAT
+   * patient (no duplicate) — the hospital-grade "match on MRN" behaviour. Otherwise a new patient
+   * is created.
+   */
   async create(input: {
     clinicianId: string;
+    orgId: string;
     patientLabel: string;
     patientDob: string | null;
+    mrn: string | null;
     token: string;
   }): Promise<ClinicScreening> {
+    if (input.mrn) {
+      const match = await this.db.query<{ id: string }>(
+        `select id from patients where org_id = $1 and mrn = $2 limit 1`,
+        [input.orgId, input.mrn],
+      );
+      if (match.rows[0]) {
+        const screening = await this.createScreeningForPatient(match.rows[0].id, input.orgId, input.clinicianId, input.token);
+        if (screening) return screening;
+      }
+    }
     const { rows } = await this.db.query<ClinicScreeningRow>(
       `with p as (
-         insert into patients (clinician_id, label, dob) values ($1, $2, $3) returning id
+         insert into patients (clinician_id, org_id, label, dob, mrn) values ($1, $5, $2, $3, $6) returning id
        )
-       insert into clinic_screenings (clinician_id, patient_label, patient_dob, token, patient_id)
-         select $1, $2, $3, $4, p.id from p
+       insert into clinic_screenings (clinician_id, org_id, patient_label, patient_dob, token, patient_id)
+         select $1, $5, $2, $3, $4, p.id from p
        returning *`,
-      [input.clinicianId, input.patientLabel, input.patientDob, input.token],
+      [input.clinicianId, input.patientLabel, input.patientDob, input.token, input.orgId, input.mrn],
     );
     return mapRow(rows[0]!);
   }
 
-  /** Re-invite: mint a new screening for an EXISTING patient (joins their timeline). Null if the
-   *  patient isn't this clinician's. */
-  async createScreeningForPatient(patientId: string, clinicianId: string, token: string): Promise<ClinicScreening | null> {
+  /** Re-invite: mint a new screening for an existing patient in the caller's organization (joins
+   *  their timeline). Null if the patient isn't in that org. */
+  async createScreeningForPatient(patientId: string, orgId: string, clinicianId: string, token: string): Promise<ClinicScreening | null> {
     const { rows } = await this.db.query<ClinicScreeningRow>(
-      `insert into clinic_screenings (clinician_id, patient_label, patient_dob, token, patient_id)
-         select p.clinician_id, p.label, p.dob, $3, p.id
-         from patients p where p.id = $1 and p.clinician_id = $2
+      `insert into clinic_screenings (clinician_id, org_id, patient_label, patient_dob, token, patient_id)
+         select $3, p.org_id, p.label, p.dob, $4, p.id
+         from patients p where p.id = $1 and p.org_id = $2
        returning *`,
-      [patientId, clinicianId, token],
+      [patientId, orgId, clinicianId, token],
     );
     return rows[0] ? mapRow(rows[0]) : null;
   }
 
-  /** Patients for the dashboard list, each with their latest screening + counts. */
-  async listPatientsByClinician(clinicianId: string, exec: TxClient = this.db): Promise<PatientSummary[]> {
-    const { rows: pats } = await exec.query<PatientRow>(
-      `select * from patients where clinician_id = $1 and archived = false`,
-      [clinicianId],
-    );
-    const { rows: scrs } = await exec.query<ClinicScreeningRow>(
-      `select * from clinic_screenings where clinician_id = $1`,
-      [clinicianId],
-    );
+  // --- Reads (rely on RLS org-scoping; run via withPrincipal) --------------------------------
+
+  /** Patients visible to the caller (RLS: created-by-me OR in-my-org), each with latest + counts. */
+  async listPatients(exec: TxClient = this.db): Promise<PatientSummary[]> {
+    const { rows: pats } = await exec.query<PatientRow>(`select * from patients where archived = false`);
+    const { rows: scrs } = await exec.query<ClinicScreeningRow>(`select * from clinic_screenings`);
     const byPatient = new Map<string, ClinicScreening[]>();
     for (const r of scrs) {
       const s = mapRow(r);
@@ -117,6 +164,7 @@ export class PgClinicRepo {
       return {
         id: p.id,
         label: p.label,
+        mrn: p.mrn,
         dob: p.dob,
         intervalDays: p.interval_days,
         createdAt: iso(p.created_at)!,
@@ -126,17 +174,13 @@ export class PgClinicRepo {
         latestCompleted: brief(list.find((s) => s.status === "completed")),
       } satisfies PatientSummary;
     });
-    // Most-recently-active patients first.
     const activity = (p: PatientSummary) => new Date(p.latest?.completedAt ?? p.latest?.createdAt ?? p.createdAt).getTime();
     return out.sort((a, b) => activity(b) - activity(a));
   }
 
-  /** A patient + their full screening timeline (oldest -> newest), scoped to the clinician. */
-  async getPatientDetail(patientId: string, clinicianId: string, exec: TxClient = this.db): Promise<{ patient: ClinicPatient; screenings: ClinicScreening[] } | null> {
-    const { rows: pats } = await exec.query<PatientRow>(
-      `select * from patients where id = $1 and clinician_id = $2`,
-      [patientId, clinicianId],
-    );
+  /** A patient + their full screening timeline (oldest -> newest). RLS scopes visibility. */
+  async getPatientDetail(patientId: string, exec: TxClient = this.db): Promise<{ patient: ClinicPatient; screenings: ClinicScreening[] } | null> {
+    const { rows: pats } = await exec.query<PatientRow>(`select * from patients where id = $1`, [patientId]);
     if (!pats[0]) return null;
     const p = pats[0];
     const { rows: scrs } = await exec.query<ClinicScreeningRow>(
@@ -144,57 +188,58 @@ export class PgClinicRepo {
       [patientId],
     );
     return {
-      patient: { id: p.id, clinicianId: p.clinician_id, label: p.label, dob: p.dob, intervalDays: p.interval_days, archived: p.archived, createdAt: iso(p.created_at)! },
+      patient: {
+        id: p.id, clinicianId: p.clinician_id, orgId: p.org_id, mrn: p.mrn, label: p.label, dob: p.dob,
+        intervalDays: p.interval_days, archived: p.archived, createdAt: iso(p.created_at)!,
+      },
       screenings: scrs.map(mapRow),
     };
   }
 
-  /** Set/clear a patient's retest-cadence override (null = use the band default). Scoped. */
-  async setPatientInterval(patientId: string, clinicianId: string, intervalDays: number | null): Promise<boolean> {
+  async listScreenings(exec: TxClient = this.db): Promise<ClinicScreening[]> {
+    const { rows } = await exec.query<ClinicScreeningRow>(`select * from clinic_screenings order by created_at desc`);
+    return rows.map(mapRow);
+  }
+
+  async getScreeningById(id: string, exec: TxClient = this.db): Promise<ClinicScreening | null> {
+    const { rows } = await exec.query<ClinicScreeningRow>(`select * from clinic_screenings where id = $1`, [id]);
+    return rows[0] ? mapRow(rows[0]) : null;
+  }
+
+  // --- Mutations (writes; service connection, org-scoped) ------------------------------------
+
+  /** Set/clear a patient's retest-cadence override, scoped to the caller's organization. */
+  async setPatientInterval(patientId: string, orgId: string, intervalDays: number | null): Promise<boolean> {
     const { rows } = await this.db.query<{ id: string }>(
-      `update patients set interval_days = $3 where id = $1 and clinician_id = $2 returning id`,
-      [patientId, clinicianId, intervalDays],
+      `update patients set interval_days = $3 where id = $1 and org_id = $2 returning id`,
+      [patientId, orgId, intervalDays],
     );
     return rows.length > 0;
   }
 
-  /** Delete patients (and their screenings, via ON DELETE CASCADE), scoped to the clinician. */
-  async deletePatientsByIdsForClinician(ids: string[], clinicianId: string): Promise<number> {
+  /** Delete patients (and their screenings, via cascade), scoped to the caller's organization. */
+  async deletePatientsByIdsForOrg(ids: string[], orgId: string): Promise<number> {
     if (!ids.length) return 0;
     const { rows } = await this.db.query<{ id: string }>(
-      `delete from patients where clinician_id = $1 and id = any($2::uuid[]) returning id`,
-      [clinicianId, ids],
+      `delete from patients where org_id = $1 and id = any($2::uuid[]) returning id`,
+      [orgId, ids],
     );
     return rows.length;
   }
 
-  async listByClinician(clinicianId: string, exec: TxClient = this.db): Promise<ClinicScreening[]> {
-    const { rows } = await exec.query<ClinicScreeningRow>(
-      `select * from clinic_screenings where clinician_id = $1 order by created_at desc`,
-      [clinicianId],
-    );
-    return rows.map(mapRow);
-  }
-
-  async getByIdForClinician(id: string, clinicianId: string, exec: TxClient = this.db): Promise<ClinicScreening | null> {
-    const { rows } = await exec.query<ClinicScreeningRow>(
-      `select * from clinic_screenings where id = $1 and clinician_id = $2`,
-      [id, clinicianId],
-    );
-    return rows[0] ? mapRow(rows[0]) : null;
-  }
-
-  /** Delete screenings by id, scoped to the clinician (rows owned by others are silently ignored). Returns how many were removed. */
-  async deleteByIdsForClinician(ids: string[], clinicianId: string): Promise<number> {
+  /** Delete screenings by id, scoped to the caller's organization. */
+  async deleteScreeningsByIdsForOrg(ids: string[], orgId: string): Promise<number> {
     if (!ids.length) return 0;
     const { rows } = await this.db.query<{ id: string }>(
-      `delete from clinic_screenings where clinician_id = $1 and id = any($2::uuid[]) returning id`,
-      [clinicianId, ids],
+      `delete from clinic_screenings where org_id = $1 and id = any($2::uuid[]) returning id`,
+      [orgId, ids],
     );
     return rows.length;
   }
 
-  /** Patient-side: load an open screening by its token (no clinician scoping — the token is the key). */
+  // --- Patient-side (token-gated; no clinician/org context) ----------------------------------
+
+  /** Load an open screening by its token (no clinician scoping — the token is the key). */
   async getByToken(token: string): Promise<ClinicScreening | null> {
     const { rows } = await this.db.query<ClinicScreeningRow>(
       `select * from clinic_screenings where token = $1`,
@@ -203,7 +248,7 @@ export class PgClinicRepo {
     return rows[0] ? mapRow(rows[0]) : null;
   }
 
-  /** Patient-side: record answers + the engine result and mark complete. */
+  /** Record answers + the engine result and mark complete. */
   async complete(token: string, answers: unknown, result: unknown): Promise<void> {
     await this.db.query(
       `update clinic_screenings
@@ -217,6 +262,7 @@ export class PgClinicRepo {
 interface ClinicScreeningRow {
   id: string;
   clinician_id: string;
+  org_id: string | null;
   patient_id: string;
   patient_label: string;
   patient_dob: string | null;
@@ -231,6 +277,8 @@ interface ClinicScreeningRow {
 interface PatientRow {
   id: string;
   clinician_id: string;
+  org_id: string | null;
+  mrn: string | null;
   label: string;
   dob: string | null;
   interval_days: number | null;
@@ -245,6 +293,7 @@ function mapRow(r: ClinicScreeningRow): ClinicScreening {
   return {
     id: r.id,
     clinicianId: r.clinician_id,
+    orgId: r.org_id,
     patientId: r.patient_id,
     patientLabel: r.patient_label,
     patientDob: r.patient_dob,

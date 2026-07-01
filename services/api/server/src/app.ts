@@ -245,6 +245,7 @@ function patientSummary(p: import("@dp/db").PatientSummary) {
   return {
     id: p.id,
     label: p.label,
+    mrn: p.mrn,
     dob: p.dob,
     intervalOverride: p.intervalDays,
     createdAt: p.createdAt,
@@ -277,7 +278,7 @@ function patientDetailPayload(patient: import("@dp/db").ClinicPatient, screening
   const latestCompleted = completedAsc[completedAsc.length - 1] ?? null;
 
   const summaryLike: import("@dp/db").PatientSummary = {
-    id: patient.id, label: patient.label, dob: patient.dob, intervalDays: patient.intervalDays,
+    id: patient.id, label: patient.label, mrn: patient.mrn, dob: patient.dob, intervalDays: patient.intervalDays,
     createdAt: patient.createdAt, screeningCount: briefs.length, completedCount: completedAsc.length,
     latest, latestCompleted,
   };
@@ -317,6 +318,7 @@ function patientDetailPayload(patient: import("@dp/db").ClinicPatient, screening
   return {
     id: patient.id,
     label: patient.label,
+    mrn: patient.mrn,
     dob: patient.dob,
     intervalOverride: patient.intervalDays,
     intervalDays: due.intervalDays,
@@ -1236,10 +1238,10 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
 
   // --- Clinical product: doctor registers a patient -> secure link -> patient screens before the visit ---
   if (clinicStore) {
-    // Clinic READS run AS the clinician so RLS (migration 0014) enforces clinician_id scoping at
-    // the DATA layer, layered on top of the explicit in-handler filter (defense in depth). When no
-    // db is wired (dev/in-memory), the repo falls back to its own connection. Writes stay on the
-    // trusted service connection (SELECT-only grant model).
+    // Clinic READS run AS the clinician so RLS (migration 0015) enforces org scoping at the DATA
+    // layer (a clinician sees rows they created OR rows in an org they belong to). When no db is
+    // wired (dev/in-memory), the repo falls back to its own connection. Writes stay on the trusted
+    // service connection and scope explicitly by the caller's organization.
     const readAsClinician = <T,>(
       principal: NonNullable<Awaited<ReturnType<typeof verifyPrincipal>>>,
       run: (exec?: TxClient) => Promise<T>,
@@ -1251,12 +1253,16 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       if (!principal || principal.role !== "clinician" || !principal.clinicianId) {
         return reply.code(401).send({ error: "unauthenticated" });
       }
-      const body = (request.body ?? {}) as { patientLabel?: unknown; patientDob?: unknown };
+      const body = (request.body ?? {}) as { patientLabel?: unknown; patientDob?: unknown; mrn?: unknown };
       const patientLabel = typeof body.patientLabel === "string" ? body.patientLabel.trim() : "";
       if (!patientLabel) return reply.code(400).send({ error: "patient_label_required" });
       const patientDob = typeof body.patientDob === "string" && body.patientDob ? body.patientDob : null;
+      const mrn = typeof body.mrn === "string" && body.mrn.trim() ? body.mrn.trim() : null;
+      // Resolve the clinician's organization (lazily provisioning a personal one on first use), so
+      // the patient is registered under an org and MRN uniqueness / patient-matching apply.
+      const orgId = await clinicStore.ensureClinicianOrgId(principal.clinicianId);
       const token = randomUUID().replace(/-/g, "");
-      const row = await clinicStore.create({ clinicianId: principal.clinicianId, patientLabel, patientDob, token });
+      const row = await clinicStore.create({ clinicianId: principal.clinicianId, orgId, patientLabel, patientDob, mrn, token });
       await auditStore?.record({ actor: principal.clinicianId, action: "screening_create", entity: "clinic_screenings", entityId: row.id });
       return reply.code(201).send({ id: row.id, patientId: row.patientId, token: row.token, path: `/screen?token=${row.token}` });
     });
@@ -1267,8 +1273,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       if (!principal || principal.role !== "clinician" || !principal.clinicianId) {
         return reply.code(401).send({ error: "unauthenticated" });
       }
-      const cid = principal.clinicianId;
-      const patients = await readAsClinician(principal, (exec) => clinicStore.listPatientsByClinician(cid, exec));
+      const patients = await readAsClinician(principal, (exec) => clinicStore.listPatients(exec));
       const exporting = (request.query as { export?: string } | undefined)?.export === "1";
       await auditStore?.record({
         actor: principal.clinicianId,
@@ -1286,8 +1291,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         return reply.code(401).send({ error: "unauthenticated" });
       }
       if (!UUID_RE.test(request.params.id)) return reply.code(404).send({ error: "not_found" });
-      const cid = principal.clinicianId;
-      const detail = await readAsClinician(principal, (exec) => clinicStore.getPatientDetail(request.params.id, cid, exec));
+      const detail = await readAsClinician(principal, (exec) => clinicStore.getPatientDetail(request.params.id, exec));
       if (!detail) return reply.code(404).send({ error: "not_found" });
       await auditStore?.record({ actor: principal.clinicianId, action: "phi_read", entity: "patients", entityId: request.params.id });
       return reply.code(200).send(patientDetailPayload(detail.patient, detail.screenings));
@@ -1300,8 +1304,10 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         return reply.code(401).send({ error: "unauthenticated" });
       }
       if (!UUID_RE.test(request.params.id)) return reply.code(404).send({ error: "not_found" });
+      const orgId = await clinicStore.getClinicianOrgId(principal.clinicianId);
+      if (!orgId) return reply.code(404).send({ error: "not_found" });
       const token = randomUUID().replace(/-/g, "");
-      const row = await clinicStore.createScreeningForPatient(request.params.id, principal.clinicianId, token);
+      const row = await clinicStore.createScreeningForPatient(request.params.id, orgId, principal.clinicianId, token);
       if (!row) return reply.code(404).send({ error: "not_found" });
       await auditStore?.record({ actor: principal.clinicianId, action: "screening_create", entity: "clinic_screenings", entityId: row.id, detail: { reinvite: true } });
       return reply.code(201).send({ id: row.id, patientId: row.patientId, token: row.token, path: `/screen?token=${row.token}` });
@@ -1317,7 +1323,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       const raw = (request.body ?? {}).intervalDays;
       const intervalDays = raw === null ? null : typeof raw === "number" && raw > 0 ? Math.round(raw) : undefined;
       if (intervalDays === undefined) return reply.code(400).send({ error: "invalid_interval" });
-      const ok = await clinicStore.setPatientInterval(request.params.id, principal.clinicianId, intervalDays);
+      const orgId = await clinicStore.getClinicianOrgId(principal.clinicianId);
+      if (!orgId) return reply.code(404).send({ error: "not_found" });
+      const ok = await clinicStore.setPatientInterval(request.params.id, orgId, intervalDays);
       if (!ok) return reply.code(404).send({ error: "not_found" });
       await auditStore?.record({ actor: principal.clinicianId, action: "phi_write", entity: "patients", entityId: request.params.id, detail: { intervalDays } });
       return reply.code(200).send({ ok: true });
@@ -1332,7 +1340,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       const raw = (request.body ?? {}).ids;
       const ids = Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string" && UUID_RE.test(x)) : [];
       if (!ids.length) return reply.code(400).send({ error: "no_ids" });
-      const deleted = await clinicStore.deletePatientsByIdsForClinician(ids, principal.clinicianId);
+      const orgId = await clinicStore.getClinicianOrgId(principal.clinicianId);
+      const deleted = orgId ? await clinicStore.deletePatientsByIdsForOrg(ids, orgId) : 0;
       await auditStore?.record({ actor: principal.clinicianId, action: "phi_delete", entity: "patients", detail: { requested: ids.length, deleted } });
       return reply.code(200).send({ deleted });
     });
@@ -1343,8 +1352,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       if (!principal || principal.role !== "clinician" || !principal.clinicianId) {
         return reply.code(401).send({ error: "unauthenticated" });
       }
-      const cid = principal.clinicianId;
-      const rows = await readAsClinician(principal, (exec) => clinicStore.listByClinician(cid, exec));
+      const rows = await readAsClinician(principal, (exec) => clinicStore.listScreenings(exec));
       const exporting = (request.query as { export?: string } | undefined)?.export === "1";
       await auditStore?.record({
         actor: principal.clinicianId,
@@ -1364,7 +1372,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       const raw = (request.body ?? {}).ids;
       const ids = Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string" && UUID_RE.test(x)) : [];
       if (!ids.length) return reply.code(400).send({ error: "no_ids" });
-      const deleted = await clinicStore.deleteByIdsForClinician(ids, principal.clinicianId);
+      const orgId = await clinicStore.getClinicianOrgId(principal.clinicianId);
+      const deleted = orgId ? await clinicStore.deleteScreeningsByIdsForOrg(ids, orgId) : 0;
       await auditStore?.record({
         actor: principal.clinicianId,
         action: "phi_delete",
@@ -1381,8 +1390,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         return reply.code(401).send({ error: "unauthenticated" });
       }
       if (!UUID_RE.test(request.params.id)) return reply.code(404).send({ error: "not_found" });
-      const cid = principal.clinicianId;
-      const row = await readAsClinician(principal, (exec) => clinicStore.getByIdForClinician(request.params.id, cid, exec));
+      const row = await readAsClinician(principal, (exec) => clinicStore.getScreeningById(request.params.id, exec));
       if (!row) return reply.code(404).send({ error: "not_found" });
       await auditStore?.record({ actor: principal.clinicianId, action: "phi_read", entity: "clinic_screenings", entityId: row.id });
       return reply.code(200).send(clinicDetail(row));
