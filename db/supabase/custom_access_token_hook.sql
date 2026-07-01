@@ -19,7 +19,8 @@
 --          || jsonb_build_object('app_role','employee',
 --                                'tenant_id','<tenant-uuid>')
 --    where id = '<auth-user-uuid>';
--- (employer_admin: app_role + tenant_id; clinician: app_role + clinician_id.)
+-- (employer_admin: app_role + tenant_id; clinician: app_role + clinician_id;
+--  org_admin: app_role + org_id — the organization whose audit/membership they administer.)
 
 create or replace function public.custom_access_token_hook(event jsonb)
 returns jsonb
@@ -45,6 +46,22 @@ begin
   if meta ? 'clinician_id' then
     claims := jsonb_set(claims, '{clinician_id}', meta -> 'clinician_id');
   end if;
+  if meta ? 'org_id' then
+    claims := jsonb_set(claims, '{org_id}', meta -> 'org_id');
+  end if;
+
+  -- ---- JIT provisioning template (SSO) — OPTIONAL, IdP-specific; commented out by default ----
+  -- When a hospital's IdP asserts group/role/org claims, you can map them to product claims here on
+  -- first login instead of setting app_metadata by hand. Adapt the source claim names to the IdP.
+  -- Example (uncomment + edit): treat an IdP "groups" array as the product role + org.
+  --   if not (meta ? 'app_role') and (event #> '{claims,groups}') ? 'vithas-clinician' then
+  --     claims := jsonb_set(claims, '{app_role}', '"clinician"');
+  --     claims := jsonb_set(claims, '{clinician_id}', to_jsonb(event ->> 'user_id'));
+  --     -- resolve org from the IdP's org/domain claim, e.g. a lookup table you maintain:
+  --     -- claims := jsonb_set(claims, '{org_id}', to_jsonb((select org_id from clinician_org ...)));
+  --   end if;
+  -- NOTE: prefer persisting the resolved values back to raw_app_meta_data from your admin backend so
+  -- the mapping is auditable + stable, rather than re-deriving from IdP claims on every token issue.
 
   return jsonb_set(event, '{claims}', claims);
 end;

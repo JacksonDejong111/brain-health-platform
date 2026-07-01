@@ -1641,6 +1641,27 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       return reply.code(200).send({ removed });
     });
 
+    // Retest-due reminders: digest of patients overdue for re-screening -> notifier (care-team alert,
+    // IDs only). Trigger on a schedule (a cron hitting this route, or a pg-boss job) — see docs.
+    app.post("/admin/retest-reminders", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "org_admin" || !principal.orgId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      // Fallback interval when a patient has no override (per-band due is shown in the dashboard).
+      const def = getMonitoringConfig().intervalDaysByBand.some;
+      const due = await clinicStore.listDuePatientsForOrg(principal.orgId, def);
+      if (due.length && notifier) {
+        notifier.notify({
+          kind: "retest_due", subject: "Patients due for re-screening",
+          body: `${due.length} patient(s) are due for re-screening.`,
+          meta: { orgId: principal.orgId, count: due.length, patientIds: due.map((d) => d.id) },
+        }).catch(() => {});
+      }
+      await auditStore?.record({ actor: principal.orgId, action: "retest_reminder", entity: "patients", detail: { due: due.length } });
+      return reply.code(200).send({ due: due.length });
+    });
+
     // Data-retention purge: delete completed screenings older than the configured retention period,
     // scoped to the admin's org. org_admin-triggered here; a scheduled job (pg-boss) can call the
     // same path. Audit is append-only and NOT purged.

@@ -5,6 +5,7 @@ import { buildApp } from "../src/index.js";
 import type { NotificationMessage, Notifier } from "../src/notify.js";
 
 const clinician = (id: string) => ({ "x-dp-claims": JSON.stringify({ role: "clinician", clinician_id: id }) });
+const orgAdmin = (orgId: string) => ({ "x-dp-claims": JSON.stringify({ role: "org_admin", org_id: orgId }) });
 
 describe("notifications — invite delivery + screening-complete alerts (pluggable, no PHI content)", () => {
   let app: FastifyInstance;
@@ -58,5 +59,29 @@ describe("notifications — invite delivery + screening-complete alerts (pluggab
     expect(done).toBeTruthy();
     expect(done?.meta?.clinicianId).toBe("clinician-001");
     expect(JSON.stringify(done)).not.toMatch(/answers|freeRecall|"result"/i);
+  });
+
+  it("retest-reminder digests patients overdue for re-screening to the notifier", async () => {
+    const create = await app.inject({ method: "POST", url: "/clinic/screenings", headers: clinician("clinician-001"), payload: { patientLabel: "Overdue" } });
+    const { token, patientId } = create.json();
+    const words = (await app.inject({ method: "GET", url: `/screening/${token}` })).json().words.en;
+    await app.inject({
+      method: "POST", url: `/screening/${token}`,
+      payload: {
+        sex: "F", educationYears: 12, memoryConcern: "none", familyHistory: "no", functionalDifficulty: "none",
+        conditions: [], hearing: "ok", phq2LittleInterest: 0, phq2Down: 0,
+        immediateCued: words, freeRecall: words, delayedCued: ["", "", "", "", ""], fluencyAnimals: ["dog", "cat", "cow"],
+        consent: { accepted: true }, lang: "en",
+      },
+    });
+    // Backdate the completed screening well beyond the default interval so the patient is overdue.
+    await db.query(`update clinic_screenings set completed_at = now() - interval '400 days', created_at = now() - interval '400 days' where patient_id = $1`, [patientId]);
+    const org = (await db.query<{ org_id: string }>(`select org_id from clinician_org where clinician_id = 'clinician-001'`)).rows[0]!.org_id;
+
+    const res = await app.inject({ method: "POST", url: "/admin/retest-reminders", headers: orgAdmin(org) });
+    expect(res.json().due).toBe(1);
+    const msg = sent.find((m) => m.kind === "retest_due");
+    expect(msg?.meta?.count).toBe(1);
+    expect(msg?.meta?.patientIds).toContain(patientId);
   });
 });

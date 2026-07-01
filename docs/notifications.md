@@ -25,7 +25,13 @@ misconfigured webhook can't leak health data. Kinds:
 `POST /clinic/screenings` (and `/clinic/patients/:id/screen`) accept an optional `deliverTo` (email or
 phone). When a notifier is configured, the link is sent there; otherwise the clinician copies the link.
 
-## Deferred
+## Retest-due reminders
 
-- A **scheduled retest-due reminder** (pg-boss job that scans `patients.interval_days` and emits
-  `retest_due`) — the signal is computed today but not yet pushed on a schedule.
+`POST /admin/retest-reminders` (org_admin) computes the org's patients whose latest completed
+screening is older than their retest interval (override `interval_days`, else the config default) and
+emits a single `retest_due` digest to the notifier (care-team alert — patient **IDs + count only**).
+
+**Scheduling** (the one remaining bit, quick to set up): point any scheduler at this endpoint on a
+daily cron — an external cron/uptime pinger with an org_admin token, a Supabase scheduled Edge
+Function, or a pg-boss `boss.schedule('retest-reminders', '0 8 * * *')` worker that calls the same
+code. No provider lock-in.

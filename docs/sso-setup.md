@@ -43,5 +43,7 @@ enrolment refuses logins. SSO users inherit their IdP's MFA; `aal2` reflects a v
 - Domain-based resolution assumes each hospital owns its email domain(s). For multi-IdP or
   IdP-initiated flows, Supabase also accepts a `provider_id`.
 - Just-in-time provisioning (auto-creating a clinician + org on first SSO login, mapping IdP group
-  claims → `clinician_id`/`org_id`) is a hook customization, not built here — flagged for the
-  per-customer onboarding.
+  claims → `clinician_id`/`org_id`) is IdP-specific. A **commented template** now ships in
+  `db/supabase/custom_access_token_hook.sql` showing where/how to map IdP group/org claims to the
+  product claims; adapt the source claim names per hospital and prefer persisting the resolved
+  values back to `app_metadata` (auditable) over re-deriving them on every token issue.

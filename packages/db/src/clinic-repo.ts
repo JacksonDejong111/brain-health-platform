@@ -297,6 +297,22 @@ export class PgClinicRepo {
     return rows.length > 0;
   }
 
+  /** Patients in an org whose latest completed screening is older than their retest interval
+   *  (override `interval_days`, else `defaultIntervalDays`). Drives retest-due reminders. */
+  async listDuePatientsForOrg(orgId: string, defaultIntervalDays: number): Promise<Array<{ id: string; clinicianId: string }>> {
+    const { rows } = await this.db.query<{ id: string; clinician_id: string }>(
+      `select p.id, p.clinician_id
+         from patients p
+        where p.org_id = $1 and p.archived = false
+          and (select max(coalesce(s.completed_at, s.created_at))
+                 from clinic_screenings s
+                where s.patient_id = p.id and s.status = 'completed')
+              < now() - (coalesce(p.interval_days, $2)::int * interval '1 day')`,
+      [orgId, defaultIntervalDays],
+    );
+    return rows.map((r) => ({ id: r.id, clinicianId: r.clinician_id }));
+  }
+
   /** Retention: delete completed screenings older than `before` in an org. Returns how many. */
   async purgeOldScreenings(orgId: string, before: string): Promise<number> {
     const { rows } = await this.db.query<{ id: string }>(
