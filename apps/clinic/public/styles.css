@@ -572,6 +572,9 @@ button.cal__cell:not(.cal__cell--today):not(.cal__cell--sel):hover { background:
   body { background: #fff !important; }
   .card, .panel, .dstat, .stat { border-color: #cfcabf !important; }
   .gaugearc__track, .gaugearc__val, .risk__fill, .riskband, .reco { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  /* Risk-range fill: the browser drops its (inline) risk-color background in print, leaving an
+     invisible bar. Force a solid black that actually prints (print-color-adjust:exact). */
+  .rangebar__fill { background: #000 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .dgrid { grid-template-columns: 260px 1fr !important; break-inside: avoid; }
   .dstat, .card { break-inside: avoid; }
   /* Denser, medical-document layout: tighter cards + gaps, no wasted vertical space. */
