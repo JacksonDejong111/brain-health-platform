@@ -44,6 +44,10 @@ conversational `/chat` surface.
 
 ## Transport & at-rest
 
-- TLS in transit everywhere; the DB connection **verifies the server certificate** by default
-  (`rejectUnauthorized: true` — audit H1). A CA bundle can be pinned via `PGSSL_CA`.
+- TLS in transit everywhere; the DB connection is **always encrypted**. Certificate-chain
+  verification is **opt-in**: managed poolers (Supabase Supavisor, Railway) present a cert that does not
+  chain to a public root, so verify-by-default is infeasible there. Harden by pinning the host CA via
+  `PGSSL_CA` (implies verification), or `PGSSL_STRICT=1` where the endpoint is publicly trusted. Absent
+  those, the connection is encrypted-but-unverified and the API logs a startup warning. (Revisits audit
+  H1: the original "verify by default" bricked the Supabase-pooler deploy.)
 - Encryption at rest is provided by Supabase managed Postgres.

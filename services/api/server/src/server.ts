@@ -88,12 +88,24 @@ async function buildWiring(): Promise<Wiring> {
   }
 
   if (url) {
+    const sslOn = process.env.DATABASE_SSL !== "false";
+    const dbCa = process.env.PGSSL_CA;
+    const dbStrict = process.env.PGSSL_STRICT === "1";
     const client: DbClient = createPgClient(url, {
-      ssl: process.env.DATABASE_SSL !== "false",
-      // Verify the DB server cert by default; only skip on an explicit, dangerous opt-out (dev/self-signed).
-      noVerify: process.env.PGSSL_NO_VERIFY === "1",
-      ca: process.env.PGSSL_CA,
+      ssl: sslOn,
+      // Chain verification is opt-in (Supabase/Railway poolers can't present a publicly-chainable cert).
+      // Enforced when a CA is pinned (PGSSL_CA) or PGSSL_STRICT=1; otherwise encrypted-but-unverified.
+      verify: dbStrict,
+      ca: dbCa,
     });
+    if (sslOn && !dbCa && !dbStrict) {
+      // eslint-disable-next-line no-console
+      console.warn(
+        "[@dp/api] DB TLS is ENCRYPTED but the server certificate is NOT verified. This is the working " +
+          "posture for the Supabase/Railway pooler. To harden (verify the chain), set PGSSL_CA to the " +
+          "host CA cert, or PGSSL_STRICT=1 if the endpoint presents a publicly-trusted certificate.",
+      );
+    }
     // The DATABASE_URL path does NOT auto-migrate. Fail with a clear message ONLY when the core schema
     // is genuinely absent (audit) — probed by table existence, NOT the schema_migrations tracking table.
     // A tracking-table check false-positives when the DB was migrated before tracking existed (empty

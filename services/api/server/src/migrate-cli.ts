@@ -29,14 +29,14 @@ if (!url) {
   process.exit(1);
 }
 
-// Verify the DB server cert by default (consistent with the API runtime). Managed hosts (Railway,
-// some Supabase configs) present a cert that doesn't chain to a public root — if you hit
-// "self-signed certificate in certificate chain", set PGSSL_NO_VERIFY=1 for this one-off admin run
-// (encrypted but unverified), or supply the host CA via PGSSL_CA.
+// TLS: encrypted always; chain verification is opt-in (consistent with the API runtime). Managed
+// poolers (Supabase/Railway) present a cert that doesn't chain to a public root, so verification is
+// OFF by default and would otherwise fail with "self-signed certificate in certificate chain". Pin the
+// host CA via PGSSL_CA (implies verify) or set PGSSL_STRICT=1 to enforce public-CA verification.
 const ssl = process.env.DATABASE_SSL !== "false";
 const db = createPgClient(url, {
   ssl,
-  noVerify: process.env.PGSSL_NO_VERIFY === "1",
+  verify: process.env.PGSSL_STRICT === "1",
   ca: process.env.PGSSL_CA,
 });
 
