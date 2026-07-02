@@ -30,6 +30,7 @@ export interface FullEvalReport {
       ruleInCut: number;
       cognitiveLr: { pos: number; neg: number };
       confirmatoryLr: { pos: number; neg: number };
+      speedLr: { pos: number; neg: number };
     };
   };
   crossSectional: CrossSectionalReport;
@@ -54,6 +55,7 @@ export function runFullEval(params: CohortParams = DEFAULT_PARAMS): FullEvalRepo
         ruleInCut: config.zones.RULE_IN_CUT,
         cognitiveLr: config.lr.mini_cog.dementia!,
         confirmatoryLr: config.confirmatory.lr.dementia,
+        speedLr: config.fusion.lr_speed,
       },
     },
     crossSectional,

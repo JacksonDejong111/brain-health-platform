@@ -14,6 +14,11 @@
         "sens": 0.85,
         "spec": 0.9
       },
+      "speed": {
+        "sens": 0.6,
+        "spec": 0.72,
+        "coverage": 1
+      },
       "correlation": 0,
       "labelNoise": 0
     },
@@ -28,169 +33,173 @@
       "confirmatoryLr": {
         "pos": 9,
         "neg": 0.2
+      },
+      "speedLr": {
+        "pos": 2,
+        "neg": 0.7
       }
     }
   },
   "crossSectional": {
     "n": 20000,
-    "observedPrevalence": 0.035,
-    "aucStage1": 0.9605,
+    "observedPrevalence": 0.0378,
+    "aucStage1": 0.9594,
     "roc": [
       {
         "fpr": 1,
         "tpr": 1
       },
       {
-        "fpr": 0.1643,
-        "tpr": 0.9329
+        "fpr": 0.1769,
+        "tpr": 0.943
       },
       {
-        "fpr": 0.1258,
-        "tpr": 0.9
+        "fpr": 0.1251,
+        "tpr": 0.9086
       },
       {
-        "fpr": 0.1018,
-        "tpr": 0.8814
+        "fpr": 0.1017,
+        "tpr": 0.8821
       },
       {
-        "fpr": 0.0903,
-        "tpr": 0.8557
+        "fpr": 0.0836,
+        "tpr": 0.8755
       },
       {
-        "fpr": 0.0817,
-        "tpr": 0.8443
+        "fpr": 0.0738,
+        "tpr": 0.8543
       },
       {
-        "fpr": 0.0717,
-        "tpr": 0.8357
+        "fpr": 0.0637,
+        "tpr": 0.845
       },
       {
-        "fpr": 0.0635,
-        "tpr": 0.8243
+        "fpr": 0.0561,
+        "tpr": 0.8278
       },
       {
-        "fpr": 0.055,
-        "tpr": 0.8171
+        "fpr": 0.0481,
+        "tpr": 0.8132
       },
       {
-        "fpr": 0.0504,
-        "tpr": 0.8057
+        "fpr": 0.0432,
+        "tpr": 0.804
       },
       {
-        "fpr": 0.0438,
-        "tpr": 0.7629
+        "fpr": 0.0377,
+        "tpr": 0.7894
       },
       {
-        "fpr": 0.0394,
-        "tpr": 0.7543
+        "fpr": 0.0333,
+        "tpr": 0.7828
       },
       {
-        "fpr": 0.0372,
-        "tpr": 0.7486
+        "fpr": 0.0292,
+        "tpr": 0.7669
       },
       {
-        "fpr": 0.0299,
-        "tpr": 0.7271
+        "fpr": 0.026,
+        "tpr": 0.7391
       },
       {
-        "fpr": 0.0285,
-        "tpr": 0.7186
+        "fpr": 0.0239,
+        "tpr": 0.7338
       },
       {
-        "fpr": 0.0246,
-        "tpr": 0.7029
+        "fpr": 0.0192,
+        "tpr": 0.7086
       },
       {
-        "fpr": 0.023,
-        "tpr": 0.6657
+        "fpr": 0.0165,
+        "tpr": 0.6967
       },
       {
-        "fpr": 0.0197,
-        "tpr": 0.66
+        "fpr": 0.014,
+        "tpr": 0.6821
       },
       {
-        "fpr": 0.017,
-        "tpr": 0.6429
+        "fpr": 0.0128,
+        "tpr": 0.653
       },
       {
-        "fpr": 0.015,
-        "tpr": 0.6343
+        "fpr": 0.0109,
+        "tpr": 0.6265
       },
       {
-        "fpr": 0.0137,
-        "tpr": 0.6143
+        "fpr": 0.0095,
+        "tpr": 0.6026
       },
       {
-        "fpr": 0.0116,
-        "tpr": 0.6
+        "fpr": 0.0085,
+        "tpr": 0.5907
       },
       {
-        "fpr": 0.0091,
-        "tpr": 0.5171
+        "fpr": 0.0067,
+        "tpr": 0.5762
       },
       {
-        "fpr": 0.0084,
-        "tpr": 0.51
+        "fpr": 0.0059,
+        "tpr": 0.5325
       },
       {
-        "fpr": 0.0074,
-        "tpr": 0.4943
+        "fpr": 0.0047,
+        "tpr": 0.4874
       },
       {
-        "fpr": 0.0062,
-        "tpr": 0.4657
+        "fpr": 0.0043,
+        "tpr": 0.4795
       },
       {
-        "fpr": 0.0054,
-        "tpr": 0.45
-      },
-      {
-        "fpr": 0.0045,
-        "tpr": 0.3957
-      },
-      {
-        "fpr": 0.004,
-        "tpr": 0.3757
+        "fpr": 0.0035,
+        "tpr": 0.457
       },
       {
         "fpr": 0.0031,
-        "tpr": 0.3614
+        "tpr": 0.4397
       },
       {
-        "fpr": 0.0027,
-        "tpr": 0.3429
+        "fpr": 0.0026,
+        "tpr": 0.3921
       },
       {
         "fpr": 0.0021,
-        "tpr": 0.3271
+        "tpr": 0.3589
       },
       {
-        "fpr": 0.0013,
-        "tpr": 0.2414
+        "fpr": 0.0016,
+        "tpr": 0.3483
+      },
+      {
+        "fpr": 0.0014,
+        "tpr": 0.3325
       },
       {
         "fpr": 0.0011,
-        "tpr": 0.2243
+        "tpr": 0.3179
       },
       {
-        "fpr": 0.0006,
-        "tpr": 0.2014
-      },
-      {
-        "fpr": 0.0006,
-        "tpr": 0.1171
+        "fpr": 0.0008,
+        "tpr": 0.2252
       },
       {
         "fpr": 0.0003,
-        "tpr": 0.1114
+        "tpr": 0.2066
       },
       {
-        "fpr": 0.0001,
-        "tpr": 0.0943
+        "fpr": 0.0002,
+        "tpr": 0.1868
+      },
+      {
+        "fpr": 0.0002,
+        "tpr": 0.1311
       },
       {
         "fpr": 0,
-        "tpr": 0.0643
+        "tpr": 0.1166
+      },
+      {
+        "fpr": 0,
+        "tpr": 0.0742
       },
       {
         "fpr": 0,
@@ -202,41 +211,48 @@
       }
     ],
     "clinicianReferral": {
-      "tp": 470,
-      "fp": 72,
-      "tn": 19228,
-      "fn": 230,
+      "tp": 516,
+      "fp": 73,
+      "tn": 19172,
+      "fn": 239,
       "n": 20000,
-      "prevalence": 0.035,
-      "sensitivity": 0.6714,
-      "specificity": 0.9963,
-      "ppv": 0.8672,
-      "npv": 0.9882
+      "prevalence": 0.0378,
+      "sensitivity": 0.6834,
+      "specificity": 0.9962,
+      "ppv": 0.8761,
+      "npv": 0.9877
     },
     "anyEscalation": {
-      "tp": 599,
-      "fp": 1743,
-      "tn": 17557,
-      "fn": 101,
+      "tp": 661,
+      "fp": 1609,
+      "tn": 17636,
+      "fn": 94,
       "n": 20000,
-      "prevalence": 0.035,
-      "sensitivity": 0.8557,
-      "specificity": 0.9097,
-      "ppv": 0.2558,
-      "npv": 0.9943
+      "prevalence": 0.0378,
+      "sensitivity": 0.8755,
+      "specificity": 0.9164,
+      "ppv": 0.2912,
+      "npv": 0.9947
     },
-    "missedCaseRate": 0.1443,
+    "missedCaseRate": 0.1245,
     "funnel": {
-      "ruleOut": 17658,
-      "monitorDirect": 1100,
-      "needsConfirmation": 1242,
-      "confirmedClinician": 542,
-      "confirmBackToMonitor": 700
+      "ruleOut": 17730,
+      "monitorDirect": 1129,
+      "needsConfirmation": 1141,
+      "confirmedClinician": 589,
+      "confirmBackToMonitor": 552
     },
     "visitReduction": {
-      "clearedFraction": 0.8829,
-      "sentToStage2Fraction": 0.0621,
-      "clinicianFraction": 0.0271
+      "clearedFraction": 0.8865,
+      "sentToStage2Fraction": 0.0571,
+      "clinicianFraction": 0.0295
+    },
+    "speedSignal": {
+      "coverage": 1,
+      "posRateCases": 0.5974,
+      "posRateControls": 0.2785,
+      "impliedLrPos": 2.15,
+      "impliedLrNeg": 0.56
     }
   },
   "robustness": [
@@ -244,80 +260,80 @@
       "key": "baseline",
       "label": "Baseline",
       "description": "Conditionally independent signals, realistic base rate, true LRs ≠ assumed LRs.",
-      "observedPrevalence": 0.035,
-      "aucStage1": 0.9605,
-      "clinicianSensitivity": 0.6714,
-      "clinicianSpecificity": 0.9963,
-      "clinicianPpv": 0.8672,
-      "missedCaseRate": 0.1443,
-      "clearedFraction": 0.8829
+      "observedPrevalence": 0.0378,
+      "aucStage1": 0.9594,
+      "clinicianSensitivity": 0.6834,
+      "clinicianSpecificity": 0.9962,
+      "clinicianPpv": 0.8761,
+      "missedCaseRate": 0.1245,
+      "clearedFraction": 0.8865
     },
     {
       "key": "correlated",
       "label": "Correlated signals",
       "description": "Fused signals share a latent severity (violates the §2 independence assumption).",
-      "observedPrevalence": 0.0363,
-      "aucStage1": 0.9796,
-      "clinicianSensitivity": 0.7945,
-      "clinicianSpecificity": 0.9944,
-      "clinicianPpv": 0.8433,
-      "missedCaseRate": 0.0731,
-      "clearedFraction": 0.8951
+      "observedPrevalence": 0.0326,
+      "aucStage1": 0.9822,
+      "clinicianSensitivity": 0.8018,
+      "clinicianSpecificity": 0.9961,
+      "clinicianPpv": 0.8744,
+      "missedCaseRate": 0.0614,
+      "clearedFraction": 0.9075
     },
     {
       "key": "label_noise",
       "label": "Reference-standard noise",
       "description": "10% of ground-truth labels flipped (imperfect gold standard).",
-      "observedPrevalence": 0.1336,
-      "aucStage1": 0.6195,
-      "clinicianSensitivity": 0.1726,
-      "clinicianSpecificity": 0.992,
-      "clinicianPpv": 0.7683,
-      "missedCaseRate": 0.7095,
-      "clearedFraction": 0.8756
+      "observedPrevalence": 0.1267,
+      "aucStage1": 0.6118,
+      "clinicianSensitivity": 0.18,
+      "clinicianSpecificity": 0.9944,
+      "clinicianPpv": 0.8231,
+      "missedCaseRate": 0.7221,
+      "clearedFraction": 0.8846
     },
     {
       "key": "weak_test",
       "label": "Weaker test than assumed",
       "description": "True Mini-Cog sens 0.68 / spec 0.74 — well below the engine's assumed LR.",
-      "observedPrevalence": 0.0337,
-      "aucStage1": 0.9027,
-      "clinicianSensitivity": 0.592,
-      "clinicianSpecificity": 0.9897,
-      "clinicianPpv": 0.6672,
-      "missedCaseRate": 0.2329,
-      "clearedFraction": 0.7831
+      "observedPrevalence": 0.0365,
+      "aucStage1": 0.898,
+      "clinicianSensitivity": 0.5556,
+      "clinicianSpecificity": 0.9915,
+      "clinicianPpv": 0.713,
+      "missedCaseRate": 0.251,
+      "clearedFraction": 0.7994
     },
     {
       "key": "low_prev",
       "label": "Half the base rate",
       "description": "True prevalence halved — the harder, low-signal regime.",
-      "observedPrevalence": 0.0183,
-      "aucStage1": 0.9585,
-      "clinicianSensitivity": 0.6721,
-      "clinicianSpecificity": 0.9949,
-      "clinicianPpv": 0.7089,
-      "missedCaseRate": 0.1776,
-      "clearedFraction": 0.8961
+      "observedPrevalence": 0.017,
+      "aucStage1": 0.9662,
+      "clinicianSensitivity": 0.6647,
+      "clinicianSpecificity": 0.9952,
+      "clinicianPpv": 0.7063,
+      "missedCaseRate": 0.0941,
+      "clearedFraction": 0.899
     },
     {
       "key": "high_prev",
       "label": "Double the base rate",
       "description": "True prevalence doubled (an enriched / older population).",
-      "observedPrevalence": 0.0731,
-      "aucStage1": 0.9545,
-      "clinicianSensitivity": 0.6669,
-      "clinicianSpecificity": 0.9956,
-      "clinicianPpv": 0.9233,
-      "missedCaseRate": 0.1532,
-      "clearedFraction": 0.856
+      "observedPrevalence": 0.0711,
+      "aucStage1": 0.9623,
+      "clinicianSensitivity": 0.6735,
+      "clinicianSpecificity": 0.997,
+      "clinicianPpv": 0.9447,
+      "missedCaseRate": 0.1464,
+      "clearedFraction": 0.8623
     }
   ],
   "calibration": {
     "n": 20000,
-    "trueCases": 741,
-    "truePrevalence": 0.037,
-    "fittedPrevalence": 0.037,
+    "trueCases": 694,
+    "truePrevalence": 0.035,
+    "fittedPrevalence": 0.035,
     "signals": [
       {
         "signal": "cognitive (Mini-Cog)",
@@ -325,8 +341,8 @@
         "assumedLrNeg": 0.1,
         "trueLrPos": 6.83,
         "trueLrNeg": 0.2,
-        "recoveredLrPos": 6.88,
-        "recoveredLrNeg": 0.21
+        "recoveredLrPos": 6.43,
+        "recoveredLrNeg": 0.24
       },
       {
         "signal": "speech",
@@ -334,11 +350,20 @@
         "assumedLrNeg": 0.4,
         "trueLrPos": 3.18,
         "trueLrNeg": 0.38,
-        "recoveredLrPos": 3.13,
-        "recoveredLrNeg": 0.4
+        "recoveredLrPos": 2.97,
+        "recoveredLrNeg": 0.41
+      },
+      {
+        "signal": "processing_speed",
+        "assumedLrPos": 2,
+        "assumedLrNeg": 0.7,
+        "trueLrPos": 2.14,
+        "trueLrNeg": 0.56,
+        "recoveredLrPos": 2.3,
+        "recoveredLrNeg": 0.52
       }
     ],
     "warnings": []
   },
-  "generatedAt": "2026-07-02T08:00:00.866Z"
+  "generatedAt": "2026-07-02T09:34:30.539Z"
 }

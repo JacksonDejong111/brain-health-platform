@@ -33,6 +33,12 @@ export interface CohortParams {
   /** Optional consented speech signal: truth + the fraction of people who consented to it. */
   speech?: TestTruth & { coverage: number };
   /**
+   * Processing-speed task (SDMT-style) truth + coverage. Modeled as another case-associated fused
+   * signal (its own sens/spec, coupled by `correlation`) — the synthetic world does NOT model distinct
+   * disease subtypes, so this shows the fusion + calibration behavior, not a vascular-vs-AD split.
+   */
+  speed?: TestTruth & { coverage: number };
+  /**
    * Latent coupling of the fused signals, 0..1. 0 = conditionally independent given case status
    * (what the engine assumes). >0 = the cognitive/confirmatory/speech signals share a latent
    * "severity", so a positive on one makes a positive on another more likely beyond what case
@@ -51,6 +57,9 @@ export const DEFAULT_PARAMS: CohortParams = {
   // imply the engine's assumed LR+6.56/LR-0.10, so the comparison is non-circular.
   cognitive: { sens: 0.82, spec: 0.88 },
   confirmatory: { sens: 0.85, spec: 0.9 },
+  // Everyone does the speed task in the clinic product (coverage 1). True operating chars chosen to
+  // DIFFER from the engine's assumed lr_speed (2.0/0.7): sens 0.60/spec 0.72 -> LR+ ~2.14, LR- ~0.56.
+  speed: { sens: 0.6, spec: 0.72, coverage: 1 },
   correlation: 0,
   labelNoise: 0,
 };
@@ -64,6 +73,7 @@ export interface VirtualPerson {
   cognitivePositive: boolean;
   confirmatoryPositive: boolean;
   speech?: "pos" | "neg";
+  speed?: "pos" | "neg";
 }
 
 /**
@@ -164,11 +174,15 @@ export function generateCohort(params: CohortParams): VirtualPerson[] {
     if (params.speech && rng.bernoulli(params.speech.coverage)) {
       speech = rng.bernoulli(positiveProb(isCase, params.speech, severity, params.correlation)) ? "pos" : "neg";
     }
+    let speed: "pos" | "neg" | undefined;
+    if (params.speed && rng.bernoulli(params.speed.coverage)) {
+      speed = rng.bernoulli(positiveProb(isCase, params.speed, severity, params.correlation)) ? "pos" : "neg";
+    }
 
     // --- Reference-standard label noise (applied AFTER signals, like an imperfect gold standard) ---
     if (params.labelNoise > 0 && rng.bernoulli(params.labelNoise)) isCase = !isCase;
 
-    people.push({ intake, trueCase: isCase, severity, cognitivePositive, confirmatoryPositive, speech });
+    people.push({ intake, trueCase: isCase, severity, cognitivePositive, confirmatoryPositive, speech, speed });
   }
 
   return people;

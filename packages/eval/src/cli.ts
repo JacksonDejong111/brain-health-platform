@@ -38,6 +38,14 @@ async function main(): Promise<void> {
   console.log(`  to stage-2 confirm:     ${pct(cs.visitReduction.sentToStage2Fraction)}`);
   console.log(`  to clinician (rule_in): ${pct(cs.visitReduction.clinicianFraction)}`);
   console.log("");
+  if (cs.speedSignal) {
+    const sp = cs.speedSignal;
+    const asmt = report.meta.engineAssumptions.speedLr;
+    console.log("Processing-speed signal (new multi-domain detector):");
+    console.log(`  fires in ${pct(sp.posRateCases)} of cases vs ${pct(sp.posRateControls)} of controls`);
+    console.log(`  implied LR+ ${sp.impliedLrPos} / LR- ${sp.impliedLrNeg}  (engine assumes ${asmt.pos} / ${asmt.neg})`);
+    console.log("");
+  }
   console.log("Robustness (engine held fixed; generative reality varied):");
   for (const s of report.robustness) {
     console.log(

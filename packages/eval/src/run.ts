@@ -22,7 +22,10 @@ export interface Routed {
 export function route(people: VirtualPerson[]): Routed[] {
   const config = getScoringConfig();
   return people.map((p) => {
-    const stage1 = computePostTest(p.intake, p.cognitivePositive, p.speech ? { speech: p.speech } : {});
+    const stage1 = computePostTest(p.intake, p.cognitivePositive, {
+      ...(p.speech ? { speech: p.speech } : {}),
+      ...(p.speed ? { speed: p.speed } : {}),
+    });
     const outcome = stage1Outcome(stage1.postTestProb, config);
 
     if (outcome === "rule_out") {
@@ -68,6 +71,18 @@ export interface CrossSectionalReport {
     sentToStage2Fraction: number;
     clinicianFraction: number;
   };
+  /**
+   * Processing-speed signal distribution in the synthetic world (the new domain, watched here). Shows
+   * how often it fires among true cases vs controls and the empirical likelihood ratio that implies —
+   * next to the engine's ASSUMED lr_speed, so a reviewer can see if the placeholder is in the ballpark.
+   */
+  speedSignal: {
+    coverage: number;
+    posRateCases: number;
+    posRateControls: number;
+    impliedLrPos: number;
+    impliedLrNeg: number;
+  } | null;
 }
 
 export function summarizeCrossSectional(people: VirtualPerson[]): CrossSectionalReport {
@@ -102,6 +117,25 @@ export function summarizeCrossSectional(people: VirtualPerson[]): CrossSectional
       sentToStage2Fraction: round(needsConfirmation / n),
       clinicianFraction: round(confirmedClinician / n),
     },
+    speedSignal: speedDistribution(people),
+  };
+}
+
+/** Empirical processing-speed distribution + implied LR in the synthetic cohort (null if not administered). */
+function speedDistribution(people: VirtualPerson[]): CrossSectionalReport["speedSignal"] {
+  const done = people.filter((p) => p.speed !== undefined);
+  if (done.length === 0) return null;
+  const cases = done.filter((p) => p.trueCase);
+  const controls = done.filter((p) => !p.trueCase);
+  const posRate = (grp: VirtualPerson[]) => (grp.length === 0 ? 0 : grp.filter((p) => p.speed === "pos").length / grp.length);
+  const pc = posRate(cases);
+  const pk = posRate(controls);
+  return {
+    coverage: round(done.length / people.length),
+    posRateCases: round(pc),
+    posRateControls: round(pk),
+    impliedLrPos: pk === 0 ? 0 : round(pc / pk, 2),
+    impliedLrNeg: pk === 1 ? 0 : round((1 - pc) / (1 - pk), 2),
   };
 }
 

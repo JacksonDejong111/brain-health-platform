@@ -33,11 +33,12 @@ const lrPos = (t: { sens: number; spec: number }): number => t.sens / (1 - t.spe
 const lrNeg = (t: { sens: number; spec: number }): number => (1 - t.sens) / t.spec;
 
 export function runCalibrationEval(base: CohortParams = DEFAULT_PARAMS): CalibrationEvalReport {
-  // Give speech full coverage here so the fitter has a populated second signal to recover.
+  // Give speech + speed full coverage here so the fitter has populated signals to recover.
   const params: CohortParams = {
     ...base,
     seed: base.seed + 7,
     speech: { sens: 0.7, spec: 0.78, coverage: 1 },
+    speed: base.speed ?? { sens: 0.6, spec: 0.72, coverage: 1 },
   };
   const people = generateCohort(params);
 
@@ -47,6 +48,7 @@ export function runCalibrationEval(base: CohortParams = DEFAULT_PARAMS): Calibra
     signals: {
       cognitive: p.cognitivePositive ? "pos" : "neg",
       ...(p.speech ? { speech: p.speech } : {}),
+      ...(p.speed ? { processing_speed: p.speed } : {}),
     },
     source: "synthetic-cohort",
   }));
@@ -55,6 +57,7 @@ export function runCalibrationEval(base: CohortParams = DEFAULT_PARAMS): Calibra
   const config = getScoringConfig();
   const cogAssumed = config.lr.mini_cog.dementia!;
   const speechAssumed = config.fusion.lr_speech;
+  const speedAssumed = config.fusion.lr_speed;
 
   const signals: SignalRecovery[] = [];
   const cog = report.perSignal["cognitive"];
@@ -79,6 +82,18 @@ export function runCalibrationEval(base: CohortParams = DEFAULT_PARAMS): Calibra
       trueLrNeg: round(lrNeg(params.speech), 2),
       recoveredLrPos: round(sp.lrPos, 2),
       recoveredLrNeg: round(sp.lrNeg, 2),
+    });
+  }
+  const spd = report.perSignal["processing_speed"];
+  if (spd && params.speed) {
+    signals.push({
+      signal: "processing_speed",
+      assumedLrPos: speedAssumed.pos,
+      assumedLrNeg: speedAssumed.neg,
+      trueLrPos: round(lrPos(params.speed), 2),
+      trueLrNeg: round(lrNeg(params.speed), 2),
+      recoveredLrPos: round(spd.lrPos, 2),
+      recoveredLrNeg: round(spd.lrNeg, 2),
     });
   }
 

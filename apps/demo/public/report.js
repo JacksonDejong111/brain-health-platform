@@ -166,6 +166,26 @@ function renderCrossSectional(root, rep) {
   );
   root.appendChild(funnel);
 
+  // Processing-speed signal distribution (the new multi-domain detector).
+  if (cs.speedSignal) {
+    const sp = cs.speedSignal;
+    const asmt = (rep.meta.engineAssumptions && rep.meta.engineAssumptions.speedLr) || { pos: "—", neg: "—" };
+    const speedSec = section(
+      "Processing-speed signal — the multi-domain detector",
+      "A speeded symbol-matching task (SDMT-style) fuses as an independent signal — the vascular / " +
+        "subcortical / mixed detector a memory test can't see, and it resists unsupervised gaming " +
+        "because it's timed. Here is how often it fires and the likelihood ratio the synthetic world " +
+        "implies, next to the placeholder the engine currently assumes.",
+    );
+    speedSec.appendChild(
+      table(
+        ["Fires in cases", "Fires in controls", "Implied LR+ / LR−", "Engine assumes LR+ / LR−"],
+        [[pct(sp.posRateCases), pct(sp.posRateControls), `${sp.impliedLrPos} / ${sp.impliedLrNeg}`, `${asmt.pos} / ${asmt.neg}`]],
+      ),
+    );
+    root.appendChild(speedSec);
+  }
+
   // Robustness.
   const rob = section(
     "Robustness — the non-circular part",
