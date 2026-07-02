@@ -1065,7 +1065,13 @@ function qaPanel(s) {
   return `<div class="card"><div class="section">${esc(t("qaTitle"))}</div>
     <p class="sub" style="margin-top:6px">${esc(t("qaSub"))}</p>
     <p class="sub" style="margin-top:2px">${esc(t("qaNotesDisclaimer"))}</p>
-    <ul class="qa">${lis}</ul></div>`;
+    <button type="button" class="disclosure" data-disclosure aria-expanded="false"
+      data-label-expand="${esc(t("qaExpand"))}" data-label-collapse="${esc(t("qaCollapse"))}">
+      <span class="disclosure__txt">${esc(t("qaExpand"))}</span><span class="disclosure__chev" aria-hidden="true">▾</span>
+    </button>
+    <div class="collapsible"><div class="collapsible__inner">
+      <ul class="qa">${lis}</ul>
+    </div></div></div>`;
 }
 
 // The analysis cards for a single screening (no patient header — reused by the single-screening view
@@ -1180,13 +1186,19 @@ function analysisCards(s) {
     <div class="card">
       <div class="section">${esc(t("detHowTitle"))}</div>
       <p class="sub" style="margin-top:6px">${esc(t("detHowSub"))}</p>
-      <div class="bd">
-        <div class="bd__step"><span>${esc(t("detBaseline"))}</span>${pctSpan(tr.baselinePercent)}</div>
-        ${factors ? `<div class="bd__h">${esc(t("detRiskFactors"))}</div><ul class="bd__list">${factors}</ul>` : ""}
-        <div class="bd__step"><span>${esc(t("detPreEst"))}</span>${pctSpan(tr.preTestPercent)}</div>
-        ${signals ? `<div class="bd__h">${esc(t("detSignals"))}</div><ul class="bd__list">${signals}</ul>` : ""}
-        <div class="bd__step bd__step--final"><span>${esc(t("detPostEst"))}</span>${pctSpan(tr.postTestPercent != null ? tr.postTestPercent : p)}</div>
-      </div>
+      <button type="button" class="disclosure" data-disclosure aria-expanded="false"
+        data-label-expand="${esc(t("detHowExpand"))}" data-label-collapse="${esc(t("detHowCollapse"))}">
+        <span class="disclosure__txt">${esc(t("detHowExpand"))}</span><span class="disclosure__chev" aria-hidden="true">▾</span>
+      </button>
+      <div class="collapsible"><div class="collapsible__inner">
+        <div class="bd">
+          <div class="bd__step"><span>${esc(t("detBaseline"))}</span>${pctSpan(tr.baselinePercent)}</div>
+          ${factors ? `<div class="bd__h">${esc(t("detRiskFactors"))}</div><ul class="bd__list">${factors}</ul>` : ""}
+          <div class="bd__step"><span>${esc(t("detPreEst"))}</span>${pctSpan(tr.preTestPercent)}</div>
+          ${signals ? `<div class="bd__h">${esc(t("detSignals"))}</div><ul class="bd__list">${signals}</ul>` : ""}
+        </div>
+      </div></div>
+      <div class="bd"><div class="bd__step bd__step--final"><span>${esc(t("detPostEst"))}</span>${pctSpan(tr.postTestPercent != null ? tr.postTestPercent : p)}</div></div>
     </div>
 
     ${qaPanel(s)}
@@ -1403,6 +1415,21 @@ $("search").addEventListener("input", (e) => {
 });
 $("detailBody").addEventListener("click", async (e) => {
   if (e.target.closest("[data-print]")) return void window.print();
+  // Expand/collapse disclosure (How-the-estimate / Questionnaire responses) with a smooth height reveal.
+  const disc = e.target.closest("[data-disclosure]");
+  if (disc) {
+    const region = disc.nextElementSibling;
+    const open = disc.getAttribute("aria-expanded") === "true";
+    disc.setAttribute("aria-expanded", String(!open));
+    const txt = disc.querySelector(".disclosure__txt");
+    if (txt) txt.textContent = disc.getAttribute(!open ? "data-label-collapse" : "data-label-expand");
+    if (region && region.classList.contains("collapsible")) {
+      region.classList.toggle("open", !open);
+      // Count-ups inside a collapsed region never intersect the viewport, so run them on reveal.
+      if (!open) region.querySelectorAll(ANIM_SEL).forEach(animateEl);
+    }
+    return;
+  }
   // Record the clinician's disposition (reassured / invited) — confirm first, then reload the patient.
   const disp = e.target.closest("[data-disp]");
   if (disp) {

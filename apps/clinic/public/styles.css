@@ -350,6 +350,17 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .bd__list li:last-child { border-bottom: none; }
 .bd__list .mono { font: 600 13px var(--mono); color: var(--text); }
 
+/* ---- Disclosure (expand/collapse) with a smooth height animation ---- */
+.disclosure { display: inline-flex; align-items: center; gap: 8px; margin-top: 14px; padding: 9px 14px; font: 600 13px var(--sans); color: var(--primary); background: var(--surface); border: var(--hairline); border-radius: var(--r-control); cursor: pointer; transition: border-color 0.12s; }
+.disclosure:hover { border-color: var(--primary); }
+.disclosure__chev { font-size: 11px; transition: transform 0.3s ease; }
+.disclosure[aria-expanded="true"] .disclosure__chev { transform: rotate(180deg); }
+/* grid-rows 0fr->1fr animates to the content's natural height with no fixed max-height. */
+.collapsible { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.32s ease; }
+.collapsible.open { grid-template-rows: 1fr; }
+.collapsible__inner { overflow: hidden; min-height: 0; }
+@media (prefers-reduced-motion: reduce) { .collapsible { transition: none; } .disclosure__chev { transition: none; } }
+
 /* ---- Modal ---- */
 .modal { position: fixed; inset: 0; background: rgba(30, 40, 54, 0.45); display: grid; place-items: center; padding: 24px; z-index: 50; }
 .modal__card { width: 100%; max-width: 440px; background: var(--surface); border: var(--hairline); border-radius: var(--r-card); padding: 28px; }
@@ -577,7 +588,10 @@ button.cal__cell:not(.cal__cell--today):not(.cal__cell--sel):hover { background:
   .lh__row { display: flex; justify-content: space-between; font: 700 15px var(--sans); color: #1e2836; }
   .lh__title { font: 600 13px var(--sans); margin-top: 4px; color: #1e2836; }
   .lh__pt { font: 500 12px var(--mono); margin-top: 6px; color: #333; }
-  .dhead__actions, .trseg, .vchips { display: none !important; }
+  .dhead__actions, .trseg, .vchips, .disclosure { display: none !important; }
+  /* Always print the FULL breakdown + responses regardless of expand state (the PDF is the record). */
+  .collapsible { grid-template-rows: 1fr !important; }
+  .collapsible__inner { overflow: visible !important; }
 }
 
 /* Recommendation reasons (rule-out decision support) */
