@@ -282,6 +282,11 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .statrow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 13px; }
 .statrow--2 { grid-template-columns: repeat(2, 1fr); }
 .statrow--auto { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; }
+/* Cognitive component tiles on ONE line: equal width, shrink to fit; horizontal-scroll fallback so
+   nothing is clipped on a narrow screen. Value text wraps rather than overflowing the tile. */
+.statrow--cog { display: flex; flex-wrap: nowrap; gap: 12px; overflow-x: auto; padding-bottom: 2px; }
+.statrow--cog .dstat { flex: 1 1 0; min-width: 132px; }
+.statrow--cog .dstat__v { font-size: 19px; overflow-wrap: anywhere; }
 .dstat { background: var(--surface); border: var(--hairline); border-radius: var(--r-card); padding: 15px 16px; }
 .dstat__v { font: 600 22px var(--mono); color: var(--text); margin-top: 9px; }
 .dstat__l { font: 600 13px var(--sans); color: var(--text); margin-top: 6px; }

@@ -1130,7 +1130,10 @@ function analysisCards(s) {
   const vis = dom.visuospatial;
   if (vis) {
     const outKey = !vis.attempted ? "clockNA" : vis.fusionOutcome === "pos" ? "clockConcern" : "clockOk";
-    tiles.push(`<div class="dstat"><div class="microlabel">${esc(t("detClock"))}</div><div class="dstat__v">${esc(t(outKey))}</div><div class="dstat__h">${esc(t("clockStrokes", { n: vis.strokeCount }))}</div></div>`);
+    // Placeholder clock scoring only distinguishes attempted vs degenerate/not-attempted — it does NOT
+    // grade number placement or hand accuracy (deferred vision model). Label it as supplementary; the
+    // raw stroke count is capture metadata (kept in the CSV), not a clinical readout.
+    tiles.push(`<div class="dstat"><div class="microlabel">${esc(t("detClock"))}</div><div class="dstat__v">${esc(t(outKey))}</div><div class="dstat__h">${esc(t("clockNote"))}</div></div>`);
   }
   // Processing speed (SDMT-style) — the vascular/subcortical/mixed detector a memory test can't see.
   const ps = dom.processingSpeed;
@@ -1169,7 +1172,7 @@ function analysisCards(s) {
     <div class="card">
       <div class="section">${esc(t("detComponentsTitle"))}</div>
       <p class="sub" style="margin-top:6px">${esc(t("detComponentsSub"))}</p>
-      <div class="statrow statrow--auto" style="margin-top:14px">${tiles.join("")}</div>
+      <div class="statrow statrow--cog" style="margin-top:14px">${tiles.join("")}</div>
     </div>
 
     ${recoCard(r, b)}
