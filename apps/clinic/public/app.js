@@ -1132,6 +1132,12 @@ function analysisCards(s) {
     const outKey = !vis.attempted ? "clockNA" : vis.fusionOutcome === "pos" ? "clockConcern" : "clockOk";
     tiles.push(`<div class="dstat"><div class="microlabel">${esc(t("detClock"))}</div><div class="dstat__v">${esc(t(outKey))}</div><div class="dstat__h">${esc(t("clockStrokes", { n: vis.strokeCount }))}</div></div>`);
   }
+  // Processing speed (SDMT-style) — the vascular/subcortical/mixed detector a memory test can't see.
+  const ps = dom.processingSpeed;
+  if (ps) {
+    const outKey = ps.fusionOutcome == null ? "speedNA" : ps.fusionOutcome === "pos" ? "speedSlow" : "speedOk";
+    tiles.push(`<div class="dstat"><div class="microlabel">${esc(t("detSpeed"))}</div><div class="dstat__v"><span data-count="${ps.correct}">0</span></div><div class="dstat__h">${esc(t("speedExpected", { n: ps.expected }))} · ${esc(t(outKey))}</div></div>`);
+  }
   const flu = r.fluency;
   if (flu) {
     const bandKey = { within: "fluencyWithin", borderline: "fluencyBorderline", below: "fluencyBelow" }[flu.band];

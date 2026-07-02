@@ -45,6 +45,27 @@
       "85+": 14
     }
   },
+  "processing_speed": {
+    "_note": "SDMT-style symbol-matching task (docs/research/vascular.md, SYNTHESIS.md): the vascular/subcortical/mixed detector a memory test can't see, and gaming-resistant (timed — you can't fake faster). Client shows a symbol->digit key, then presents symbols; the patient answers with the matching digit as fast as they can for `time_limit_seconds`. SCORE = correct responses; the engine (not the client) checks each answer against the key. Normed like fluency: expected correct falls with age, rises with education. `positive` (slowed) when the z-score is at/below `positive_if_z_at_most`. `min_attempts_valid` guards against a non-attempt being read as slow. `symbols` are the glyphs shown (mapped to digits 1..N, shuffled per screening). ALL PLACEHOLDER pending clinical + localization calibration.",
+    "time_limit_seconds": 60,
+    "symbols": ["●", "■", "▲", "◆", "★", "✚"],
+    "min_attempts_valid": 8,
+    "positive_if_z_at_most": -1.0,
+    "sd": 8,
+    "reference_education_years": 12,
+    "education_adj_per_year": 0.6,
+    "education_adj_clamp_min": -4,
+    "education_adj_clamp_max": 6,
+    "expected_by_age": {
+      "55-59": 46,
+      "60-64": 43,
+      "65-69": 40,
+      "70-74": 36,
+      "75-79": 32,
+      "80-84": 28,
+      "85+": 24
+    }
+  },
   "categories": {
     "_note": "The five FWT semantic categories (parallel across languages). words[i] belongs to categories[i]; the cue shown for delayed cued recall is the category label. PLACEHOLDER content pending clinician + localization review.",
     "en": ["an animal", "a vehicle", "a fruit", "a tool", "a building"],

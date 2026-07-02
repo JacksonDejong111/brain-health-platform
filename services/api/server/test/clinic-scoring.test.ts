@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fwtSpecForToken, scoreQuestionnaire, type QuestionnaireAnswers } from "../src/clinic-scoring.js";
+import { fwtSpecForToken, speedSpecForToken, scoreQuestionnaire, type QuestionnaireAnswers } from "../src/clinic-scoring.js";
 
 // Rule-out decision-support signals (A–C). These are supplementary and never change the tier.
 const TOKEN = "tok-scoring-test";
@@ -7,6 +7,23 @@ const SPEC = fwtSpecForToken(TOKEN);
 const WORDS = SPEC.words.en;
 const RECOGNITION_OPTIONS = SPEC.recognitionOptions.en;
 const DISTRACTORS = RECOGNITION_OPTIONS.filter((w) => !WORDS.includes(w));
+
+// Processing-speed task: build responses against the token's symbol->digit key. `correct` responses use
+// the right digit; `wrong` use an impossible digit (-1). At age 75-79 the expected count is ~32 (sd 8),
+// so ~40 correct -> within range ("neg"), ~10 correct -> slowed ("pos"), <8 -> too few to interpret.
+const SPEED = speedSpecForToken(TOKEN);
+function speedAnswers(correct: number, wrong = 0): NonNullable<QuestionnaireAnswers["speed"]> {
+  const responses: Array<{ symbol: string; answer: number; t: number }> = [];
+  for (let i = 0; i < correct; i++) {
+    const s = SPEED.symbols[i % SPEED.symbols.length]!;
+    responses.push({ symbol: s, answer: SPEED.key[s]!, t: i * 300 });
+  }
+  for (let i = 0; i < wrong; i++) {
+    const s = SPEED.symbols[i % SPEED.symbols.length]!;
+    responses.push({ symbol: s, answer: -1, t: (correct + i) * 300 });
+  }
+  return { responses, elapsedMs: 60_000 };
+}
 
 // A high-risk profile whose recall FAILS (nothing recalled freely or by cue) but whose words WERE
 // encoded (immediate cued intact) — so the memory result is positive and interpretable (not a retest).
@@ -193,6 +210,54 @@ describe("multi-domain assessment — clock-drawing task (visuospatial + executi
     expect(r.validity.flags).toContain("clock_not_attempted");
     // Clock is supplementary — it does not by itself downgrade an interpretable memory result to retest.
     expect(r.validity.quality).toBe("ok");
+  });
+});
+
+describe("multi-domain assessment — processing speed (vascular/subcortical detector)", () => {
+  it("a slowed speed score fuses as a positive signal — even on a NEGATIVE memory test (catches what memory misses)", () => {
+    // Worried-well memory (recalls all words) but slow processing speed at 75-79.
+    const r = scoreQuestionnaire(worriedWell({ speed: speedAnswers(10) }), "75-79", TOKEN);
+    expect(r.testPositive).toBe(false);
+    expect(r.domains.processingSpeed?.fusionOutcome).toBe("pos");
+    expect(r.fusionSignals.map((s) => s.source)).toContain("processing_speed");
+    // The slow-speed signal lifts the estimate above the memory-only result.
+    const memoryOnly = scoreQuestionnaire(worriedWell(), "75-79", TOKEN).postTestProb;
+    expect(r.postTestProb).toBeGreaterThan(memoryOnly);
+  });
+
+  it("a normal-speed attempt fuses as a negative signal", () => {
+    const r = scoreQuestionnaire(worriedWell({ speed: speedAnswers(40) }), "75-79", TOKEN);
+    expect(r.domains.processingSpeed?.fusionOutcome).toBe("neg");
+    expect(r.domains.processingSpeed?.correct).toBe(40);
+    expect(r.fusionSignals.map((s) => s.source)).toContain("processing_speed");
+  });
+
+  it("too few responses are not interpreted (missing, never imputed)", () => {
+    const r = scoreQuestionnaire(worriedWell({ speed: speedAnswers(5) }), "75-79", TOKEN);
+    expect(r.domains.processingSpeed?.attempted).toBe(5);
+    expect(r.domains.processingSpeed?.fusionOutcome).toBeNull();
+    expect(r.fusionSignals.map((s) => s.source)).not.toContain("processing_speed");
+  });
+
+  it("scores correctness against the key (wrong answers don't count)", () => {
+    const r = scoreQuestionnaire(worriedWell({ speed: speedAnswers(30, 10) }), "75-79", TOKEN);
+    expect(r.domains.processingSpeed?.attempted).toBe(40);
+    expect(r.domains.processingSpeed?.correct).toBe(30);
+  });
+
+  it("memory impaired AND speed slowed = a coherent cross-domain profile", () => {
+    const r = scoreQuestionnaire(impairedRecall({ speed: speedAnswers(8) }), "75-79", TOKEN);
+    expect(r.testPositive).toBe(true);
+    expect(r.domains.processingSpeed?.fusionOutcome).toBe("pos");
+    expect(r.domains.coherentProfile).toBe(true);
+    expect(r.fusionSignals.map((s) => s.source)).toContain("profile");
+  });
+
+  it("flags an unusually slow free recall as a possible unsupervised lookup (validity, not a low score)", () => {
+    const r = scoreQuestionnaire(worriedWell({ freeRecallElapsedMs: 200_000 }), "55-59", TOKEN);
+    expect(r.validity.flags).toContain("recall_unusually_slow");
+    // It's a validity note only — the screen still rules out.
+    expect(r.zone).toBe("rule_out");
   });
 });
 

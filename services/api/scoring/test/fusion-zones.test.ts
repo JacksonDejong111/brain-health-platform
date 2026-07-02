@@ -63,6 +63,21 @@ describe("multi-domain fusion (brief v3)", () => {
     expect(pos.postTestProb).toBeGreaterThan(neg.postTestProb);
   });
 
+  it("the processing-speed task fuses independently (the vascular/subcortical detector)", () => {
+    const pos = computePostTest(intake, true, { speed: "pos" });
+    const neg = computePostTest(intake, true, { speed: "neg" });
+    expect(pos.signals.map((s) => s.source)).toContain("processing_speed");
+    expect(pos.postTestProb).toBeGreaterThan(neg.postTestProb);
+    // It fuses even on a NEGATIVE memory test — its whole purpose is to catch cases a memory test misses.
+    const onNegMemory = computePostTest(intake, false, { speed: "pos" });
+    expect(onNegMemory.signals.map((s) => s.source)).toContain("processing_speed");
+  });
+
+  it("the storage contrast is weighted more strongly than the other domain features", () => {
+    expect(config.fusion.lr_memory_pattern.storage).toBeGreaterThan(config.fusion.lr_clock.pos);
+    expect(config.fusion.lr_memory_pattern.storage).toBeGreaterThan(config.fusion.lr_profile);
+  });
+
   it("a coherent cross-domain profile is a specificity-boosting feature", () => {
     const withProfile = computePostTest(intake, true, { coherentProfile: true }).postTestProb;
     const without = computePostTest(intake, true).postTestProb;
@@ -70,9 +85,9 @@ describe("multi-domain fusion (brief v3)", () => {
   });
 
   it("stacked domain signals never exceed the fusion cap (no runaway from gating)", () => {
-    const r = computePostTest(intake, true, { memoryPattern: "storage", clock: "pos", coherentProfile: true, speech: "pos" });
+    const r = computePostTest(intake, true, { memoryPattern: "storage", clock: "pos", speed: "pos", coherentProfile: true, speech: "pos" });
     expect(r.fusedLikelihoodRatio).toBeLessThanOrEqual(config.fusion.FUSION_MULTIPLIER_CAP + 1e-9);
-    expect(r.signals.map((s) => s.source)).toEqual(["cognitive", "speech", "memory_pattern", "clock", "profile"]);
+    expect(r.signals.map((s) => s.source)).toEqual(["cognitive", "speech", "memory_pattern", "clock", "processing_speed", "profile"]);
   });
 
   it("omitted domains are simply not fused (single-task screening unchanged)", () => {

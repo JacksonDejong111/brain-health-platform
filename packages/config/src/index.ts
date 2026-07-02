@@ -406,6 +406,20 @@ export interface FwtConfig {
     base_by_age: Record<string, number>;
     _note?: string;
   };
+  /** SDMT-style processing-speed task (the vascular/subcortical detector). */
+  processing_speed: {
+    time_limit_seconds: number;
+    symbols: string[];
+    min_attempts_valid: number;
+    positive_if_z_at_most: number;
+    sd: number;
+    reference_education_years: number;
+    education_adj_per_year: number;
+    education_adj_clamp_min: number;
+    education_adj_clamp_max: number;
+    expected_by_age: Record<string, number>;
+    _note?: string;
+  };
   categories: FwtWordForm & { _note?: string };
   forms: FwtWordForm[];
 }

@@ -46,7 +46,7 @@ import type {
 } from "@dp/contracts";
 import type { SpeechAnalyticsClient } from "./speech-client.js";
 import { type DbClient, type JobQueue, type PgClinicRepo, type PgDataSubjectRepo, type TxClient, withPrincipal } from "@dp/db";
-import { fwtSpecForToken, scoreQuestionnaire, type QuestionnaireAnswers } from "./clinic-scoring.js";
+import { fwtSpecForToken, speedSpecForToken, scoreQuestionnaire, type QuestionnaireAnswers } from "./clinic-scoring.js";
 import {
   chatBodySchema,
   cognitiveBodySchema,
@@ -1832,6 +1832,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         // Recognition-trial options (the 5 targets + 5 matched distractors, shuffled per language) for the
         // memory recognition step (brief v3 multi-domain assessment).
         recognitionOptions: fwt.recognitionOptions,
+        // Processing-speed task: the symbol->digit legend (shuffled per screening). The client renders it +
+        // presents symbols; the ENGINE scores answers against this key server-side.
+        speed: speedSpecForToken(row.token),
         // GDPR consent copy the patient must accept before the questionnaire (versioned; clinic = controller).
         consent: CLINIC_CONSENT_COPY,
       });

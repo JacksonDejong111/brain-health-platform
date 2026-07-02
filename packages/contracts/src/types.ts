@@ -18,10 +18,19 @@ export interface FusionSignal {
   /**
    * Which signal. cognitive = the primary memory-recall test; memory_pattern = the recognition-trial
    * storage-vs-retrieval refinement; clock = the clock-drawing task (visuospatial + executive, one
-   * observation); profile = the cross-domain coherence feature (brief v3 multi-domain assessment);
-   * plus consented passive speech and eye-tracking. Informant is in the prior, not fused.
+   * observation); processing_speed = the SDMT-style speeded task (vascular/subcortical detector);
+   * profile = the cross-domain coherence feature (brief v3 multi-domain assessment); plus consented
+   * passive speech and eye-tracking. Informant is in the prior, not fused.
    */
-  source: "cognitive" | "informant" | "speech" | "eye_tracking" | "memory_pattern" | "clock" | "profile";
+  source:
+    | "cognitive"
+    | "informant"
+    | "speech"
+    | "eye_tracking"
+    | "memory_pattern"
+    | "clock"
+    | "processing_speed"
+    | "profile";
   lr: number;
 }
 

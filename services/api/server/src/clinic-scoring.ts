@@ -66,8 +66,21 @@ export interface QuestionnaireAnswers {
     /** Total time on the clock task, ms. */
     elapsedMs?: number;
   };
+  /**
+   * PROCESSING-SPEED task (SDMT-style symbol matching). The patient answers each shown symbol with its
+   * matching digit as fast as they can. The ENGINE (not the client) scores each response against the
+   * token's symbol->digit key. This is the vascular/subcortical/mixed detector a memory test can't see,
+   * and it is gaming-resistant because it's speeded.
+   */
+  speed?: {
+    responses?: Array<{ symbol: string; answer: number; t?: number }>;
+    elapsedMs?: number;
+  };
   /** CATEGORY FLUENCY: the animal names the patient produced within the time limit. */
   fluencyAnimals?: string[];
+  /** Time (ms) the patient spent on the delayed FREE recall step — an unusually long time can indicate
+   *  looking the words up (unsupervised setting), so it flags session validity, not a low score. */
+  freeRecallElapsedMs?: number;
   /** Language the patient took the questionnaire in (en/es/fr/de) — selects the word set to score against. */
   lang?: string;
 }
@@ -173,6 +186,20 @@ export interface QuestionnaireResult {
        */
       fusionOutcome: "pos" | "neg" | null;
     } | null;
+    /** Processing speed (SDMT-style symbol matching). Null when not administered. */
+    processingSpeed: {
+      administered: boolean;
+      attempted: number; // responses given
+      correct: number; // correct against the key
+      expected: number; // age/education-normed expected correct
+      z: number; // (correct - expected) / sd
+      elapsedMs: number | null;
+      /**
+       * Fusion feature: "pos" when slowed for age/education (z <= cutoff), "neg" on a normal-speed
+       * attempt, null when too few responses to interpret (missing, never imputed).
+       */
+      fusionOutcome: "pos" | "neg" | null;
+    } | null;
     /** Cross-domain coherence feature: multiple domains impaired in a consistent way (more specific than any one). */
     coherentProfile: boolean;
   };
@@ -193,6 +220,9 @@ const RECOGNITION_MAX_FALSE_ALARMS = FWT.recognition.max_false_alarms;
 const CLOCK_MIN_POINTS = FWT.clock.min_points;
 const CLOCK_MIN_COVERAGE = FWT.clock.min_coverage;
 const CLOCK_HESITATION_GAP_MS = FWT.clock.hesitation_gap_ms;
+/** Free-recall time above this (ms) flags a possible unsupervised lookup — a validity heuristic (NOT a
+ *  clinical cutoff), so it lives here rather than the clinical FWT config. PLACEHOLDER. */
+const RECALL_SUSPICIOUS_MS = 120_000;
 
 function fluencyNorm(ageBand: AgeBand | null, eduYears: number | null, count: number) {
   const f = FWT.fluency;
@@ -278,6 +308,21 @@ export function fwtSpecForToken(
     de: seededShuffle([...words.de, ...distractors.de], seed),
   };
   return { words, categories: FWT_CATEGORIES, recognitionOptions };
+}
+
+/**
+ * Processing-speed (SDMT-style) symbol->digit KEY for a screening. Digits 1..N are assigned to the
+ * configured symbols, shuffled per token (so the mapping isn't memorizable across sessions). The client
+ * renders this legend + presents symbols; the ENGINE scores answers against `key`. Derived from the
+ * token so GET and scoring agree with no extra storage. Distinct seed offset from the recognition shuffle.
+ */
+export function speedSpecForToken(token: string): { symbols: string[]; key: Record<string, number>; timeLimitSeconds: number } {
+  const symbols = FWT.processing_speed.symbols;
+  const digits = symbols.map((_, i) => i + 1);
+  const shuffled = seededShuffle(digits, (seedFor(token) ^ 0x9e3779b9) >>> 0);
+  const key: Record<string, number> = {};
+  symbols.forEach((s, i) => (key[s] = shuffled[i]!));
+  return { symbols, key, timeLimitSeconds: FWT.processing_speed.time_limit_seconds };
 }
 
 /** Case- and accent-insensitive normalization so "rio" matches "río", "kuche" matches "Küche", etc. */
@@ -431,6 +476,45 @@ function scoreClock(clock: QuestionnaireAnswers["clock"]): NonNullable<Questionn
 }
 
 /**
+ * Score the SDMT-style processing-speed task. The ENGINE checks each response against the token's
+ * symbol->digit key (constraint 4: the engine scores, not the client), counts correct responses, and
+ * norms the count for age/education (expected correct falls with age, rises with education — like
+ * fluency). "pos" (slowed) when the z-score is at/below the config cutoff; null when too few responses
+ * to interpret (missing, never imputed). All cutoffs/norms are PLACEHOLDERS in the versioned FWT config.
+ */
+function scoreProcessingSpeed(
+  speed: QuestionnaireAnswers["speed"],
+  token: string,
+  ageBand: AgeBand | null,
+  eduYears: number | null,
+): NonNullable<QuestionnaireResult["domains"]["processingSpeed"]> {
+  const ps = FWT.processing_speed;
+  const key = speedSpecForToken(token).key;
+  const responses = Array.isArray(speed?.responses) ? speed!.responses! : [];
+  let attempted = 0;
+  let correct = 0;
+  for (const r of responses) {
+    if (!r || typeof r.symbol !== "string" || typeof r.answer !== "number") continue;
+    attempted++;
+    if (key[r.symbol] === r.answer) correct++;
+  }
+  const elapsedMs = typeof speed?.elapsedMs === "number" ? speed!.elapsedMs! : null;
+
+  const base = ageBand ? ps.expected_by_age[ageBand] ?? ps.expected_by_age["55-59"]! : ps.expected_by_age["55-59"]!;
+  const eduAdj =
+    eduYears == null
+      ? 0
+      : Math.max(ps.education_adj_clamp_min, Math.min(ps.education_adj_clamp_max, (eduYears - ps.reference_education_years) * ps.education_adj_per_year));
+  const expected = Math.round((base + eduAdj) * 10) / 10;
+  const z = Math.round(((correct - expected) / ps.sd) * 10) / 10;
+  // Fusion outcome: null unless enough responses to interpret; "pos" when slowed for age/education.
+  const fusionOutcome: "pos" | "neg" | null =
+    attempted < ps.min_attempts_valid ? null : z <= ps.positive_if_z_at_most ? "pos" : "neg";
+
+  return { administered: true, attempted, correct, expected, z, elapsedMs, fusionOutcome };
+}
+
+/**
  * Score the questionnaire for a screening. The FWT target words are derived from the token (so they
  * match exactly what the patient was shown), in the patient's language.
  */
@@ -488,24 +572,32 @@ export function scoreQuestionnaire(
   const fusionPattern: "storage" | "retrieval" | null =
     testPositive && recognition ? (recognition.preserved ? "retrieval" : "storage") : null;
 
+  const eduYears = typeof answers.educationYears === "number" ? answers.educationYears : null;
+
   // ---- Clock-drawing task (brief v3) ----
   const clockDomain = answers.clock ? scoreClock(answers.clock) : null;
   const clockOutcome = clockDomain?.fusionOutcome ?? undefined;
 
-  // ---- Cross-domain coherence feature: memory impaired AND clock degenerate = a consistent profile. ----
-  const coherentProfile = testPositive && clockOutcome === "pos";
+  // ---- Processing-speed task (SDMT-style): the vascular/subcortical/mixed detector a memory test can't
+  // see. Fuses INDEPENDENTLY of the memory result — its whole purpose is to catch cases memory misses. ----
+  const speedDomain = answers.speed ? scoreProcessingSpeed(answers.speed, token, ageBand, eduYears) : null;
+  const speedOutcome = speedDomain?.fusionOutcome ?? undefined;
+
+  // ---- Cross-domain coherence feature: memory impaired AND another domain impaired = a consistent
+  // (non-random) multi-domain profile — more specific to real disease than any single low score. ----
+  const coherentProfile = testPositive && (clockOutcome === "pos" || speedOutcome === "pos");
 
   // ---- Category fluency vs age/education-adjusted norms (supplementary) ----
   let fluency: QuestionnaireResult["fluency"] = null;
   if (Array.isArray(answers.fluencyAnimals)) {
     const unique = new Set(arr(answers.fluencyAnimals).map(norm).filter((w) => w.length > 0));
-    const eduYears = typeof answers.educationYears === "number" ? answers.educationYears : null;
     fluency = fluencyNorm(ageBand, eduYears, unique.size);
   }
 
   const fusionOptions = {
     ...(fusionPattern ? { memoryPattern: fusionPattern } : {}),
     ...(clockOutcome ? { clock: clockOutcome } : {}),
+    ...(speedOutcome ? { speed: speedOutcome } : {}),
     ...(coherentProfile ? { coherentProfile: true } : {}),
   };
   const post = computePostTest(intake, testPositive, fusionOptions);
@@ -531,6 +623,11 @@ export function scoreQuestionnaire(
   // A clock that was offered but not attempted is missing supplementary data — note it, but it does NOT
   // make the (still-interpretable) memory result low-quality.
   if (clockDomain && !clockDomain.attempted) validityFlags.push("clock_not_attempted");
+  // Timed-input hardening (unsupervised setting): an unusually long free-recall time can indicate the
+  // patient looked the words up. Informational flag only — it does not change the score.
+  if (typeof answers.freeRecallElapsedMs === "number" && answers.freeRecallElapsedMs > RECALL_SUSPICIOUS_MS) {
+    validityFlags.push("recall_unusually_slow");
+  }
   const validity = { flags: validityFlags, quality };
 
   // (A–C) Decision-oriented recommendation (does this person need to come in?). Derived; not the tier.
@@ -556,6 +653,7 @@ export function scoreQuestionnaire(
     domains: {
       memory: { recall: totalRecall, max: target.length, recognition, fusionPattern },
       visuospatial: clockDomain,
+      processingSpeed: speedDomain,
       coherentProfile,
     },
     fusionSignals: post.signals,

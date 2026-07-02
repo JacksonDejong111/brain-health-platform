@@ -38,6 +38,8 @@ export interface ScoringConfig {
     // Multi-domain assessment (brief v3): domain signals fused into the ONE model, never gates.
     lr_memory_pattern: { storage: number; retrieval: number };
     lr_clock: { pos: number; neg: number };
+    /** Processing-speed task (SDMT-style) — the vascular/subcortical/mixed detector, gaming-resistant. */
+    lr_speed: { pos: number; neg: number };
     lr_profile: number;
     FUSION_MULTIPLIER_CAP: number;
   };

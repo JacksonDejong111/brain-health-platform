@@ -115,11 +115,16 @@ export function computePostTest(
      *     rescue) is the AD-specific pattern (boost); "retrieval" (recognition preserved) points to
      *     non-AD causes (down-weight). Only meaningful when the memory test is positive.
      *   clock — the clock-drawing task (visuospatial + executive) as ONE observation.
+     *   speed — a speeded processing-speed task (SDMT-style symbol matching). The vascular / subcortical /
+     *     mixed-dementia detector that a memory test cannot see (research: memory-only screens miss ~30%
+     *     of vascular cases); intrinsically gaming-resistant (a timed task can't be faked faster). "pos" =
+     *     slowed for age/education.
      *   coherentProfile — the cross-domain PATTERN feature: a coherent multi-domain profile is more
      *     specific to real disease than any single low score. Specificity-boosting when true.
      */
     memoryPattern?: "storage" | "retrieval";
     clock?: "pos" | "neg";
+    speed?: "pos" | "neg";
     coherentProfile?: boolean;
   } = {},
 ): PostTestResult {
@@ -150,6 +155,9 @@ export function computePostTest(
   }
   if (options.clock) {
     signals.push({ source: "clock", lr: config.fusion.lr_clock[options.clock] });
+  }
+  if (options.speed) {
+    signals.push({ source: "processing_speed", lr: config.fusion.lr_speed[options.speed] });
   }
   if (options.coherentProfile) {
     signals.push({ source: "profile", lr: config.fusion.lr_profile });

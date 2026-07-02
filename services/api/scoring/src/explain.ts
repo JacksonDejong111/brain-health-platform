@@ -31,6 +31,7 @@ const SIGNAL_LABELS: Record<string, string> = {
   eye_tracking: "Eye-tracking signal",
   memory_pattern: "Memory pattern (recall vs recognition)",
   clock: "Clock-drawing task",
+  processing_speed: "Processing-speed task",
   profile: "Consistent cross-domain pattern",
   confirmatory: "Confirmatory test",
 };
@@ -90,6 +91,7 @@ export function explainScreening(
     // probability match the scorer's actual computePostTest call.
     memoryPattern?: "storage" | "retrieval";
     clock?: "pos" | "neg";
+    speed?: "pos" | "neg";
     coherentProfile?: boolean;
   } = {},
 ): ScreeningTrace {
@@ -115,6 +117,7 @@ export function explainScreening(
       version: options.version,
       memoryPattern: options.memoryPattern,
       clock: options.clock,
+      speed: options.speed,
       coherentProfile: options.coherentProfile,
     });
     trace.signals = post.signals.map((s) => ({ source: s.source, label: SIGNAL_LABELS[s.source] ?? s.source, lr: Math.round(s.lr * 100) / 100 }));

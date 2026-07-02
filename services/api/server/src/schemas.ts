@@ -146,7 +146,18 @@ export const screeningAnswersBodySchema = z.object({
     })
     .strip()
     .optional(),
+  speed: z
+    .object({
+      responses: z
+        .array(z.object({ symbol: z.string().max(8), answer: z.number(), t: z.number().optional() }).strip())
+        .max(1000)
+        .optional(),
+      elapsedMs: z.number().nonnegative().max(3_600_000).optional(),
+    })
+    .strip()
+    .optional(),
   fluencyAnimals: z.array(z.string().max(50)).max(200).optional(),
+  freeRecallElapsedMs: z.number().nonnegative().max(3_600_000).optional(),
   lang: z.string().max(5).optional(),
   consent: z
     .object({

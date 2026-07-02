@@ -78,6 +78,16 @@ body { margin: 0; min-height: 100dvh; display: flex; flex-direction: column; bac
 .clockwrap { margin-top: 24px; display: flex; justify-content: center; }
 .clockcanvas { width: 300px; max-width: 100%; aspect-ratio: 1 / 1; height: auto; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--r-patient); touch-action: none; cursor: crosshair; }
 
+/* ---- Processing-speed task (SDMT-style symbol matching) ---- */
+.skeyrow { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin: 20px 0 8px; }
+.skey { display: flex; flex-direction: column; align-items: center; min-width: 44px; padding: 8px 10px; background: var(--word-bg); border: 1px solid var(--word-border); border-radius: var(--r-patient); }
+.skey__sym { font-size: 24px; line-height: 1; color: var(--primary); }
+.skey__num { font: 600 15px var(--mono); color: var(--text-muted); margin-top: 4px; }
+.speedtarget { margin: 16px auto; width: 96px; height: 96px; display: grid; place-items: center; font-size: 56px; color: var(--ink); background: var(--surface); border: 2px solid var(--border-strong); border-radius: 16px; }
+.digits { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 8px; }
+.digitbtn { width: 64px; height: 64px; font: 600 26px var(--sans); color: var(--patient-strong); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--r-patient); cursor: pointer; }
+.digitbtn:active { border-color: var(--primary); background: var(--word-bg); color: var(--primary); }
+
 /* ---- Big inputs (number + recall) ---- */
 .bigInput { width: 100%; height: 56px; font: 500 18px var(--sans); color: var(--text); padding: 0 18px; border: 1px solid var(--border-strong); border-radius: var(--r-patient); background: var(--surface); margin-bottom: 12px; }
 .bigInput:focus { outline: none; border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }

@@ -13,6 +13,9 @@ const obj = (r: ClinicExportRow, k: "result" | "consent"): Record<string, unknow
   (r[k] && typeof r[k] === "object" ? (r[k] as Record<string, unknown>) : {});
 const nested = (o: Record<string, unknown>, k: string): Record<string, unknown> =>
   (o[k] && typeof o[k] === "object" ? (o[k] as Record<string, unknown>) : {});
+// Multi-domain assessment lives under result.domains (brief v3). Helpers to reach each domain safely.
+const domains = (r: ClinicExportRow): Record<string, unknown> => nested(obj(r, "result"), "domains");
+const domain = (r: ClinicExportRow, k: string): Record<string, unknown> => nested(domains(r), k);
 
 // Stable, explicit columns. Order here is the column order in the file.
 const CORE: Array<[string, Getter]> = [
@@ -45,6 +48,34 @@ const CORE: Array<[string, Getter]> = [
   ["memory_cued_recovery", (r) => nested(obj(r, "result"), "memory").cuedRecovery],
   ["memory_max", (r) => nested(obj(r, "result"), "memory").max],
   ["memory_pattern", (r) => nested(obj(r, "result"), "memory").pattern],
+  // Memory recognition trial + the storage/retrieval FUSION pattern (brief v3 / research SYNTHESIS).
+  ["recognition_hits", (r) => nested(domain(r, "memory"), "recognition").hits],
+  ["recognition_false_alarms", (r) => nested(domain(r, "memory"), "recognition").falseAlarms],
+  ["recognition_preserved", (r) => bool(nested(domain(r, "memory"), "recognition").preserved)],
+  ["memory_fusion_pattern", (r) => domain(r, "memory").fusionPattern],
+  // Clock-drawing (visuospatial + executive).
+  ["clock_administered", (r) => bool(domain(r, "visuospatial").administered)],
+  ["clock_attempted", (r) => bool(domain(r, "visuospatial").attempted)],
+  ["clock_outcome", (r) => domain(r, "visuospatial").fusionOutcome],
+  ["clock_strokes", (r) => domain(r, "visuospatial").strokeCount],
+  ["clock_coverage", (r) => domain(r, "visuospatial").coverage],
+  ["clock_hesitations", (r) => domain(r, "visuospatial").hesitations],
+  ["clock_elapsed_ms", (r) => domain(r, "visuospatial").elapsedMs],
+  // Processing speed (SDMT-style) — the vascular/subcortical/mixed detector.
+  ["speed_administered", (r) => bool(domain(r, "processingSpeed").administered)],
+  ["speed_attempted", (r) => domain(r, "processingSpeed").attempted],
+  ["speed_correct", (r) => domain(r, "processingSpeed").correct],
+  ["speed_expected", (r) => domain(r, "processingSpeed").expected],
+  ["speed_z", (r) => domain(r, "processingSpeed").z],
+  ["speed_outcome", (r) => domain(r, "processingSpeed").fusionOutcome],
+  ["speed_elapsed_ms", (r) => domain(r, "processingSpeed").elapsedMs],
+  // Cross-domain coherence + the exact fusion signals that updated the model (source:LR pairs).
+  ["coherent_profile", (r) => bool(domains(r).coherentProfile)],
+  ["fusion_signals", (r) => {
+    const raw = (obj(r, "result") as { fusionSignals?: unknown }).fusionSignals;
+    const arr = Array.isArray(raw) ? (raw as Array<{ source?: unknown; lr?: unknown }>) : [];
+    return arr.map((s) => `${String(s.source)}:${Number(s.lr)}`).join("; ");
+  }],
   ["fluency_count", (r) => nested(obj(r, "result"), "fluency").count],
   ["fluency_expected_mean", (r) => nested(obj(r, "result"), "fluency").expectedMean],
   ["fluency_z", (r) => nested(obj(r, "result"), "fluency").z],

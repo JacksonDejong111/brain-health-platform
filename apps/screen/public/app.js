@@ -25,7 +25,7 @@ const PROGRESS_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
 function saveProgress() {
   if (!PKEY) return;
   try {
-    localStorage.setItem(PKEY, JSON.stringify({ i: state.i, answers: state.answers, consent: state.consent, fluencyDone: state.fluencyDone, savedAt: Date.now() }));
+    localStorage.setItem(PKEY, JSON.stringify({ i: state.i, answers: state.answers, consent: state.consent, fluencyDone: state.fluencyDone, speedDone: state.speedDone, savedAt: Date.now() }));
   } catch { /* storage blocked */ }
 }
 function clearProgress() {
@@ -37,6 +37,7 @@ const state = {
   wordsByLang: {},
   catsByLang: {},
   recognitionByLang: {}, // targets + distractors, shuffled per language (memory recognition trial)
+  speedSpec: null, // { symbols, key, timeLimitSeconds } — SDMT-style processing-speed task
   answers: {
     conditions: [],
     immediateCued: ["", "", "", "", ""],
@@ -44,9 +45,12 @@ const state = {
     delayedCued: ["", "", "", "", ""],
     recognition: [], // words the patient recognizes from the mixed list
     fluencyAnimals: [],
+    speed: { responses: [], elapsedMs: 0 }, // processing-speed task responses (engine scores them)
   },
   i: 0,
   fluencyDone: false,
+  speedDone: false,
+  freeRecallStart: 0, // timestamp when the delayed free-recall step opened (for lookup-timing validity)
   consent: { accepted: false, secondaryUse: false },
   consentCopy: null, // versioned GDPR copy from the server (clinic = controller); PLACEHOLDER
 };
@@ -72,6 +76,7 @@ const STEPS = [
   { kind: "scale", key: "phq2LittleInterest", titleKey: "phqInterest" },
   { kind: "scale", key: "phq2Down", titleKey: "phqDown" },
   { kind: "fluency", titleKey: "fluencyTitle" },
+  { kind: "speed", titleKey: "speedTitle" },
   { kind: "fwtFree", titleKey: "fwtFreeTitle" },
   { kind: "fwtCued", titleKey: "fwtCuedTitle" },
   { kind: "fwtRecognition", titleKey: "recognitionTitle" },
@@ -99,6 +104,14 @@ function stopFluencyTimer() {
   }
 }
 
+let speedTimer = null;
+function stopSpeedTimer() {
+  if (speedTimer) {
+    clearInterval(speedTimer);
+    speedTimer = null;
+  }
+}
+
 function nextLabel(step) {
   if (step.kind === "intro") return t("begin");
   if (step.kind === "fwtEncode") return t("gotThem");
@@ -110,6 +123,7 @@ function render() {
   const step = STEPS[state.i];
   const body = $("stepBody");
   if (step.kind !== "fluency") stopFluencyTimer();
+  if (step.kind !== "speed") stopSpeedTimer();
   $("bar").style.width = `${Math.round((state.i / STEPS.length) * 100)}%`;
   $("backBtn").hidden = state.i === 0;
   $("backBtn").textContent = t("back");
@@ -180,7 +194,12 @@ function render() {
     renderFluency(body);
     return;
   }
+  if (step.kind === "speed") {
+    renderSpeed(body);
+    return;
+  }
   if (step.kind === "fwtFree") {
+    if (!state.freeRecallStart) state.freeRecallStart = Date.now(); // start the lookup-timing clock
     const w = state.answers.freeRecall;
     const inputs = [0, 1, 2, 3, 4]
       .map((i) => `<input class="bigInput" data-free="${i}" aria-label="${esc(t("recallN", { n: i + 1 }))}" placeholder="${esc(t("recallN", { n: i + 1 }))}" value="${esc(w[i] || "")}" autocomplete="off" />`)
@@ -346,6 +365,65 @@ function parseFluency(text) {
   return out;
 }
 
+// ---- Timed processing-speed task (SDMT-style symbol matching) ----
+// The patient sees a symbol->digit legend, then answers each shown symbol with its digit as fast as
+// they can. The client records {symbol, answer, t}; the SERVER scores answers against the key. Speeded,
+// so it resists unsupervised gaming (you can't fake being faster).
+let speedCurrentSymbol = null;
+let speedT0 = 0;
+function pickSpeedSymbol() {
+  const syms = (state.speedSpec && state.speedSpec.symbols) || [];
+  if (!syms.length) return "";
+  let s = syms[Math.floor(Math.random() * syms.length)];
+  if (syms.length > 1) while (s === speedCurrentSymbol) s = syms[Math.floor(Math.random() * syms.length)];
+  speedCurrentSymbol = s;
+  return s;
+}
+function renderSpeed(body) {
+  const spec = state.speedSpec;
+  if (!spec || !Array.isArray(spec.symbols) || !spec.symbols.length) {
+    // Older server / dev fallback: no spec -> skip gracefully (the step just explains and continues).
+    body.innerHTML = `<h1 class="h1">${esc(t("speedTitle"))}</h1><p class="lead">${esc(t("speedUnavailable"))}</p>`;
+    return;
+  }
+  if (state.speedDone) {
+    body.innerHTML = `<h1 class="h1">${esc(t("speedTitle"))}</h1>
+      <p class="lead">${esc(t("speedOver"))}</p>
+      <p class="muted small">${esc(t("speedCount", { n: (state.answers.speed.responses || []).length }))}</p>`;
+    return;
+  }
+  const secs = spec.timeLimitSeconds || 60;
+  const legend = spec.symbols
+    .map((s) => `<div class="skey"><span class="skey__sym">${esc(s)}</span><span class="skey__num">${esc(spec.key[s])}</span></div>`)
+    .join("");
+  const digits = spec.symbols.map((s) => spec.key[s]).sort((a, b) => a - b);
+  const btns = digits.map((d) => `<button type="button" class="digitbtn" data-speed-digit="${esc(d)}">${esc(d)}</button>`).join("");
+  body.innerHTML = `<h1 class="h1">${esc(t("speedTitle"))}</h1>
+    <p class="lead">${esc(t("speedLead"))}</p>
+    <div class="skeyrow" aria-hidden="false">${legend}</div>
+    <div class="timer" role="timer" aria-live="off"><span id="speedNum" class="timer__num">${secs}</span> <span class="timer__lbl">${esc(t("fluencySecondsLbl"))}</span></div>
+    <div class="speedtarget" id="speedTarget">${esc(pickSpeedSymbol())}</div>
+    <div class="digits" role="group" aria-label="${esc(t("speedTitle"))}">${btns}</div>
+    <p class="muted small" id="speedCount" aria-live="polite">${esc(t("speedCount", { n: 0 }))}</p>
+    <p class="muted small">${esc(t("speedHint"))}</p>`;
+  state.answers.speed = { responses: [], elapsedMs: 0 };
+  speedT0 = performance.now();
+  let left = secs;
+  stopSpeedTimer();
+  speedTimer = setInterval(() => {
+    left -= 1;
+    const num = $("speedNum");
+    if (num) num.textContent = String(Math.max(0, left));
+    if (left <= 0) {
+      stopSpeedTimer();
+      state.answers.speed.elapsedMs = Math.round(performance.now() - speedT0);
+      state.speedDone = true;
+      saveProgress();
+      render(); // lock into the summary; patient presses Continue
+    }
+  }, 1000);
+}
+
 // Capture text inputs (number, the three FWT recall steps, fluency) before navigating or re-rendering.
 function captureCurrent() {
   const step = STEPS[state.i];
@@ -358,9 +436,17 @@ function captureCurrent() {
     return el ? el.value.trim() : "";
   });
   if (step.kind === "fwtImmediate") state.answers.immediateCued = grab("immediate");
-  if (step.kind === "fwtFree") state.answers.freeRecall = grab("free");
+  if (step.kind === "fwtFree") {
+    state.answers.freeRecall = grab("free");
+    // Record how long the delayed free recall took (lookup-timing validity, unsupervised setting).
+    if (state.freeRecallStart) state.answers.freeRecallElapsedMs = Date.now() - state.freeRecallStart;
+  }
   if (step.kind === "fwtCued") state.answers.delayedCued = grab("cued");
   if (step.kind === "clock") captureClock();
+  if (step.kind === "speed" && !state.speedDone && speedT0) {
+    // Leaving the speed task early (before the timer) — capture elapsed so far.
+    state.answers.speed.elapsedMs = Math.round(performance.now() - speedT0);
+  }
   if (step.kind === "fluency") {
     const box = $("fluencyBox");
     if (box) state.answers.fluencyAnimals = parseFluency(box.value);
@@ -385,6 +471,16 @@ $("stepBody").addEventListener("click", (e) => {
     state.answers.recognition = [...set];
     saveProgress();
     render();
+    return;
+  }
+  const sd = e.target.closest("[data-speed-digit]");
+  if (sd && !state.speedDone) {
+    const digit = Number(sd.getAttribute("data-speed-digit"));
+    state.answers.speed.responses.push({ symbol: speedCurrentSymbol, answer: digit, t: Math.round(performance.now() - speedT0) });
+    const target = $("speedTarget");
+    if (target) target.textContent = pickSpeedSymbol();
+    const cnt = $("speedCount");
+    if (cnt) cnt.textContent = t("speedCount", { n: state.answers.speed.responses.length });
     return;
   }
   const toggle = e.target.closest("[data-toggle]");
@@ -418,7 +514,8 @@ $("stepBody").addEventListener("change", (e) => {
 // Move focus to the new step's heading so keyboard + screen-reader users are told the question
 // changed (WCAG 2.4.3). The fluency step manages its own focus (the timed textarea), so skip it.
 function focusHeading() {
-  if (STEPS[state.i].kind === "fluency") return;
+  const k = STEPS[state.i].kind;
+  if (k === "fluency" || k === "speed") return; // these manage their own focus (timed tasks)
   const h = $("stepBody").querySelector("h1");
   if (h) { h.setAttribute("tabindex", "-1"); h.focus(); }
 }
@@ -430,6 +527,7 @@ function next() {
   captureCurrent();
   const step = STEPS[state.i];
   if (step.kind === "fluency") state.fluencyDone = true; // leaving fluency locks it
+  if (step.kind === "speed") state.speedDone = true; // leaving the speed task locks it
   if (state.i < STEPS.length - 1) {
     state.i++;
     render();
@@ -478,6 +576,7 @@ async function submit() {
 function thanks() {
   clearProgress(); // completed — no resume state to keep
   stopFluencyTimer();
+  stopSpeedTimer();
   $("bar").style.width = "100%";
   $("backBtn").hidden = true;
   $("nextBtn").hidden = true;
@@ -532,6 +631,7 @@ async function init() {
     state.wordsByLang = data.words && typeof data.words === "object" ? data.words : {};
     state.catsByLang = data.categories && typeof data.categories === "object" ? data.categories : {};
     state.recognitionByLang = data.recognitionOptions && typeof data.recognitionOptions === "object" ? data.recognitionOptions : {};
+    state.speedSpec = data.speed && typeof data.speed === "object" ? data.speed : null;
     state.label = data.patientLabel;
     state.consentCopy = data.consent || null;
     // Resume from any saved progress for this token (survives a tab close mid-questionnaire).
@@ -545,6 +645,7 @@ async function init() {
         state.answers = { ...state.answers, ...(saved.answers || {}) };
         if (saved.consent) state.consent = saved.consent;
         state.fluencyDone = !!saved.fluencyDone;
+        state.speedDone = !!saved.speedDone;
       }
     } catch { /* ignore malformed saved state */ }
     show("quiz");
