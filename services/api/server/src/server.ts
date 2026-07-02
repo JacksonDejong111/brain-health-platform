@@ -8,7 +8,6 @@ import {
   createPgliteClient,
   InMemoryJobQueue,
   migrate,
-  pendingMigrations,
   MonitoringRepo,
   PgAuditRepo,
   PgBossJobQueue,
@@ -95,13 +94,17 @@ async function buildWiring(): Promise<Wiring> {
       noVerify: process.env.PGSSL_NO_VERIFY === "1",
       ca: process.env.PGSSL_CA,
     });
-    // The DATABASE_URL path does NOT auto-migrate. Fail with a clear message if the schema is behind
-    // (audit) instead of crashing later on a missing table/column or in syncGovernance.
-    const pending = await pendingMigrations(client);
-    if (pending.length > 0) {
+    // The DATABASE_URL path does NOT auto-migrate. Fail with a clear message ONLY when the core schema
+    // is genuinely absent (audit) — probed by table existence, NOT the schema_migrations tracking table.
+    // A tracking-table check false-positives when the DB was migrated before tracking existed (empty
+    // tracking table) or on a transient read, which would wrongly block a healthy DB. `to_regclass`
+    // returns NULL (no error) when the table is missing.
+    const probe = await client.query<{ t: string | null }>(`select to_regclass('public.participants') as t`);
+    if (!probe.rows[0]?.t) {
       throw new Error(
-        `@dp/api: database schema is not up to date — ${pending.length} migration(s) pending ` +
-          `(${pending.slice(0, 3).join(", ")}${pending.length > 3 ? ", …" : ""}). Run \`npm run db:migrate -w @dp/api\` before starting.`,
+        "@dp/api: core schema missing (table `participants` not found). Run `npm run db:migrate -w @dp/api` " +
+          "against this DATABASE_URL before starting. If the DB is already migrated, check that DATABASE_URL " +
+          "points to the SAME database you migrated.",
       );
     }
     await syncGovernance(client);
