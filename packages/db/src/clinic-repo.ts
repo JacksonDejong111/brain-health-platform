@@ -76,6 +76,16 @@ export interface ScreeningBrief {
 export class PgClinicRepo {
   constructor(private readonly db: DbClient) {}
 
+  /**
+   * The repo's own (owner) connection, for the dev/in-memory path ONLY, where there is no per-request
+   * principal transaction. Production reads always pass a `withPrincipal` tx so RLS scopes them; the PHI
+   * read methods below make `exec` REQUIRED (audit) so a caller can never silently fall back to the
+   * owner connection and bypass RLS by forgetting to scope.
+   */
+  get devExec(): DbClient {
+    return this.db;
+  }
+
   // --- Organization membership ---------------------------------------------------------------
 
   /** The clinician's primary organization id, or null if they belong to none yet. */
@@ -206,7 +216,7 @@ export class PgClinicRepo {
   // --- Reads (rely on RLS org-scoping; run via withPrincipal) --------------------------------
 
   /** Patients visible to the caller (RLS: created-by-me OR in-my-org), each with latest + counts. */
-  async listPatients(exec: TxClient = this.db): Promise<PatientSummary[]> {
+  async listPatients(exec: TxClient): Promise<PatientSummary[]> {
     const { rows: pats } = await exec.query<PatientRow>(`select * from patients where archived = false`);
     const { rows: scrs } = await exec.query<ClinicScreeningRow>(`select * from clinic_screenings`);
     const byPatient = new Map<string, ClinicScreening[]>();
@@ -239,7 +249,7 @@ export class PgClinicRepo {
   }
 
   /** A patient + their full screening timeline (oldest -> newest). RLS scopes visibility. */
-  async getPatientDetail(patientId: string, exec: TxClient = this.db): Promise<{ patient: ClinicPatient; screenings: ClinicScreening[] } | null> {
+  async getPatientDetail(patientId: string, exec: TxClient): Promise<{ patient: ClinicPatient; screenings: ClinicScreening[] } | null> {
     const { rows: pats } = await exec.query<PatientRow>(`select * from patients where id = $1`, [patientId]);
     if (!pats[0]) return null;
     const p = pats[0];
@@ -260,7 +270,7 @@ export class PgClinicRepo {
 
   /** All screenings joined with their patient fields (mrn/disposition/consent), for the data export.
    *  RLS-scoped when run via withPrincipal. Includes the raw consent jsonb (not on ClinicScreening). */
-  async listExportRows(exec: TxClient = this.db): Promise<ClinicExportRow[]> {
+  async listExportRows(exec: TxClient): Promise<ClinicExportRow[]> {
     const { rows } = await exec.query<ClinicScreeningRow & { mrn: string | null; disposition: string | null; consent_withdrawn_at: string | Date | null; consent: unknown }>(
       `select s.*, p.mrn, p.disposition, p.consent_withdrawn_at
          from clinic_screenings s join patients p on p.id = s.patient_id
@@ -275,12 +285,12 @@ export class PgClinicRepo {
     }));
   }
 
-  async listScreenings(exec: TxClient = this.db): Promise<ClinicScreening[]> {
+  async listScreenings(exec: TxClient): Promise<ClinicScreening[]> {
     const { rows } = await exec.query<ClinicScreeningRow>(`select * from clinic_screenings order by created_at desc`);
     return rows.map(mapRow);
   }
 
-  async getScreeningById(id: string, exec: TxClient = this.db): Promise<ClinicScreening | null> {
+  async getScreeningById(id: string, exec: TxClient): Promise<ClinicScreening | null> {
     const { rows } = await exec.query<ClinicScreeningRow>(`select * from clinic_screenings where id = $1`, [id]);
     return rows[0] ? mapRow(rows[0]) : null;
   }

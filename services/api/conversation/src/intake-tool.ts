@@ -33,15 +33,10 @@ export const intakeToolSchema = z.object({
   lowLanguageFluency: z.boolean().default(false),
   sensoryBlock: z.boolean().default(false),
   moodScreenPositive: z.boolean().default(false),
-  /**
-   * Outcome of the short cognitive task, if it has been administered in this conversation.
-   * Omitted while only intake has been gathered — the engine then returns the pre-test
-   * stage and the bot routes the user to complete the task.
-   */
-  testPositive: z.boolean().optional(),
-  /** Stage-2 confirmatory test result — included only after a stage-1 positive follow-up. */
-  confirmatoryPositive: z.boolean().optional(),
 });
+// NOTE (audit H2): the cognitive-task outcome is deliberately NOT part of this schema. The LLM must
+// never supply testPositive/confirmatoryPositive — the controlled task is administered and scored by
+// the deterministic engine (POST /sessions/:id/cognitive), never asserted by the model.
 
 export type IntakeToolInput = z.infer<typeof intakeToolSchema>;
 
@@ -67,7 +62,7 @@ export function toIntake(input: IntakeToolInput): Intake {
 export const SUBMIT_INTAKE_TOOL: LlmToolDefinition = {
   name: "submit_intake",
   description:
-    "Submit the gathered brain-health intake for scoring. Call this ONCE you have the person's answers. The system computes the result; you do not. Map each answer to the listed code. Include testPositive only if the short cognitive task has actually been completed in this conversation.",
+    "Submit the gathered brain-health intake for scoring. Call this ONCE you have the person's answers. The system computes the result; you do not. Map each answer to the listed code. Do NOT report any cognitive-task result here — after intake, the system administers and scores the thinking task itself.",
   input_schema: {
     type: "object",
     additionalProperties: false,
@@ -97,8 +92,6 @@ export const SUBMIT_INTAKE_TOOL: LlmToolDefinition = {
       lowLanguageFluency: { type: "boolean", description: "Not comfortable taking this in the test language." },
       sensoryBlock: { type: "boolean", description: "Uncorrected vision/hearing that would prevent completing tasks." },
       moodScreenPositive: { type: "boolean", description: "Brief mood screen (PHQ-2) is positive." },
-      testPositive: { type: "boolean", description: "Stage-1 cognitive task result, ONLY if administered this conversation." },
-      confirmatoryPositive: { type: "boolean", description: "Stage-2 confirmatory test result, ONLY after a stage-1 positive follow-up." },
     },
     required: ["ageBand", "scd", "informant", "functional", "famhx", "hearing"],
   },

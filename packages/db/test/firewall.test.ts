@@ -103,6 +103,11 @@ beforeAll(async () => {
      values ($1, 'operating_safety', 'deterministic', false)`,
     [aliceId],
   );
+  // A consented speech sample (health data) for Alice — employer excluded, participant sees own only.
+  await db.query(
+    `insert into speech_samples (participant_id, consented, quality_status) values ($1, true, 'valid')`,
+    [aliceId],
+  );
 
   // Clinical-product rows (0012-0014): two clinicians, each with one patient + screening. These
   // tables key on the clinician's text claim (app.jwt_clinician()), not on tenant/participant.
@@ -232,6 +237,22 @@ describe("FIREWALL #3 — a participant reads only their own rows", () => {
     expect(res.rows).toHaveLength(1);
     expect(res.rows[0]!.participant_id).toBe(aliceId);
   });
+
+  // Own-row isolation across the rest of the participant PHI tables (the employee-self RLS policies).
+  // Alice has one row in each; Bob has none — so each policy must show Alice her row and Bob nothing.
+  for (const table of ["safety_flags", "speech_samples", "decline_events", "consent_records"] as const) {
+    it(`sees only their own rows in ${table} (Bob sees none)`, async () => {
+      const alice = await asPrincipal("app_employee", { sub: ALICE, role: "employee" }, () =>
+        db.query<{ participant_id: string }>(`select participant_id from ${table}`),
+      );
+      expect(alice.rows.map((r) => r.participant_id)).toEqual([aliceId]);
+
+      const bob = await asPrincipal("app_employee", { sub: BOB, role: "employee" }, () =>
+        db.query(`select participant_id from ${table}`),
+      );
+      expect(bob.rows).toHaveLength(0);
+    });
+  }
 });
 
 describe("FIREWALL #4 — a clinician reads only consented referrals", () => {

@@ -6,5 +6,7 @@
   "minIntervalDays": 90,
   "dueSoonWindowDays": 14,
   "_reliableChangeNote": "PLACEHOLDER decline heuristic (NOT a calibrated Reliable Change Index). Flags a sustained drop confirmed across consecutive visits. Pending calibration + clinical sign-off.",
-  "reliableChange": { "recallDropPoints": 2, "postProbRisePct": 10, "confirmConsecutive": 2 }
+  "reliableChange": { "recallDropPoints": 2, "postProbRisePct": 10, "confirmConsecutive": 2 },
+  "_inconsistentSpreadNote": "Model-risk spread (percentage points, max-min across a patient's screenings) at or above this flags inconsistent sessions -> interpret with caution / consider a re-test. PLACEHOLDER pending clinical sign-off.",
+  "inconsistentSpreadPct": 30
 }

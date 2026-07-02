@@ -23,7 +23,7 @@ describe("POST /chat — conversational triage front door (LLM I/O, engine decid
     expect(res.statusCode).toBe(401);
   });
 
-  it("returns the engine's authoritative decision alongside the LLM-phrased reply", async () => {
+  it("after intake, hands off to the engine-scored cognitive task (LLM never scores — audit H2)", async () => {
     const llm = new ScriptedLlmClient([
       toolTurn("submit_intake", {
         ageBand: "75-79",
@@ -33,11 +33,10 @@ describe("POST /chat — conversational triage front door (LLM I/O, engine decid
         famhx: "famhx_yes",
         hearing: "hearing_ok",
         cardiometabolic: [],
-        testPositive: true,
-        confirmatoryPositive: true, // two-stage: confirmed -> rule_in
+        // The model tries to smuggle a (false) test result; the schema drops it and the flow ignores it.
+        testPositive: false,
       }),
-      // The model's text is deliberately wrong; the decision must still be the engine's.
-      textTurn("You're perfectly fine, no need to see anyone."),
+      textTurn("Thanks — the next step is a short thinking task."),
     ]);
     app = buildApp({ llm });
 
@@ -49,9 +48,12 @@ describe("POST /chat — conversational triage front door (LLM I/O, engine decid
     });
     expect(res.statusCode).toBe(200);
     const body = res.json();
-    expect(body.stage).toBe("decided");
-    expect(body.decision.tier).toBe(3);
-    expect(body.decision.action).toBe("fast_track_clinician");
+    // No decision is produced from chat — the controlled task is handed off instead.
+    expect(body.stage).toBe("pre_test");
+    expect(body.decision).toBeNull();
+    expect(body.cognitiveTask).not.toBeNull();
+    expect(body.cognitiveTask.sessionId).toBeTruthy();
+    expect(Array.isArray(body.cognitiveTask.words)).toBe(true);
     expect(Array.isArray(body.history)).toBe(true);
   });
 

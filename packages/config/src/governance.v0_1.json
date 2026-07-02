@@ -3,5 +3,7 @@
   "status": "draft",
   "note": "Data-governance constants (CLAUDE.md constraints 1, 7). PLACEHOLDER pending privacy/legal sign-off. MIN_AGGREGATE_CELL is the k-anonymity floor: employer aggregate metrics are suppressed for any tenant with fewer than this many enrolled participants, so a small employer cannot re-identify individuals from 'aggregates'. Synced into the DB (app.settings) so the firewall view reads a single source of truth. CLINIC_RETENTION_DAYS is the retention period for completed clinical screenings before they are eligible for purge (org_admin-triggered or a scheduled job) — PLACEHOLDER, set to the contracted retention with each hospital.",
   "MIN_AGGREGATE_CELL": 5,
-  "CLINIC_RETENTION_DAYS": 3650
+  "CLINIC_RETENTION_DAYS": 3650,
+  "_chatRetentionNote": "Storage-limitation window (days) for employee chat-transcript CONTENT (health-conversation free text). Longitudinal screening/monitoring rows are NOT purged on this window (they are the within-person baseline). PLACEHOLDER pending privacy/legal sign-off.",
+  "CHAT_TRANSCRIPT_RETENTION_DAYS": 730
 }

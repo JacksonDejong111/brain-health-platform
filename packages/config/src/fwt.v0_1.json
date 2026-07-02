@@ -1,0 +1,61 @@
+{
+  "version": "0.1.0",
+  "status": "draft",
+  "note": "Clinical scoring constants + stimulus content for the clinic questionnaire's Five-Word Test, memory recognition trial, clock-drawing task, and category fluency (services/api/server clinic-scoring). ALL values are PLACEHOLDERS pending clinician + localization sign-off — they are the numbers a clinical reviewer must approve and calibrate, so per Brief constraint 9 they live here in versioned config, never hardcoded. Recognition/clock LRs themselves live in scoring.v0_1.json (fusion); this file holds the score CUTOFFS + word content.",
+  "recall": {
+    "_note": "Delayed total recall (free + cued) at or below `total_recall_positive_at_most` of 5 is a positive screen (sensitivity-leaning). `free_recall_intact_at_least` is the storage/retrieval/intact pattern boundary. `encoding_valid_at_least` immediate-cued items must be learned or the delayed result is uninterpretable (retest).",
+    "total_recall_positive_at_most": 3,
+    "free_recall_intact_at_least": 4,
+    "encoding_valid_at_least": 4
+  },
+  "recognition": {
+    "_note": "Recognition is 'preserved' (rescues a failed recall -> retrieval pattern) when at least `intact_at_least` of 5 targets are recognized with no more than `max_false_alarms` distractors endorsed.",
+    "intact_at_least": 4,
+    "max_false_alarms": 1
+  },
+  "clock": {
+    "_note": "Placeholder attempt/degeneracy heuristic ONLY (real clock scoring is a deferred vision model). Fewer than `min_points` captured points = not attempted (missing, not a low score). Bounding-box ink coverage below `min_coverage` of the canvas = degenerate. A gap > `hesitation_gap_ms` between consecutive points within one stroke counts as a hesitation.",
+    "min_points": 12,
+    "min_coverage": 0.06,
+    "hesitation_gap_ms": 1500
+  },
+  "fuzzy_match": {
+    "_note": "Typo-tolerant recall matching so a remembered-but-misspelled word isn't scored as a memory failure. Words at or below `exact_max_len` letters require an exact match (fuzzy-matching 2-3 letter words is unsafe). Otherwise allow `tol_default` edits, or `tol_long` for words at or above `long_min_len` letters.",
+    "exact_max_len": 3,
+    "long_min_len": 8,
+    "tol_default": 1,
+    "tol_long": 2
+  },
+  "fluency": {
+    "_note": "Animal (category) fluency norms — unique animals in 60s. Placeholder table seeded from the normative literature (e.g. Tombaugh et al. 1999): expected score falls with age, rises with education, around a fixed SD. Reported as a normative band, not a flat cutoff. Language/culture-specific — needs localization + clinical calibration.",
+    "sd": 5,
+    "reference_education_years": 12,
+    "education_adj_per_year": 0.4,
+    "education_adj_clamp_min": -3,
+    "education_adj_clamp_max": 4,
+    "band_within_z_at_least": -1,
+    "band_borderline_z_at_least": -1.5,
+    "base_by_age": {
+      "55-59": 20,
+      "60-64": 19,
+      "65-69": 18,
+      "70-74": 17,
+      "75-79": 16,
+      "80-84": 15,
+      "85+": 14
+    }
+  },
+  "categories": {
+    "_note": "The five FWT semantic categories (parallel across languages). words[i] belongs to categories[i]; the cue shown for delayed cued recall is the category label. PLACEHOLDER content pending clinician + localization review.",
+    "en": ["an animal", "a vehicle", "a fruit", "a tool", "a building"],
+    "es": ["un animal", "un vehículo", "una fruta", "una herramienta", "un edificio"],
+    "fr": ["un animal", "un véhicule", "un fruit", "un outil", "un bâtiment"],
+    "de": ["ein Tier", "ein Fahrzeug", "eine Frucht", "ein Werkzeug", "ein Gebäude"]
+  },
+  "forms": [
+    { "en": ["elephant", "truck", "banana", "hammer", "castle"], "es": ["elefante", "camión", "plátano", "martillo", "castillo"], "fr": ["éléphant", "camion", "banane", "marteau", "château"], "de": ["Elefant", "Lastwagen", "Banane", "Hammer", "Schloss"] },
+    { "en": ["horse", "train", "cherry", "shovel", "church"], "es": ["caballo", "tren", "cereza", "pala", "iglesia"], "fr": ["cheval", "train", "cerise", "pelle", "église"], "de": ["Pferd", "Zug", "Kirsche", "Schaufel", "Kirche"] },
+    { "en": ["rabbit", "bicycle", "lemon", "wrench", "tower"], "es": ["conejo", "bicicleta", "limón", "llave", "torre"], "fr": ["lapin", "vélo", "citron", "clé", "tour"], "de": ["Kaninchen", "Fahrrad", "Zitrone", "Schraubenschlüssel", "Turm"] },
+    { "en": ["tiger", "airplane", "grape", "drill", "bridge"], "es": ["tigre", "avión", "uva", "taladro", "puente"], "fr": ["tigre", "avion", "raisin", "perceuse", "pont"], "de": ["Tiger", "Flugzeug", "Traube", "Bohrer", "Brücke"] }
+  ]
+}

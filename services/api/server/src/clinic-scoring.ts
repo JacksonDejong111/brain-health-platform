@@ -24,6 +24,7 @@ import {
   explainScreening,
   type ScreeningTrace,
 } from "@dp/scoring";
+import { getFwtConfig } from "@dp/config";
 import type { AgeBand, CardiometabolicCode, FusionSignal, Intake, Tier, Zone } from "@dp/contracts";
 
 export interface QuestionnaireAnswers {
@@ -180,51 +181,31 @@ export interface QuestionnaireResult {
   trace: ScreeningTrace;
 }
 
-// ---- Placeholder cutoffs (pending clinical review) ----
-/** Delayed total recall (free + cued) at or below this many of 5 is counted as positive. Sensitivity-leaning. */
-const TOTAL_RECALL_POSITIVE_AT_MOST = 3;
-/** Delayed free recall at or above this is treated as intact memory (no concerning pattern). */
-const FREE_RECALL_INTACT_AT_LEAST = 4;
-/** Immediate cued recall (encoding) below this many of 5 means the words weren't reliably learned,
- *  so a poor delayed recall is uninterpretable — flag the session low-quality (re-test). PLACEHOLDER. */
-const ENCODING_VALID_AT_LEAST = 4;
-/** Recognition is "preserved" (rescues the failed recall → retrieval pattern) when the patient
- *  recognizes at least this many of the 5 targets with no more than the allowed false alarms. PLACEHOLDER. */
-const RECOGNITION_INTACT_AT_LEAST = 4;
-const RECOGNITION_MAX_FALSE_ALARMS = 1;
-/** Clock task: fewer captured points than this counts as "not attempted" (missing, not a low score). PLACEHOLDER. */
-const CLOCK_MIN_POINTS = 12;
-/** Bounding-box ink coverage below this fraction of the canvas = a degenerate drawing (concerning). PLACEHOLDER. */
-const CLOCK_MIN_COVERAGE = 0.06;
-/** A gap larger than this between consecutive points within one stroke is counted as a hesitation (ms). PLACEHOLDER. */
-const CLOCK_HESITATION_GAP_MS = 1500;
-
-/**
- * Animal (category) fluency norms — unique animals named in 60s. PLACEHOLDER table seeded from the
- * normative literature (e.g. Tombaugh et al. 1999): the expected score falls with age and rises with
- * education, around a fixed SD. We report a normative band (within / borderline / below) rather than a
- * flat cutoff — the form clinicians recognize. Norms are language- and culture-specific, so this needs
- * localization + clinical calibration before launch.
- */
-const FLUENCY_SD = 5;
-const FLUENCY_REFERENCE_EDUCATION = 12; // years of schooling the base means are anchored to
-const FLUENCY_BASE_BY_AGE: Record<AgeBand, number> = {
-  "55-59": 20,
-  "60-64": 19,
-  "65-69": 18,
-  "70-74": 17,
-  "75-79": 16,
-  "80-84": 15,
-  "85+": 14,
-};
+// ---- Clinical cutoffs + stimulus content: single source of truth is @dp/config (Brief constraint 9). ----
+// All PLACEHOLDER pending clinician + localization sign-off; loaded once from the versioned FWT config
+// so a reviewer can approve/calibrate them without a code change.
+const FWT = getFwtConfig();
+const TOTAL_RECALL_POSITIVE_AT_MOST = FWT.recall.total_recall_positive_at_most;
+const FREE_RECALL_INTACT_AT_LEAST = FWT.recall.free_recall_intact_at_least;
+const ENCODING_VALID_AT_LEAST = FWT.recall.encoding_valid_at_least;
+const RECOGNITION_INTACT_AT_LEAST = FWT.recognition.intact_at_least;
+const RECOGNITION_MAX_FALSE_ALARMS = FWT.recognition.max_false_alarms;
+const CLOCK_MIN_POINTS = FWT.clock.min_points;
+const CLOCK_MIN_COVERAGE = FWT.clock.min_coverage;
+const CLOCK_HESITATION_GAP_MS = FWT.clock.hesitation_gap_ms;
 
 function fluencyNorm(ageBand: AgeBand | null, eduYears: number | null, count: number) {
-  const base = ageBand ? FLUENCY_BASE_BY_AGE[ageBand] : 20; // unknown/younger -> conservative young reference
-  const eduAdj = eduYears == null ? 0 : Math.max(-3, Math.min(4, (eduYears - FLUENCY_REFERENCE_EDUCATION) * 0.4));
+  const f = FWT.fluency;
+  const base = ageBand ? f.base_by_age[ageBand] ?? 20 : 20; // unknown/younger -> conservative young reference
+  const eduAdj =
+    eduYears == null
+      ? 0
+      : Math.max(f.education_adj_clamp_min, Math.min(f.education_adj_clamp_max, (eduYears - f.reference_education_years) * f.education_adj_per_year));
   const expectedMean = Math.round((base + eduAdj) * 10) / 10;
-  const z = Math.round(((count - expectedMean) / FLUENCY_SD) * 10) / 10;
-  const band: "within" | "borderline" | "below" = z >= -1 ? "within" : z >= -1.5 ? "borderline" : "below";
-  return { count, expectedMean, sd: FLUENCY_SD, z, band };
+  const z = Math.round(((count - expectedMean) / f.sd) * 10) / 10;
+  const band: "within" | "borderline" | "below" =
+    z >= f.band_within_z_at_least ? "within" : z >= f.band_borderline_z_at_least ? "borderline" : "below";
+  return { count, expectedMean, sd: f.sd, z, band };
 }
 
 type WordForm = { en: string[]; es: string[]; fr: string[]; de: string[] };
@@ -232,25 +213,9 @@ const LANG_KEYS = ["en", "es", "fr", "de"] as const;
 type LangKey = (typeof LANG_KEYS)[number];
 const asLang = (l: string | undefined): LangKey => (LANG_KEYS.includes(l as LangKey) ? (l as LangKey) : "en");
 
-/**
- * The five FWT semantic categories (parallel across languages). Each form gives one exemplar word per
- * category, at the matching index. The cue shown for delayed cued recall is the category label.
- * PLACEHOLDER content pending clinician + localization review.
- */
-const FWT_CATEGORIES: WordForm = {
-  en: ["an animal", "a vehicle", "a fruit", "a tool", "a building"],
-  es: ["un animal", "un vehículo", "una fruta", "una herramienta", "un edificio"],
-  fr: ["un animal", "un véhicule", "un fruit", "un outil", "un bâtiment"],
-  de: ["ein Tier", "ein Fahrzeug", "eine Frucht", "ein Werkzeug", "ein Gebäude"],
-};
-
-/** Word forms — words[i] belongs to FWT_CATEGORIES[i]. A bank means different patients get different words. */
-const FWT_FORMS: WordForm[] = [
-  { en: ["elephant", "truck", "banana", "hammer", "castle"], es: ["elefante", "camión", "plátano", "martillo", "castillo"], fr: ["éléphant", "camion", "banane", "marteau", "château"], de: ["Elefant", "Lastwagen", "Banane", "Hammer", "Schloss"] },
-  { en: ["horse", "train", "cherry", "shovel", "church"], es: ["caballo", "tren", "cereza", "pala", "iglesia"], fr: ["cheval", "train", "cerise", "pelle", "église"], de: ["Pferd", "Zug", "Kirsche", "Schaufel", "Kirche"] },
-  { en: ["rabbit", "bicycle", "lemon", "wrench", "tower"], es: ["conejo", "bicicleta", "limón", "llave", "torre"], fr: ["lapin", "vélo", "citron", "clé", "tour"], de: ["Kaninchen", "Fahrrad", "Zitrone", "Schraubenschlüssel", "Turm"] },
-  { en: ["tiger", "airplane", "grape", "drill", "bridge"], es: ["tigre", "avión", "uva", "taladro", "puente"], fr: ["tigre", "avion", "raisin", "perceuse", "pont"], de: ["Tiger", "Flugzeug", "Traube", "Bohrer", "Brücke"] },
-];
+/** The five FWT semantic categories + the word-form bank, from versioned config (words[i] ↔ categories[i]). */
+const FWT_CATEGORIES: WordForm = FWT.categories;
+const FWT_FORMS: WordForm[] = FWT.forms;
 
 /** Stable per-screening form: derived from the (random) token, so GET and scoring agree with no extra storage. */
 function formIndexFor(token: string): number {
@@ -341,15 +306,16 @@ function editDistance(a: string, b: string): number {
 /**
  * Tolerant word match for the recall task: exact (after norm), or within a small edit distance so a
  * remembered-but-MISSPELLED word isn't scored as a memory failure (typos are common on phones / for
- * older patients, and would otherwise inflate false positives). Short words (<=3 letters) require an
- * exact match — fuzzy matching 2-3 letter words is unsafe (e.g. "ox" vs "ax"). Tolerance is a
- * PLACEHOLDER pending clinical sign-off.
+ * older patients, and would otherwise inflate false positives). Short words require an exact match —
+ * fuzzy matching 2-3 letter words is unsafe (e.g. "ox" vs "ax"). Tolerances are PLACEHOLDERS in the
+ * versioned FWT config, pending clinical sign-off.
  */
 function fuzzyMatch(a: string, b: string): boolean {
   if (a === b) return true;
+  const fm = FWT.fuzzy_match;
   const len = Math.max(a.length, b.length);
-  if (len <= 3) return false;
-  const tol = len >= 8 ? 2 : 1;
+  if (len <= fm.exact_max_len) return false;
+  const tol = len >= fm.long_min_len ? fm.tol_long : fm.tol_default;
   return editDistance(a, b) <= tol;
 }
 

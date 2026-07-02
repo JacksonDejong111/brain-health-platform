@@ -18,10 +18,14 @@ const FLUENCY_SECONDS = 60;
 // answers. Only the collected ANSWERS + step are saved (never the transient memory-test words, which
 // come from the server), so resuming can't leak the word list. Cleared on successful submit.
 const PKEY = token ? "dp_screen_" + token : null;
+// Saved progress carries PHI answers, so it must not linger on a shared/clinic device. It's stamped
+// and only resumed within this window; older state is proactively purged on load. (Cleared outright
+// on successful submit.) PLACEHOLDER window.
+const PROGRESS_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
 function saveProgress() {
   if (!PKEY) return;
   try {
-    localStorage.setItem(PKEY, JSON.stringify({ i: state.i, answers: state.answers, consent: state.consent, fluencyDone: state.fluencyDone }));
+    localStorage.setItem(PKEY, JSON.stringify({ i: state.i, answers: state.answers, consent: state.consent, fluencyDone: state.fluencyDone, savedAt: Date.now() }));
   } catch { /* storage blocked */ }
 }
 function clearProgress() {
@@ -533,7 +537,10 @@ async function init() {
     // Resume from any saved progress for this token (survives a tab close mid-questionnaire).
     try {
       const saved = PKEY ? JSON.parse(localStorage.getItem(PKEY) || "null") : null;
-      if (saved && typeof saved.i === "number") {
+      // Only resume recent progress; purge stale PHI answers left on a shared device.
+      const fresh = saved && typeof saved.savedAt === "number" && Date.now() - saved.savedAt <= PROGRESS_TTL_MS;
+      if (saved && !fresh) clearProgress();
+      if (saved && fresh && typeof saved.i === "number") {
         state.i = Math.min(Math.max(0, saved.i), STEPS.length - 1);
         state.answers = { ...state.answers, ...(saved.answers || {}) };
         if (saved.consent) state.consent = saved.consent;

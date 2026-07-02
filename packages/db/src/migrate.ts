@@ -47,6 +47,25 @@ export async function migrate(client: DbClient, migrationsDir = defaultMigration
 }
 
 /**
+ * Which migration files have NOT been applied yet (present on disk, absent from schema_migrations).
+ * Read-only — applies nothing. Used as a boot guard on the DATABASE_URL path (which does NOT auto-run
+ * migrations) so the server fails with a clear "run db:migrate" message instead of crashing later when
+ * an expected table/column is missing. Returns all files if schema_migrations doesn't exist yet.
+ */
+export async function pendingMigrations(client: DbClient, migrationsDir = defaultMigrationsDir()): Promise<string[]> {
+  const entries = await readdir(migrationsDir);
+  const files = entries.filter((f) => f.endsWith(".sql")).sort();
+  let applied = new Set<string>();
+  try {
+    const { rows } = await client.query<{ filename: string }>(`select filename from schema_migrations`);
+    applied = new Set(rows.map((r) => r.filename));
+  } catch {
+    // schema_migrations doesn't exist -> nothing applied.
+  }
+  return files.filter((f) => !applied.has(f));
+}
+
+/**
  * Apply the RLS policies (db/policies). Supabase / hosted Postgres only — the
  * policies reference `auth.uid()`/`auth.jwt()`, so this is NOT run against the
  * PGlite harness. Idempotent (each policy is dropped-if-exists before creation).

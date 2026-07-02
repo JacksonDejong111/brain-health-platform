@@ -45,7 +45,7 @@ import type {
   Test,
 } from "@dp/contracts";
 import type { SpeechAnalyticsClient } from "./speech-client.js";
-import { type DbClient, type JobQueue, type PgClinicRepo, type TxClient, withPrincipal } from "@dp/db";
+import { type DbClient, type JobQueue, type PgClinicRepo, type PgDataSubjectRepo, type TxClient, withPrincipal } from "@dp/db";
 import { fwtSpecForToken, scoreQuestionnaire, type QuestionnaireAnswers } from "./clinic-scoring.js";
 import {
   chatBodySchema,
@@ -54,6 +54,7 @@ import {
   intakeBodySchema,
   monitoringSessionBodySchema,
   profileBodySchema,
+  screeningAnswersBodySchema,
   testResultBodySchema,
   toIntake,
 } from "./schemas.js";
@@ -113,6 +114,8 @@ export interface BuildAppOptions {
   screenClientDir?: string;
   /** Persistence for the clinical product (doctor registers patient -> link -> patient screens). */
   clinicStore?: PgClinicRepo;
+  /** GDPR data-subject rights for the employee side: /me/export (access/portability) + /me/erase (erasure). */
+  dataSubjectStore?: PgDataSubjectRepo;
   /**
    * Public client config exposed at GET /config so the static PWAs learn where to
    * authenticate. PUBLIC values only — the Supabase URL and the anon (publishable) key,
@@ -347,7 +350,7 @@ function patientDetailPayload(patient: import("@dp/db").ClinicPatient, screening
   // Risk spread across screenings — surface the RANGE (not an average, which would hide the pattern).
   // A wide spread across visits flags inconsistent sessions to interpret with caution / re-test.
   const riskPcts = trend.map((v) => v.postPct).filter((v): v is number => v != null);
-  const RISK_INCONSISTENT_SPREAD = 30; // percentage points; PLACEHOLDER pending clinical sign-off
+  const RISK_INCONSISTENT_SPREAD = getMonitoringConfig().inconsistentSpreadPct; // percentage points (config; PLACEHOLDER)
   const riskRange = riskPcts.length >= 2
     ? {
         min: Math.min(...riskPcts),
@@ -419,7 +422,7 @@ function scoredPayload(record: ScreeningRecord) {
 
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const store = options.store ?? new InMemoryScreeningStore();
-  const { monitoringStore, queue, db, llm, chatStore, consentStore, auditStore, referralStore, safetyStore, profileStore, speechStore, speechAnalytics, clientDir, employerClientDir, clinicianClientDir, demoClientDir, clinicClientDir, screenClientDir, clinicStore, fastTrackClinicianId, fhirClient, notifier } =
+  const { monitoringStore, queue, db, llm, chatStore, consentStore, auditStore, referralStore, safetyStore, profileStore, speechStore, speechAnalytics, clientDir, employerClientDir, clinicianClientDir, demoClientDir, clinicClientDir, screenClientDir, clinicStore, dataSubjectStore, fastTrackClinicianId, fhirClient, notifier } =
     options;
   // Resolve the auth boundary once at boot. In production this THROWS unless a real JWT
   // secret is configured — the dev shim must never ship (firewall guarantee).
@@ -435,7 +438,26 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         return p;
       }
     : baseVerify;
-  const app = Fastify({ logger: options.logger ?? false });
+  // Redact the screening capability token from anything logged (audit H5): it's a bearer credential
+  // that grants read of the patient label + submit of their answers, so it must never land in access logs.
+  const redactUrl = (u: string): string =>
+    u
+      .replace(/\/screening\/[^/?#]+/g, "/screening/[redacted]")
+      .replace(/([?&]token=)[^&#]+/gi, "$1[redacted]");
+  const app = Fastify({
+    logger: options.logger
+      ? {
+          serializers: {
+            req: (req) => ({
+              method: req.method,
+              url: redactUrl(String(req.url ?? "")),
+              hostname: req.hostname,
+              remoteAddress: req.ip,
+            }),
+          },
+        }
+      : false,
+  });
 
   // Central error handler: log the full error server-side, return a generic body (no stack/detail
   // leak to the client). Preserves explicit 4xx status codes; everything else is a 500.
@@ -534,13 +556,19 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   app.get("/instruments", async () => {
     const out: Record<string, unknown> = {};
     for (const [key, d] of Object.entries(getInstrumentsConfig().instruments)) {
+      // Never expose the self-harm item text (e.g. PHQ-9 item 9) to a client (audit): the safety layer
+      // owns suicide-ideation, and the bot must never ask it. It's still scored server-side from the
+      // full config; it's just omitted from the renderable content payload.
+      const items = typeof d.self_harm_item_index === "number"
+        ? d.items.filter((_, i) => i !== d.self_harm_item_index)
+        : d.items;
       out[key] = {
         name: d.name,
         domain: d.domain,
         respondent: d.respondent,
         scale: d.scale,
         instruction: d.instruction,
-        items: d.items,
+        items,
       };
     }
     return { instruments: out };
@@ -1333,6 +1361,37 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     });
   }
 
+  // --- Employee GDPR data-subject rights (audit H8): access/portability + erasure over ALL participant
+  // PHI (screenings, sessions, baselines, decline events, consents, chat transcripts, speech samples,
+  // safety flags, acknowledgements). Scoped to the caller's own participant, resolved from the verified
+  // principal — never a client-supplied id. Erasure cascades from the participants row. ---
+  if (dataSubjectStore) {
+    app.get("/me/export", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "employee" || !principal.tenantId || !principal.authUserId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      const participantId = await dataSubjectStore.resolveParticipant(principal.tenantId, principal.authUserId);
+      if (!participantId) return reply.code(200).send({ participantId: null, data: {} });
+      const data = await dataSubjectStore.exportForParticipant(participantId);
+      await auditStore?.record({ actor: principal.authUserId, action: "data_export", entity: "participants", entityId: participantId, detail: { via: "dsar_self_export" } });
+      return reply.code(200).send({ participantId, data });
+    });
+
+    app.post("/me/erase", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "employee" || !principal.tenantId || !principal.authUserId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      const participantId = await dataSubjectStore.resolveParticipant(principal.tenantId, principal.authUserId);
+      if (!participantId) return reply.code(200).send({ erased: false });
+      const erased = await dataSubjectStore.eraseParticipant(participantId);
+      // Audit receipt (append-only, NOT erased) — records THAT an erasure happened, no PHI content.
+      await auditStore?.record({ actor: principal.authUserId, action: "data_erasure", entity: "participants", entityId: participantId, detail: { via: "dsar_self_erase" } });
+      return reply.code(200).send({ erased });
+    });
+  }
+
   // --- Clinical product: doctor registers a patient -> secure link -> patient screens before the visit ---
   if (clinicStore) {
     // Clinic READS run AS the clinician so RLS (migration 0015) enforces org scoping at the DATA
@@ -1341,8 +1400,11 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     // service connection and scope explicitly by the caller's organization.
     const readAsClinician = <T,>(
       principal: NonNullable<Awaited<ReturnType<typeof verifyPrincipal>>>,
-      run: (exec?: TxClient) => Promise<T>,
-    ): Promise<T> => (db ? withPrincipal(db, principal, (tx) => run(tx)) : run());
+      run: (exec: TxClient) => Promise<T>,
+    ): Promise<T> =>
+      // Production: run AS the clinician so RLS scopes the read. Dev/in-memory (no db): pass the repo's
+      // own connection explicitly — the read methods no longer default to it (audit: no silent bypass).
+      db ? withPrincipal(db, principal, (tx) => run(tx)) : run(clinicStore.devExec);
 
     // Optionally deliver a screening link to a patient contact via the configured notifier (email/SMS
     // gateway behind a webhook). The contact is transient — passed for delivery, never stored by us.
@@ -1733,11 +1795,19 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       if (!principal || principal.role !== "org_admin" || !principal.orgId) {
         return reply.code(401).send({ error: "unauthenticated" });
       }
-      const days = getGovernanceConfig().CLINIC_RETENTION_DAYS;
+      const gov = getGovernanceConfig();
+      const days = gov.CLINIC_RETENTION_DAYS;
       const before = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
       const purged = await clinicStore.purgeOldScreenings(principal.orgId, before);
       await auditStore?.record({ actor: principal.orgId, action: "retention_purge", entity: "clinic_screenings", detail: { retentionDays: days, before, purged } });
-      return reply.code(200).send({ purged, retentionDays: days, before });
+      // Also age out employee chat-transcript CONTENT (storage limitation, audit H8) — not org-scoped
+      // (the employee side has no org), so this is a system-wide purge run alongside the clinic one.
+      let chatPurged = 0;
+      if (dataSubjectStore) {
+        chatPurged = await dataSubjectStore.purgeOldChatTranscripts(gov.CHAT_TRANSCRIPT_RETENTION_DAYS);
+        await auditStore?.record({ actor: principal.orgId, action: "retention_purge", entity: "chat_transcripts", detail: { retentionDays: gov.CHAT_TRANSCRIPT_RETENTION_DAYS, purged: chatPurged } });
+      }
+      return reply.code(200).send({ purged, retentionDays: days, before, chatTranscriptsPurged: chatPurged });
     });
 
     // Patient-side (public, token-gated): load the questionnaire. (Distinct prefix from the
@@ -1746,6 +1816,10 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       const row = await clinicStore.getByToken(request.params.token);
       if (!row) return reply.code(404).send({ error: "not_found" });
       if (screeningTokenExpired(row.status, row.createdAt)) return reply.code(410).send({ error: "token_expired" });
+      // Once completed, the capability token must NOT keep serving the patient label (audit H5 — a
+      // completed token returned the identifying label indefinitely). The client only needs `status`
+      // to show its "already completed" screen, so return the minimum.
+      if (row.status === "completed") return reply.code(200).send({ status: "completed" });
       // Dubois Five-Word Test spec: the 5 words to encode + their category cues, as full {en,es,fr,de}
       // sets for this screening's form; the client shows the active language. `words[i]` belongs to
       // `categories[i]`.
@@ -1764,12 +1838,18 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     });
 
     // Patient-side (public, token-gated): submit answers -> deterministic engine -> store result.
-    app.post<{ Params: { token: string } }>("/screening/:token", async (request, reply) => {
+    // A conservative body limit + strict schema (audit): this is a public route, so oversized/malformed
+    // input is rejected up front rather than reaching the scorer.
+    app.post<{ Params: { token: string } }>("/screening/:token", { bodyLimit: 512 * 1024 }, async (request, reply) => {
       const row = await clinicStore.getByToken(request.params.token);
       if (!row) return reply.code(404).send({ error: "not_found" });
       if (row.status === "completed") return reply.code(409).send({ error: "already_completed" });
       if (screeningTokenExpired(row.status, row.createdAt)) return reply.code(410).send({ error: "token_expired" });
-      const body = (request.body ?? {}) as QuestionnaireAnswers & { consent?: { accepted?: unknown; secondaryUse?: unknown; version?: unknown } };
+      const parsedBody = screeningAnswersBodySchema.safeParse(request.body ?? {});
+      if (!parsedBody.success) {
+        return reply.code(400).send({ error: "invalid_answers", issues: parsedBody.error.issues });
+      }
+      const body = parsedBody.data;
       // GDPR: explicit consent to process health data is required before we accept/score answers.
       if (!body.consent || body.consent.accepted !== true) {
         return reply.code(400).send({ error: "consent_required" });

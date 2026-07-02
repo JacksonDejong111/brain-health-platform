@@ -11,6 +11,7 @@ import rawCrisisResourcesV0_1 from "./crisis-resources.v0_1.json" with { type: "
 import rawCognitiveTasksV0_1 from "./cognitive-tasks.v0_1.json" with { type: "json" };
 import rawInstrumentsV0_1 from "./instruments.v0_1.json" with { type: "json" };
 import rawMonitoringV0_1 from "./monitoring.v0_1.json" with { type: "json" };
+import rawFwtV0_1 from "./fwt.v0_1.json" with { type: "json" };
 import type { ScoringConfig } from "./schema.js";
 
 export type { ScoringConfig, Stage1Outcome } from "./schema.js";
@@ -24,6 +25,8 @@ export interface GovernanceConfig {
   MIN_AGGREGATE_CELL: number;
   /** Retention period (days) for completed clinical screenings before they're eligible for purge. */
   CLINIC_RETENTION_DAYS: number;
+  /** Retention window (days) for employee chat-transcript content before it's eligible for purge. */
+  CHAT_TRANSCRIPT_RETENTION_DAYS: number;
 }
 
 const GOVERNANCE_CONFIGS: Record<string, GovernanceConfig> = {
@@ -314,6 +317,8 @@ export interface MonitoringConfig {
   minIntervalDays: number;
   dueSoonWindowDays: number;
   reliableChange: { recallDropPoints: number; postProbRisePct: number; confirmConsecutive: number };
+  /** Model-risk spread (percentage points) at/above which a patient's screenings are flagged inconsistent. */
+  inconsistentSpreadPct: number;
 }
 const MONITORING_CONFIGS: Record<string, MonitoringConfig> = {
   "0.1.0": rawMonitoringV0_1 as MonitoringConfig,
@@ -363,6 +368,55 @@ const INSTRUMENTS_CONFIGS: Record<string, InstrumentsConfig> = {
 export function getInstrumentsConfig(version: string = "0.1.0"): InstrumentsConfig {
   const config = INSTRUMENTS_CONFIGS[version];
   if (!config) throw new Error(`Unknown instruments config version: ${version}`);
+  return config;
+}
+
+/**
+ * Five-Word Test / recognition / clock / fluency scoring constants + stimulus content for the clinic
+ * questionnaire (Brief constraint 9 — the clinical cutoffs + word lists a reviewer must sign off live
+ * in versioned config, not in code). PLACEHOLDER values pending clinician + localization review.
+ */
+export interface FwtWordForm {
+  en: string[];
+  es: string[];
+  fr: string[];
+  de: string[];
+}
+export interface FwtConfig {
+  version: string;
+  status: string;
+  note?: string;
+  recall: {
+    total_recall_positive_at_most: number;
+    free_recall_intact_at_least: number;
+    encoding_valid_at_least: number;
+    _note?: string;
+  };
+  recognition: { intact_at_least: number; max_false_alarms: number; _note?: string };
+  clock: { min_points: number; min_coverage: number; hesitation_gap_ms: number; _note?: string };
+  fuzzy_match: { exact_max_len: number; long_min_len: number; tol_default: number; tol_long: number; _note?: string };
+  fluency: {
+    sd: number;
+    reference_education_years: number;
+    education_adj_per_year: number;
+    education_adj_clamp_min: number;
+    education_adj_clamp_max: number;
+    band_within_z_at_least: number;
+    band_borderline_z_at_least: number;
+    base_by_age: Record<string, number>;
+    _note?: string;
+  };
+  categories: FwtWordForm & { _note?: string };
+  forms: FwtWordForm[];
+}
+
+const FWT_CONFIGS: Record<string, FwtConfig> = {
+  "0.1.0": rawFwtV0_1 as FwtConfig,
+};
+
+export function getFwtConfig(version: string = "0.1.0"): FwtConfig {
+  const config = FWT_CONFIGS[version];
+  if (!config) throw new Error(`Unknown FWT config version: ${version}`);
   return config;
 }
 

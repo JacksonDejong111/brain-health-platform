@@ -8,6 +8,7 @@ import {
   createPgliteClient,
   InMemoryJobQueue,
   migrate,
+  pendingMigrations,
   MonitoringRepo,
   PgAuditRepo,
   PgBossJobQueue,
@@ -15,6 +16,7 @@ import {
   PgClinicRepo,
   PgConsentRepo,
   PgProfileRepo,
+  PgDataSubjectRepo,
   PgReferralRepo,
   PgSafetyFlagRepo,
   PgScreeningStore,
@@ -49,6 +51,7 @@ interface Wiring {
   profileStore?: PgProfileRepo;
   speechStore?: PgSpeechRepo;
   clinicStore?: PgClinicRepo;
+  dataSubjectStore?: PgDataSubjectRepo;
 }
 
 // Static clients live at repo-root/apps/*/public (served for local dev).
@@ -72,8 +75,35 @@ async function syncGovernance(db: DbClient): Promise<void> {
  */
 async function buildWiring(): Promise<Wiring> {
   const url = process.env.DATABASE_URL;
+
+  // Fail closed in production (audit C2): the PGlite and in-memory fallbacks are PHI-unsafe — the
+  // in-memory store is volatile AND is not behind the RLS firewall (ownership checks only run when a
+  // `db` client is present), and PGlite persists to a redeploy-ephemeral local disk. A missing/typo'd
+  // DATABASE_URL must halt the boot, never silently downgrade the data layer.
+  if (process.env.NODE_ENV === "production" && !url) {
+    throw new Error(
+      "@dp/api refusing to start in production without DATABASE_URL: the PGlite and in-memory stores are " +
+        "PHI-unsafe (volatile / not RLS-protected). Configure a Postgres DATABASE_URL (direct or session " +
+        "pooler, port 5432).",
+    );
+  }
+
   if (url) {
-    const client: DbClient = createPgClient(url, { ssl: process.env.DATABASE_SSL !== "false" });
+    const client: DbClient = createPgClient(url, {
+      ssl: process.env.DATABASE_SSL !== "false",
+      // Verify the DB server cert by default; only skip on an explicit, dangerous opt-out (dev/self-signed).
+      noVerify: process.env.PGSSL_NO_VERIFY === "1",
+      ca: process.env.PGSSL_CA,
+    });
+    // The DATABASE_URL path does NOT auto-migrate. Fail with a clear message if the schema is behind
+    // (audit) instead of crashing later on a missing table/column or in syncGovernance.
+    const pending = await pendingMigrations(client);
+    if (pending.length > 0) {
+      throw new Error(
+        `@dp/api: database schema is not up to date — ${pending.length} migration(s) pending ` +
+          `(${pending.slice(0, 3).join(", ")}${pending.length > 3 ? ", …" : ""}). Run \`npm run db:migrate -w @dp/api\` before starting.`,
+      );
+    }
     await syncGovernance(client);
     const queue = new PgBossJobQueue(url);
     return {
@@ -90,6 +120,7 @@ async function buildWiring(): Promise<Wiring> {
       profileStore: new PgProfileRepo(client),
       speechStore: new PgSpeechRepo(client),
       clinicStore: new PgClinicRepo(client),
+      dataSubjectStore: new PgDataSubjectRepo(client),
     };
   }
 
@@ -112,6 +143,7 @@ async function buildWiring(): Promise<Wiring> {
       profileStore: new PgProfileRepo(client),
       speechStore: new PgSpeechRepo(client),
       clinicStore: new PgClinicRepo(client),
+      dataSubjectStore: new PgDataSubjectRepo(client),
     };
   }
 
@@ -149,6 +181,7 @@ const app = buildApp({
   profileStore: wiring.profileStore,
   speechStore: wiring.speechStore,
   clinicStore: wiring.clinicStore,
+  dataSubjectStore: wiring.dataSubjectStore,
   speechAnalytics: new HttpSpeechAnalyticsClient(ANALYTICS_URL),
   clientDir: CLIENT_DIR,
   employerClientDir: EMPLOYER_CLIENT_DIR,

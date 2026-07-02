@@ -1,5 +1,4 @@
-import { checkEligibility, computeConfirmatory, computePostTest, computePreTest, stage1Outcome } from "@dp/scoring";
-import { getScoringConfig } from "@dp/config";
+import { checkEligibility, computePreTest } from "@dp/scoring";
 import { decideTriage } from "@dp/triage";
 import { assessSafety, detectSafetyOverTranscript, mergeFlags } from "@dp/safety";
 import type { Intake, SafetyAssessment, SafetyFlag, TriageDecision } from "@dp/contracts";
@@ -189,24 +188,11 @@ export class ConversationOrchestrator {
       decision = decideTriage({ gate, lowConfidence: false, moodFlag: intake.moodScreenPositive });
       stage = "decided";
       toolResultPayload = forLlm(decision);
-    } else if (parsed.data.testPositive !== undefined) {
-      const post = computePostTest(intake, parsed.data.testPositive);
-      if (parsed.data.confirmatoryPositive !== undefined) {
-        // Stage 2: a positive confirmatory test is the ONLY route to a clinician (rule_in).
-        const conf = computeConfirmatory(post, parsed.data.confirmatoryPositive);
-        decision = decideTriage({ tier: conf.tier, lowConfidence: post.lowConfidence, moodFlag: post.moodFlag });
-      } else {
-        // Stage 1: clear / monitor / send to a distinct confirmatory test (never clinician here).
-        const outcome = stage1Outcome(post.postTestProb, getScoringConfig());
-        decision =
-          outcome === "needs_confirmation"
-            ? decideTriage({ needsConfirmation: true, lowConfidence: post.lowConfidence, moodFlag: post.moodFlag })
-            : decideTriage({ tier: outcome === "rule_out" ? 0 : 1, lowConfidence: post.lowConfidence, moodFlag: post.moodFlag });
-      }
-      stage = "decided";
-      toolResultPayload = forLlm(decision);
     } else {
-      // Intake passed; cognitive task not done yet. Route the user to complete it.
+      // Intake passed; hand off to the CONTROLLED, engine-scored cognitive task. The cognitive
+      // outcome (testPositive/confirmatoryPositive) is NEVER accepted from the LLM (audit H2 — that
+      // reopened the v1 falsely-reassuring failure). The task is administered + scored deterministically
+      // by POST /sessions/:id/cognitive (see @dp/scoring); the model only relays the result copy afterward.
       const pre = computePreTest(intake);
       preTestProb = pre.preTestProb;
       stage = "pre_test";

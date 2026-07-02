@@ -20,6 +20,10 @@ export default defineConfig({
   test: {
     include: ["**/*.test.ts"],
     environment: "node",
+    // The unsigned x-dp-claims dev shim is gated behind an explicit opt-in (audit C1). Tests drive the
+    // API through that shim (no real Supabase JWTs, no DATABASE_URL — PGlite is passed in directly), so
+    // enable it here. Production refuses it regardless of this flag (DATABASE_URL set / NODE_ENV=production).
+    env: { DP_ALLOW_DEV_SHIM: "1" },
     // PGlite boots a WASM Postgres and runs migrations per suite/test; under parallel
     // load that exceeds the 10s default for setup hooks and some tests.
     hookTimeout: 30000,

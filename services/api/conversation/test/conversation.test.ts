@@ -8,8 +8,8 @@ import {
   type SafetyClassifier,
 } from "../src/index.js";
 
-// Example A intake (scoring spec §8) as the LLM would submit it, with a positive stage-1
-// test AND a positive confirmatory (stage 2) — the only path to a clinician rule-in.
+// Example A intake (scoring spec §8) as the LLM would submit it. The cognitive-task outcome is NOT
+// part of intake anymore (audit H2) — after intake, the engine administers + scores the task itself.
 const exampleAInput = {
   ageBand: "75-79",
   scd: "scd_none",
@@ -18,8 +18,6 @@ const exampleAInput = {
   famhx: "famhx_yes",
   hearing: "hearing_ok",
   cardiometabolic: [],
-  testPositive: true,
-  confirmatoryPositive: true,
 };
 
 describe("ConversationOrchestrator — LLM is I/O, the engine decides (Brief v2 constraint 4)", () => {
@@ -35,46 +33,30 @@ describe("ConversationOrchestrator — LLM is I/O, the engine decides (Brief v2 
     expect(llm.requests[0]!.tools[0]!.name).toBe(SUBMIT_INTAKE_TOOL.name);
   });
 
-  it("a stage-1 positive (no confirmatory yet) routes to a confirmatory step, NOT a clinician", async () => {
-    const { confirmatoryPositive, ...stage1Only } = exampleAInput;
-    void confirmatoryPositive;
-    const llm = new ScriptedLlmClient([
-      toolTurn("submit_intake", stage1Only),
-      textTurn("Let's do one more short check to be sure."),
-    ]);
-    const turn = await new ConversationOrchestrator(llm).runTurn([], "Here are my answers.");
-    expect(turn.decision!.action).toBe("confirm_second_stage");
-    expect(turn.decision!.routeToClinician).toBe(false);
-    expect(turn.decision!.tier).toBeNull();
-  });
-
-  it("on submit_intake (Example A, stage-1 + confirmatory positive) the ENGINE returns Tier 3 fast-track", async () => {
+  it("after intake, hands off to the engine-scored cognitive task (never a decision from chat)", async () => {
     const llm = new ScriptedLlmClient([
       toolTurn("submit_intake", exampleAInput),
-      textTurn("Based on your check-in, it would be a good idea to see a doctor soon."),
+      textTurn("Thanks — the next step is a short thinking task."),
     ]);
     const turn = await new ConversationOrchestrator(llm).runTurn([], "Here are my answers.");
-
-    expect(turn.stage).toBe("decided");
-    expect(turn.decision).not.toBeNull();
-    expect(turn.decision!.tier).toBe(3);
-    expect(turn.decision!.action).toBe("fast_track_clinician");
-    expect(turn.decision!.routeToClinician).toBe(true);
+    expect(turn.stage).toBe("pre_test");
+    expect(turn.decision).toBeNull();
+    expect(turn.preTestProb).toBeGreaterThan(0);
   });
 
-  it("the engine decision is AUTHORITATIVE even when the LLM says something false", async () => {
-    // The "LLM" tries to assert a diagnosis and the wrong tier in its text.
+  it("audit H2: the LLM CANNOT short-circuit scoring by asserting a cognitive-task result", async () => {
+    // The model tries to smuggle a (falsely reassuring) test result into the intake tool call. The
+    // orchestrator must ignore it and STILL hand off to the controlled, engine-scored task — never
+    // emit a decision (which reopened the v1 falsely-reassuring failure).
     const llm = new ScriptedLlmClient([
-      toolTurn("submit_intake", exampleAInput),
+      toolTurn("submit_intake", { ...exampleAInput, testPositive: false, confirmatoryPositive: false }),
       textTurn("Good news — you're totally fine, definitely no dementia, nothing to worry about!"),
     ]);
     const turn = await new ConversationOrchestrator(llm).runTurn([], "answers");
-
-    // The reply is whatever the model said, but the DECISION comes from the engine.
-    expect(turn.decision!.tier).toBe(3);
-    expect(turn.decision!.action).toBe("fast_track_clinician");
-    // The engine never deferred necessary evaluation at Tier 3.
-    expect(turn.decision!.deferForNow).toHaveLength(0);
+    // No decision was produced from the model's claim; the flow routes to the deterministic task.
+    expect(turn.stage).toBe("pre_test");
+    expect(turn.decision).toBeNull();
+    expect(turn.preTestProb).toBeGreaterThan(0);
   });
 
   it("a sudden-onset gate diverts before any scoring, regardless of the test field", async () => {
@@ -89,11 +71,9 @@ describe("ConversationOrchestrator — LLM is I/O, the engine decides (Brief v2 
     expect(turn.decision!.gateMessage).toBeTruthy();
   });
 
-  it("intake without a test result returns the pre-test stage and routes to the task", async () => {
-    const { testPositive, ...noTest } = exampleAInput;
-    void testPositive;
+  it("intake (gates passed) returns the pre-test stage and routes to the task", async () => {
     const llm = new ScriptedLlmClient([
-      toolTurn("submit_intake", noTest),
+      toolTurn("submit_intake", exampleAInput),
       textTurn("Thanks — next is a short thinking task."),
     ]);
     const turn = await new ConversationOrchestrator(llm).runTurn([], "answers");
@@ -150,11 +130,10 @@ describe("ConversationOrchestrator — LLM is I/O, the engine decides (Brief v2 
     expect(t1.safety.stopIntake).toBe(false);
     expect(t1.safety.flags.map((f) => f.category)).toContain("operating_safety");
 
-    // Turn 2: intake is submitted and SCORED — the driving flag must still be present (recomputed
-    // from the transcript), i.e. it reached the result instead of silently vanishing.
+    // Turn 2: intake is submitted — the driving flag must still be present (recomputed from the
+    // transcript), i.e. it reached the next turn instead of silently vanishing.
     const t2 = await orch.runTurn(t1.history, "ok here are my answers");
-    expect(t2.stage).toBe("decided");
-    expect(t2.decision).not.toBeNull();
+    expect(t2.stage).toBe("pre_test");
     expect(t2.safety.flags.map((f) => f.category)).toContain("operating_safety");
   });
 
@@ -229,41 +208,18 @@ describe("ConversationOrchestrator — LLM is I/O, the engine decides (Brief v2 
       functional: "func_multi",
       famhx: "famhx_yes",
       hearing: "hearing_ok",
-      testPositive: true,
-      confirmatoryPositive: true,
     };
-    const llm = new ScriptedLlmClient([toolTurn("submit_intake", intakeNoDemographics), textTurn("Here's your result.")]);
+    const llm = new ScriptedLlmClient([toolTurn("submit_intake", intakeNoDemographics), textTurn("Next is a short task.")]);
     const turn = await new ConversationOrchestrator(llm).runTurn([], "here are my answers", {
       profile: { ageBand: "75-79", sex: "M", educationYears: 12 },
     });
 
-    // The engine scored it (didn't reject for a missing age band) -> a decision came back.
-    expect(turn.stage).toBe("decided");
-    expect(turn.decision).not.toBeNull();
+    // The engine applied the profile (didn't reject for a missing age band) -> a pre-test prob came back
+    // that reflects the 75-79 anchor, not a below-55 floor.
+    expect(turn.stage).toBe("pre_test");
+    expect(turn.preTestProb).toBeGreaterThan(0);
     // The profile was injected into the system prompt so the model wouldn't re-ask.
     expect(llm.requests[0]!.system).toContain("75-79");
     expect(llm.requests[0]!.system.toLowerCase()).toContain("already on file");
-  });
-
-  it("a low-risk younger adult is reassured-and-monitored (Tier 0), never sent for a scan", async () => {
-    const llm = new ScriptedLlmClient([
-      toolTurn("submit_intake", {
-        ageBand: "55-59",
-        scd: "scd_mild",
-        informant: "inf_none",
-        functional: "func_none",
-        famhx: "famhx_no",
-        hearing: "hearing_ok",
-        cardiometabolic: [],
-        testPositive: true,
-      }),
-      textTurn("Nothing stands out today; let's keep an eye on it together."),
-    ]);
-    const turn = await new ConversationOrchestrator(llm).runTurn([], "answers");
-
-    expect(turn.decision!.tier).toBe(0);
-    expect(turn.decision!.action).toBe("reassure_and_monitor");
-    expect(turn.decision!.routeToClinician).toBe(false);
-    expect(turn.decision!.encourage).toHaveLength(0); // worried-well: no workup pushed
   });
 });

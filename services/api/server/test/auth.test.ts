@@ -272,13 +272,31 @@ describe("resolveVerifier — fail-closed environment selection", () => {
   });
 
   it("REFUSES to fall back to the dev shim in production (throws)", () => {
-    expect(() => resolveVerifier({ NODE_ENV: "production" } as NodeJS.ProcessEnv)).toThrow(/refusing to start/i);
+    expect(() => resolveVerifier({ NODE_ENV: "production", DP_ALLOW_DEV_SHIM: "1" } as NodeJS.ProcessEnv)).toThrow(
+      /refusing to start/i,
+    );
   });
 
-  it("allows the dev shim outside production (header trusted)", () => {
-    const verify = resolveVerifier({ NODE_ENV: "test" } as NodeJS.ProcessEnv);
+  it("REFUSES the dev shim when a real database is configured, even outside production (audit C1)", () => {
+    expect(() =>
+      resolveVerifier({ NODE_ENV: "test", DATABASE_URL: "postgres://x", DP_ALLOW_DEV_SHIM: "1" } as NodeJS.ProcessEnv),
+    ).toThrow(/refusing to start/i);
+  });
+
+  it("REFUSES the dev shim unless it is explicitly opted into (no DP_ALLOW_DEV_SHIM)", () => {
+    expect(() => resolveVerifier({ NODE_ENV: "test" } as NodeJS.ProcessEnv)).toThrow(/refusing to start/i);
+  });
+
+  it("allows the dev shim ONLY with explicit opt-in, no real DB, and non-production", () => {
+    const verify = resolveVerifier({ NODE_ENV: "test", DP_ALLOW_DEV_SHIM: "1" } as NodeJS.ProcessEnv);
     const principal = verify({ headers: { "x-dp-claims": JSON.stringify(employeeClaims) } } as never);
     expect(principal!.role).toBe("employee");
+  });
+
+  it("refuses to construct the RLS-bypassing `service` role from inbound claims (audit H3)", () => {
+    const verify = resolveVerifier({ NODE_ENV: "test", DP_ALLOW_DEV_SHIM: "1" } as NodeJS.ProcessEnv);
+    expect(verify({ headers: { "x-dp-claims": JSON.stringify({ app_role: "service" }) } } as never)).toBeNull();
+    expect(verify({ headers: { "x-dp-claims": JSON.stringify({ role: "service" }) } } as never)).toBeNull();
   });
 });
 

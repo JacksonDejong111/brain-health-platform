@@ -65,6 +65,11 @@ function pct(p) {
 function escapeAttr(s) {
   return String(s).replace(/"/g, "&quot;");
 }
+// Full HTML-text escape for any server-derived value rendered via innerHTML (defense in depth — these
+// fields are server-constrained enums today, but must not become a stored-XSS sink if that ever changes).
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
 
 function card(r) {
   const tier = TIER[r.routed_tier] || { label: "Not yet scored", cls: "tn" };
@@ -78,7 +83,7 @@ function card(r) {
     : `<button type="button" class="ack" data-participant="${escapeAttr(r.participant_id)}">Acknowledge</button>`;
   const safety = (r.safety_categories || []).length
     ? `<div class="safety-flags">${r.safety_categories
-        .map((c) => `<span class="sflag sflag--${c}">${SAFETY_LABEL[c] || c}</span>`)
+        .map((c) => `<span class="sflag sflag--${esc(c)}">${esc(SAFETY_LABEL[c] || c)}</span>`)
         .join("")}</div>`
     : "";
   return `
@@ -89,8 +94,8 @@ function card(r) {
       </div>
       ${safety}
       <div class="meta">
-        <span>Age band: ${r.age_band ?? "—"}</span>
-        <span>Screen: ${r.test ?? "—"} (${r.target ?? "—"})</span>
+        <span>Age band: ${esc(r.age_band ?? "—")}</span>
+        <span>Screen: ${esc(r.test ?? "—")} (${esc(r.target ?? "—")})</span>
         <span>Post-test: ${pct(r.posttest_prob)}</span>
         <span>Last screened: ${fmtDate(r.screened_at)}</span>
       </div>

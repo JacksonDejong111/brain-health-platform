@@ -58,7 +58,11 @@ const ANSWER_SKIP = new Set(["consent"]);
 
 const cell = (v: unknown): string => {
   if (v == null) return "";
-  const s = Array.isArray(v) ? v.join("; ") : typeof v === "object" ? JSON.stringify(v) : String(v);
+  let s = Array.isArray(v) ? v.join("; ") : typeof v === "object" ? JSON.stringify(v) : String(v);
+  // CSV/DDE formula-injection defense (audit): patient-typed free text (recall/fluency) flows into this
+  // export unfiltered. A cell that starts with = + - @ (or a tab/CR trigger) is treated by Excel/Sheets
+  // as a formula — prefix a single quote so it's forced to text. Applied BEFORE quoting.
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 

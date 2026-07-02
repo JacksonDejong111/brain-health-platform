@@ -12,6 +12,11 @@ services:
     name: brain-health-platform
     runtime: node
     plan: free                       # free spins down when idle (cold start ~30-60s); fine for a demo
+    # DATA RESIDENCY (audit H7): pin an EU region for GDPR special-category (health) data. Frankfurt
+    # keeps the app tier in the EU; the Supabase project region MUST be pinned to the EU too (that is
+    # where the PHI actually lives — set it at project creation, it cannot be moved later). See
+    # docs/data-residency.md. Change to a US region ONLY for a US-only deployment with its own DPA.
+    region: frankfurt
     # Migrations run at build time against DATABASE_URL (idempotent). The DB must be reachable from
     # Render's build network (Supabase is). If you prefer, run `npm run db:migrate` yourself once and
     # drop the migrate step here.

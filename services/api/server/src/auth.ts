@@ -2,7 +2,14 @@ import { createHmac, createPublicKey, type KeyObject, timingSafeEqual, verify as
 import type { FastifyRequest } from "fastify";
 import type { Principal, PrincipalRole } from "@dp/contracts";
 
-const ROLES = new Set<PrincipalRole>(["employee", "employer_admin", "clinician", "org_admin", "service"]);
+/**
+ * Product roles that may be constructed from an INBOUND token's claims. `service` is deliberately
+ * EXCLUDED: it maps to the owner/service Postgres connection (APP_ROLE.service === null) which bypasses
+ * RLS entirely, so it must never be reachable from a caller-supplied `app_role`/`role` claim — it is an
+ * internal-only role for jobs/migrations. Accepting it inbound would be a full RLS bypass primitive
+ * (defense in depth behind the JWT verifier + the Supabase custom-claim hook).
+ */
+const INBOUND_ROLES = new Set<PrincipalRole>(["employee", "employer_admin", "clinician", "org_admin"]);
 
 /** A request -> Principal resolver. May be async (JWKS fetch). The whole API depends only on
  *  the resulting Principal, so the verification strategy is isolated behind this type. */
@@ -22,7 +29,7 @@ export function principalFromClaims(raw: Record<string, unknown>): Principal | n
   // db/supabase/custom_access_token_hook.sql). Prefer `app_role`; fall back to `role` so the
   // dev shim and any non-Supabase issuer keep working.
   const role = typeof raw.app_role === "string" ? raw.app_role : raw.role;
-  if (typeof role !== "string" || !ROLES.has(role as PrincipalRole)) return null;
+  if (typeof role !== "string" || !INBOUND_ROLES.has(role as PrincipalRole)) return null;
 
   const claims: Record<string, string> = {};
   for (const [k, v] of Object.entries(raw)) {
@@ -291,11 +298,16 @@ let warnedDevShim = false;
  * Pick the request verifier from the environment, FAIL-CLOSED, preferring asymmetric keys:
  *   - `SUPABASE_JWKS_URI` (or derived from `SUPABASE_URL`) -> verify via JWKS (RSA/ECDSA).
  *   - else `SUPABASE_JWT_SECRET`                           -> verify HS256 (legacy secret).
- *   - else + NODE_ENV=production                           -> throw; the dev shim must not ship.
- *   - else (non-production)                                -> dev shim (unsigned header), warned once.
+ *   - else, if a real DB is configured OR NODE_ENV=production OR the shim isn't explicitly enabled
+ *                                                          -> throw; the dev shim must not ship.
+ *   - else (explicit opt-in, no real DB, non-production)   -> dev shim (unsigned header), warned once.
  *
- * This is the confidentiality firewall's auth boundary: the firewall's RLS trusts the
- * claims this produces, so a forgeable shim in production would defeat it entirely.
+ * This is the confidentiality firewall's auth boundary: the firewall's RLS trusts the claims this
+ * produces, so a forgeable shim reaching real data would defeat it entirely. The dev shim is therefore
+ * gated on THREE independent conditions, none of which is a single ambient string: no real database
+ * (`DATABASE_URL` unset), not production, AND an explicit `DP_ALLOW_DEV_SHIM=1` opt-in. (Audit C1: the
+ * previous guard keyed only on `NODE_ENV !== "production"`, so a deployment with real PHI but a missing
+ * Supabase env and an unset/typo'd NODE_ENV would silently trust forged claims.)
  */
 export function resolveVerifier(env: NodeJS.ProcessEnv = process.env): PrincipalVerifier {
   const audience = env.SUPABASE_JWT_AUD ?? "authenticated";
@@ -307,11 +319,19 @@ export function resolveVerifier(env: NodeJS.ProcessEnv = process.env): Principal
   const secret = env.SUPABASE_JWT_SECRET;
   if (secret) return supabaseJwtVerifier({ secret, audience });
 
-  if (env.NODE_ENV === "production") {
+  // No real verifier configured. The unsigned x-dp-claims shim is permitted ONLY when it cannot reach
+  // real data and has been explicitly opted into. Any of these conditions being true fails the boot.
+  const hasRealDb = !!env.DATABASE_URL;
+  const isProd = env.NODE_ENV === "production";
+  const shimOptIn = env.DP_ALLOW_DEV_SHIM === "1";
+  if (hasRealDb || isProd || !shimOptIn) {
     throw new Error(
       "@dp/api refusing to start: configure SUPABASE_JWKS_URI/SUPABASE_URL (asymmetric keys) or " +
-        "SUPABASE_JWT_SECRET (legacy HS256). The x-dp-claims dev shim must never run in production — " +
-        "it lets any caller forge a role, which would defeat the confidentiality firewall.",
+        "SUPABASE_JWT_SECRET (legacy HS256). The x-dp-claims dev shim lets any caller forge a role, which " +
+        "would defeat the confidentiality firewall — it is allowed ONLY with DP_ALLOW_DEV_SHIM=1, no " +
+        "DATABASE_URL, and NODE_ENV!=production. " +
+        `(DATABASE_URL ${hasRealDb ? "set" : "unset"}, NODE_ENV=${env.NODE_ENV ?? "unset"}, ` +
+        `DP_ALLOW_DEV_SHIM=${env.DP_ALLOW_DEV_SHIM ?? "unset"}.)`,
     );
   }
   if (!warnedDevShim) {

@@ -113,6 +113,51 @@ export const cognitiveBodySchema = z.object({
 });
 export type CognitiveBody = z.infer<typeof cognitiveBodySchema>;
 
+/**
+ * Patient clinical questionnaire answers (public, token-gated /screening/:token). Bounded on every
+ * field (audit): a public endpoint must reject malformed/oversized input rather than 500 or burn CPU.
+ * Word/recognition/fluency ENTRIES are length-capped so the O(n·m) fuzzy matcher can't be driven
+ * quadratic by a giant "word"; clock strokes are count-capped. Unknown keys are stripped.
+ */
+const shortWord = z.string().max(100);
+export const screeningAnswersBodySchema = z.object({
+  sex: z.enum(tuple(SEXES)).optional(),
+  educationYears: z.number().int().min(0).max(120).optional(),
+  memoryConcern: z.enum(["none", "mild", "definite"]).optional(),
+  familyHistory: z.enum(["yes", "no"]).optional(),
+  functionalDifficulty: z.enum(["none", "one", "multi"]).optional(),
+  conditions: z.array(z.string().max(50)).max(20).optional(),
+  hearing: z.enum(["untreated", "ok"]).optional(),
+  phq2LittleInterest: z.number().int().min(0).max(3).optional(),
+  phq2Down: z.number().int().min(0).max(3).optional(),
+  immediateCued: z.array(shortWord).max(10).optional(),
+  freeRecall: z.array(shortWord).max(20).optional(),
+  delayedCued: z.array(shortWord).max(10).optional(),
+  recognition: z.array(shortWord).max(30).optional(),
+  clock: z
+    .object({
+      strokes: z
+        .array(z.array(z.object({ x: z.number(), y: z.number(), t: z.number() }).strip()).max(2000))
+        .max(100)
+        .optional(),
+      width: z.number().positive().max(10000).optional(),
+      height: z.number().positive().max(10000).optional(),
+      elapsedMs: z.number().nonnegative().max(3_600_000).optional(),
+    })
+    .strip()
+    .optional(),
+  fluencyAnimals: z.array(z.string().max(50)).max(200).optional(),
+  lang: z.string().max(5).optional(),
+  consent: z
+    .object({
+      accepted: z.boolean().optional(),
+      secondaryUse: z.boolean().optional(),
+      version: z.string().max(40).optional(),
+    })
+    .optional(),
+});
+export type ScreeningAnswersBody = z.infer<typeof screeningAnswersBodySchema>;
+
 /** One-time demographic profile — captured once, reused so the chat doesn't re-ask. */
 export const profileBodySchema = z.object({
   dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "expected YYYY-MM-DD"),
