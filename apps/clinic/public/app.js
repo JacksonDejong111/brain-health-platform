@@ -1201,10 +1201,7 @@ function analysisCards(s) {
           data-label-expand="${esc(t("detHowExpand"))}" data-label-collapse="${esc(t("detHowCollapse"))}">
           <span class="disclosure__txt">${esc(t("detHowExpand"))}</span><span class="disclosure__chev" aria-hidden="true">▾</span>
         </button>
-        <button type="button" class="bd__step bd__step--final disclose__bar" data-disclosure aria-expanded="false" aria-label="${esc(t("detPostEst"))}">
-          <span>${esc(t("detPostEst"))}</span>
-          <span class="disclose__barright">${pctSpan(tr.postTestPercent != null ? tr.postTestPercent : p)}<span class="disclosure__chev" aria-hidden="true">▾</span></span>
-        </button>
+        <div class="bd__step bd__step--final disclose__bar"><span>${esc(t("detPostEst"))}</span>${pctSpan(tr.postTestPercent != null ? tr.postTestPercent : p)}</div>
       </div>
     </div>
 

@@ -351,30 +351,30 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .bd__list .mono { font: 600 13px var(--mono); color: var(--text); }
 
 /* ---- Disclosure (expand/collapse) with a smooth height animation ---- */
-.disclosure { display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; font: 600 13px var(--sans); color: var(--primary); background: var(--surface); border: var(--hairline); border-radius: var(--r-control); cursor: pointer; transition: border-color 0.12s; }
+.disclosure { display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; font: 600 13px var(--sans); color: var(--primary); background: var(--surface); border: var(--hairline); border-radius: var(--r-control); cursor: pointer; transition: border-color 0.12s, gap 0.2s ease; }
 .disclosure:hover { border-color: var(--primary); }
-.disclosure__chev { font-size: 11px; transition: transform 0.3s ease; }
+.disclosure__txt { display: inline-block; overflow: hidden; white-space: nowrap; max-width: 460px; transition: max-width 0.34s ease, opacity 0.2s ease; }
+.disclosure__chev { font-size: 11px; transition: transform 0.3s ease; flex: none; }
 /* grid-rows 0fr->1fr animates to the content's natural height with no fixed max-height. */
 .collapsible { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.32s ease; }
 .collapsible.open { grid-template-rows: 1fr; }
 .collapsible__inner { overflow: hidden; min-height: 0; }
 .disclose.open .disclosure__chev { transform: rotate(180deg); }
 
-/* Disclosure footer: the expand button + (optionally) the always-visible summary bar on one row.
-   Collapsed: [button][gap][bar filling the rest]. Expanded: the button collapses to zero width and the
-   bar grows smoothly to full width, becoming the collapse control. */
+/* Disclosure footer: the expand button stays put (it is the toggle); a summary bar sits to its right.
+   Collapsed: [button][gap][bar filling the rest]. Expanded: the button shrinks to just its chevron and
+   the bar grows smoothly to full width — the button remains visible as the collapse control. */
 .disclose__foot { display: flex; align-items: stretch; gap: 12px; margin-top: 14px; }
-.disclose__foot .disclosure { margin-top: 0; }
-.disclose--bar .disclosure { flex: 0 0 auto; max-width: 440px; overflow: hidden; white-space: nowrap; transition: max-width 0.34s ease, opacity 0.22s ease, padding 0.34s ease, margin 0.34s ease, border-width 0.34s ease; }
-.disclose--bar.open .disclosure { max-width: 0; opacity: 0; padding-left: 0; padding-right: 0; border-width: 0; pointer-events: none; }
-.disclose__bar { flex: 1 1 auto; width: auto; margin: 0; cursor: pointer; text-align: left; font: 600 13px var(--sans); transition: flex-basis 0.34s ease; }
-.disclose__barright { display: inline-flex; align-items: center; gap: 10px; }
+.disclose__foot .disclosure { margin-top: 0; flex: 0 0 auto; }
+.disclose__bar { flex: 1 1 auto; margin: 0; }
+.disclose--bar.open .disclosure { gap: 0; }
+.disclose--bar.open .disclosure__txt { max-width: 0; opacity: 0; }
 @media (max-width: 600px) {
   .disclose__foot { flex-direction: column; align-items: stretch; }
-  .disclose--bar .disclosure { max-width: none; }
-  .disclose--bar.open .disclosure { max-width: 0; }
+  .disclose--bar.open .disclosure { gap: 8px; }
+  .disclose--bar.open .disclosure__txt { max-width: 460px; opacity: 1; }
 }
-@media (prefers-reduced-motion: reduce) { .collapsible, .disclosure, .disclose__bar, .disclosure__chev { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .collapsible, .disclosure, .disclosure__txt, .disclosure__chev { transition: none; } }
 
 /* ---- Modal ---- */
 .modal { position: fixed; inset: 0; background: rgba(30, 40, 54, 0.45); display: grid; place-items: center; padding: 24px; z-index: 50; }
@@ -574,6 +574,23 @@ button.cal__cell:not(.cal__cell--today):not(.cal__cell--sel):hover { background:
   .gaugearc__track, .gaugearc__val, .risk__fill, .riskband, .reco { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .dgrid { grid-template-columns: 260px 1fr !important; break-inside: avoid; }
   .dstat, .card { break-inside: avoid; }
+  /* Denser, medical-document layout: tighter cards + gaps, no wasted vertical space. */
+  #detailBody > * + * { margin-top: 8px !important; }
+  .card { padding: 13px 16px !important; }
+  .sub { font-size: 12px !important; margin-top: 2px !important; }
+  .bd { margin-top: 8px !important; }
+  .bd__step { padding: 8px 12px !important; margin-bottom: 5px !important; }
+  .bd__list li { padding: 5px 12px !important; }
+  .qa li { padding: 7px 0 !important; }
+  .est { gap: 16px !important; }
+  .gaugearc { width: 132px !important; }
+  .reco { padding: 12px 14px !important; }
+  /* Cognitive component tiles: WRAP into a grid so every tile prints (the on-screen horizontal
+     scroll would otherwise clip the last tiles + render a scrollbar). */
+  .statrow--cog { display: grid !important; grid-template-columns: repeat(3, 1fr) !important; gap: 8px !important; overflow: visible !important; }
+  .statrow--cog .dstat { min-width: 0 !important; flex: none !important; }
+  /* The How-card summary bar prints full width (its expand button is hidden in print). */
+  .disclose__foot { margin-top: 8px !important; }
 }
 
 @media (max-width: 820px) {
