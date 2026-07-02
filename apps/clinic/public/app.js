@@ -1062,13 +1062,15 @@ function qaPanel(s) {
   const lis = rows
     .map((row) => `<li><div class="qa__row"><span>${esc(row.k)}</span><span class="qa__v">${esc(String(row.v))}</span></div>${row.note ? `<div class="qa__note">${esc(row.note)}</div>` : ""}</li>`)
     .join("");
-  return `<div class="card"><div class="section">${esc(t("qaTitle"))}</div>
+  return `<div class="card disclose"><div class="section">${esc(t("qaTitle"))}</div>
     <p class="sub" style="margin-top:6px">${esc(t("qaSub"))}</p>
     <p class="sub" style="margin-top:2px">${esc(t("qaNotesDisclaimer"))}</p>
-    <button type="button" class="disclosure" data-disclosure aria-expanded="false"
-      data-label-expand="${esc(t("qaExpand"))}" data-label-collapse="${esc(t("qaCollapse"))}">
-      <span class="disclosure__txt">${esc(t("qaExpand"))}</span><span class="disclosure__chev" aria-hidden="true">▾</span>
-    </button>
+    <div class="disclose__foot">
+      <button type="button" class="disclosure" data-disclosure aria-expanded="false"
+        data-label-expand="${esc(t("qaExpand"))}" data-label-collapse="${esc(t("qaCollapse"))}">
+        <span class="disclosure__txt">${esc(t("qaExpand"))}</span><span class="disclosure__chev" aria-hidden="true">▾</span>
+      </button>
+    </div>
     <div class="collapsible"><div class="collapsible__inner">
       <ul class="qa">${lis}</ul>
     </div></div></div>`;
@@ -1183,13 +1185,9 @@ function analysisCards(s) {
 
     ${recoCard(r, b)}
 
-    <div class="card">
+    <div class="card disclose disclose--bar">
       <div class="section">${esc(t("detHowTitle"))}</div>
       <p class="sub" style="margin-top:6px">${esc(t("detHowSub"))}</p>
-      <button type="button" class="disclosure" data-disclosure aria-expanded="false"
-        data-label-expand="${esc(t("detHowExpand"))}" data-label-collapse="${esc(t("detHowCollapse"))}">
-        <span class="disclosure__txt">${esc(t("detHowExpand"))}</span><span class="disclosure__chev" aria-hidden="true">▾</span>
-      </button>
       <div class="collapsible"><div class="collapsible__inner">
         <div class="bd">
           <div class="bd__step"><span>${esc(t("detBaseline"))}</span>${pctSpan(tr.baselinePercent)}</div>
@@ -1198,7 +1196,16 @@ function analysisCards(s) {
           ${signals ? `<div class="bd__h">${esc(t("detSignals"))}</div><ul class="bd__list">${signals}</ul>` : ""}
         </div>
       </div></div>
-      <div class="bd"><div class="bd__step bd__step--final"><span>${esc(t("detPostEst"))}</span>${pctSpan(tr.postTestPercent != null ? tr.postTestPercent : p)}</div></div>
+      <div class="disclose__foot">
+        <button type="button" class="disclosure" data-disclosure aria-expanded="false"
+          data-label-expand="${esc(t("detHowExpand"))}" data-label-collapse="${esc(t("detHowCollapse"))}">
+          <span class="disclosure__txt">${esc(t("detHowExpand"))}</span><span class="disclosure__chev" aria-hidden="true">▾</span>
+        </button>
+        <button type="button" class="bd__step bd__step--final disclose__bar" data-disclosure aria-expanded="false" aria-label="${esc(t("detPostEst"))}">
+          <span>${esc(t("detPostEst"))}</span>
+          <span class="disclose__barright">${pctSpan(tr.postTestPercent != null ? tr.postTestPercent : p)}<span class="disclosure__chev" aria-hidden="true">▾</span></span>
+        </button>
+      </div>
     </div>
 
     ${qaPanel(s)}
@@ -1415,18 +1422,25 @@ $("search").addEventListener("input", (e) => {
 });
 $("detailBody").addEventListener("click", async (e) => {
   if (e.target.closest("[data-print]")) return void window.print();
-  // Expand/collapse disclosure (How-the-estimate / Questionnaire responses) with a smooth height reveal.
+  // Expand/collapse disclosure (How-the-estimate / Questionnaire responses). One toggle drives the whole
+  // group: the breakdown reveals (smooth height), and — for the How card — the button collapses to zero
+  // width while the summary bar grows to full width (and back). The bar is also a toggle when expanded.
   const disc = e.target.closest("[data-disclosure]");
   if (disc) {
-    const region = disc.nextElementSibling;
-    const open = disc.getAttribute("aria-expanded") === "true";
-    disc.setAttribute("aria-expanded", String(!open));
-    const txt = disc.querySelector(".disclosure__txt");
-    if (txt) txt.textContent = disc.getAttribute(!open ? "data-label-collapse" : "data-label-expand");
-    if (region && region.classList.contains("collapsible")) {
-      region.classList.toggle("open", !open);
-      // Count-ups inside a collapsed region never intersect the viewport, so run them on reveal.
-      if (!open) region.querySelectorAll(ANIM_SEL).forEach(animateEl);
+    const group = disc.closest(".disclose");
+    if (group) {
+      const open = !group.classList.contains("open");
+      group.classList.toggle("open", open);
+      group.querySelectorAll("[data-disclosure]").forEach((b) => b.setAttribute("aria-expanded", String(open)));
+      const btn = group.querySelector(".disclosure");
+      const txt = group.querySelector(".disclosure__txt");
+      if (btn && txt) txt.textContent = btn.getAttribute(open ? "data-label-collapse" : "data-label-expand");
+      const region = group.querySelector(".collapsible");
+      if (region) {
+        region.classList.toggle("open", open);
+        // Count-ups inside a collapsed region never intersect the viewport, so run them on reveal.
+        if (open) region.querySelectorAll(ANIM_SEL).forEach(animateEl);
+      }
     }
     return;
   }

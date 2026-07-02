@@ -351,15 +351,30 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .bd__list .mono { font: 600 13px var(--mono); color: var(--text); }
 
 /* ---- Disclosure (expand/collapse) with a smooth height animation ---- */
-.disclosure { display: inline-flex; align-items: center; gap: 8px; margin-top: 14px; padding: 9px 14px; font: 600 13px var(--sans); color: var(--primary); background: var(--surface); border: var(--hairline); border-radius: var(--r-control); cursor: pointer; transition: border-color 0.12s; }
+.disclosure { display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; font: 600 13px var(--sans); color: var(--primary); background: var(--surface); border: var(--hairline); border-radius: var(--r-control); cursor: pointer; transition: border-color 0.12s; }
 .disclosure:hover { border-color: var(--primary); }
 .disclosure__chev { font-size: 11px; transition: transform 0.3s ease; }
-.disclosure[aria-expanded="true"] .disclosure__chev { transform: rotate(180deg); }
 /* grid-rows 0fr->1fr animates to the content's natural height with no fixed max-height. */
 .collapsible { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.32s ease; }
 .collapsible.open { grid-template-rows: 1fr; }
 .collapsible__inner { overflow: hidden; min-height: 0; }
-@media (prefers-reduced-motion: reduce) { .collapsible { transition: none; } .disclosure__chev { transition: none; } }
+.disclose.open .disclosure__chev { transform: rotate(180deg); }
+
+/* Disclosure footer: the expand button + (optionally) the always-visible summary bar on one row.
+   Collapsed: [button][gap][bar filling the rest]. Expanded: the button collapses to zero width and the
+   bar grows smoothly to full width, becoming the collapse control. */
+.disclose__foot { display: flex; align-items: stretch; gap: 12px; margin-top: 14px; }
+.disclose__foot .disclosure { margin-top: 0; }
+.disclose--bar .disclosure { flex: 0 0 auto; max-width: 440px; overflow: hidden; white-space: nowrap; transition: max-width 0.34s ease, opacity 0.22s ease, padding 0.34s ease, margin 0.34s ease, border-width 0.34s ease; }
+.disclose--bar.open .disclosure { max-width: 0; opacity: 0; padding-left: 0; padding-right: 0; border-width: 0; pointer-events: none; }
+.disclose__bar { flex: 1 1 auto; width: auto; margin: 0; cursor: pointer; text-align: left; font: 600 13px var(--sans); transition: flex-basis 0.34s ease; }
+.disclose__barright { display: inline-flex; align-items: center; gap: 10px; }
+@media (max-width: 600px) {
+  .disclose__foot { flex-direction: column; align-items: stretch; }
+  .disclose--bar .disclosure { max-width: none; }
+  .disclose--bar.open .disclosure { max-width: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .collapsible, .disclosure, .disclose__bar, .disclosure__chev { transition: none; } }
 
 /* ---- Modal ---- */
 .modal { position: fixed; inset: 0; background: rgba(30, 40, 54, 0.45); display: grid; place-items: center; padding: 24px; z-index: 50; }
