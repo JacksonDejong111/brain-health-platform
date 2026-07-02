@@ -14,8 +14,10 @@
  *   $env:DATABASE_URL="postgresql://...:5432/postgres"; npm run db:migrate -w @dp/api
  *
  * Idempotent: migrations use `create table if not exists` / `drop policy if exists`, the role
- * grant and the governance upsert are safe to re-run. (No applied-migrations table yet — fine
- * for cold-start; add one before you need partial/incremental rollouts.)
+ * grant and the governance upsert are safe to re-run. Applied files are recorded in
+ * `schema_migrations`; running this against an already-migrated DB whose tracking table is empty
+ * simply re-applies (idempotently) and baselines the table — which is exactly what clears the API's
+ * "schema not up to date" boot guard.
  */
 import { createPgClient, migrate, syncAppSettings } from "@dp/db";
 import { getGovernanceConfig } from "@dp/config";
@@ -27,8 +29,16 @@ if (!url) {
   process.exit(1);
 }
 
+// Verify the DB server cert by default (consistent with the API runtime). Managed hosts (Railway,
+// some Supabase configs) present a cert that doesn't chain to a public root — if you hit
+// "self-signed certificate in certificate chain", set PGSSL_NO_VERIFY=1 for this one-off admin run
+// (encrypted but unverified), or supply the host CA via PGSSL_CA.
 const ssl = process.env.DATABASE_SSL !== "false";
-const db = createPgClient(url, { ssl });
+const db = createPgClient(url, {
+  ssl,
+  noVerify: process.env.PGSSL_NO_VERIFY === "1",
+  ca: process.env.PGSSL_CA,
+});
 
 try {
   const applied = await migrate(db);
