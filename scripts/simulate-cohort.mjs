@@ -32,20 +32,28 @@ const ANIMALS = [
 //   clock: "good" (spanning draw) | "degenerate" (bunched) ; speed: "fast" (48 correct) | "slow" (11)
 //   slowRecall: free-recall took >120s (lookup-timing validity flag); poorEncoding: words not learned
 //   disp: clinician disposition ("reassured" | "invited"); withdraw: withdraw consent afterwards
+//   visits: for longitudinal patients, per-visit performance oldest -> newest (space-demo-visits.mjs
+//   dates them, newest = today). Declining trajectories should trip the decline flag + trend chart.
+const V = (free, cued, recogHits, recogFalse, clock, speed, animals) => ({ free, cued, recogHits, recogFalse, clock, speed, animals });
 const COMPLETED = [
-  { name: "Ada Fenwick", dob: "1961-05-12", mrn: "MRN-1001", sex: "F", edu: 16, concern: "mild", famhx: "no", func: "none", cond: ["hypertension"], hearing: "ok", phqA: 0, phqB: 0, free: 3, cued: 0, recogHits: 5, recogFalse: 0, clock: "good", speed: "fast", animals: 21, disp: "reassured", secondary: true },
+  { name: "Ada Fenwick", dob: "1961-05-12", mrn: "MRN-1001", sex: "F", edu: 16, concern: "mild", famhx: "no", func: "none", cond: ["hypertension"], hearing: "ok", phqA: 0, phqB: 0, disp: "reassured", secondary: true,
+    visits: [V(5, 0, 5, 0, "good", "fast", 21), V(5, 0, 5, 0, "good", "fast", 20), V(4, 0, 5, 0, "good", "fast", 21)] }, // stable / healthy
   { name: "Bruno Salazar", dob: "1959-02-24", mrn: "MRN-1002", sex: "M", edu: 14, concern: "mild", famhx: "no", func: "none", cond: ["hypertension"], hearing: "ok", phqA: 0, phqB: 0, free: 3, cued: 0, recogHits: 5, recogFalse: 0, clock: "good", speed: "fast", animals: 19, disp: "reassured", secondary: false, withdraw: true },
   { name: "Clara Nwosu", dob: "1963-09-30", mrn: "MRN-1003", sex: "F", edu: 18, concern: "mild", famhx: "no", func: "none", cond: ["hypertension"], hearing: "ok", phqA: 2, phqB: 2, free: 2, cued: 1, recogHits: 4, recogFalse: 1, clock: "good", speed: "fast", animals: 20, disp: "reassured", secondary: true },
-  { name: "Dmitri Volkov", dob: "1957-11-08", mrn: "MRN-1004", sex: "M", edu: 12, concern: "definite", famhx: "no", func: "none", cond: ["hypertension"], hearing: "ok", phqA: 3, phqB: 1, free: 3, cued: 0, recogHits: 5, recogFalse: 0, clock: "good", speed: "fast", animals: 18, disp: "reassured", secondary: false },
+  { name: "Dmitri Volkov", dob: "1957-11-08", mrn: "MRN-1004", sex: "M", edu: 12, concern: "definite", famhx: "no", func: "none", cond: ["hypertension"], hearing: "ok", phqA: 3, phqB: 1, disp: "reassured", secondary: false,
+    visits: [V(4, 0, 5, 0, "good", "fast", 18), V(4, 0, 5, 0, "good", "fast", 17)] }, // stable
   { name: "Farida Haddad", dob: "1954-04-03", mrn: "MRN-1005", sex: "F", edu: 9, concern: "mild", famhx: "yes", func: "one", cond: ["diabetes"], hearing: "untreated", phqA: 1, phqB: 1, free: 1, cued: 1, recogHits: 3, recogFalse: 1, clock: "good", speed: "slow", animals: 14, disp: "invited", secondary: true },
-  { name: "Gustavo Lima", dob: "1951-07-19", mrn: "MRN-1006", sex: "M", edu: 11, concern: "definite", famhx: "yes", func: "one", cond: ["hypertension"], hearing: "ok", phqA: 1, phqB: 0, free: 2, cued: 0, recogHits: 4, recogFalse: 0, clock: "degenerate", speed: "slow", animals: 13, disp: "invited", secondary: false },
-  { name: "Hana Kim", dob: "1953-12-27", mrn: "MRN-1007", sex: "F", edu: 13, concern: "mild", famhx: "no", func: "one", cond: ["hypertension"], hearing: "ok", phqA: 0, phqB: 1, free: 1, cued: 2, recogHits: 4, recogFalse: 1, clock: "good", speed: "fast", animals: 16, disp: "reassured", secondary: true },
+  { name: "Gustavo Lima", dob: "1951-07-19", mrn: "MRN-1006", sex: "M", edu: 11, concern: "definite", famhx: "yes", func: "one", cond: ["hypertension"], hearing: "ok", phqA: 1, phqB: 0, disp: "invited", secondary: false,
+    visits: [V(3, 0, 4, 0, "good", "fast", 15), V(2, 0, 3, 1, "degenerate", "slow", 11), V(0, 0, 1, 2, "degenerate", "slow", 8)] }, // declining
+  { name: "Hana Kim", dob: "1953-12-27", mrn: "MRN-1007", sex: "F", edu: 13, concern: "mild", famhx: "no", func: "one", cond: ["hypertension"], hearing: "ok", phqA: 0, phqB: 1, disp: "invited", secondary: true,
+    visits: [V(4, 0, 5, 0, "good", "fast", 18), V(3, 0, 4, 1, "good", "fast", 14), V(1, 0, 2, 2, "degenerate", "slow", 10)] }, // declining
   { name: "Ibrahim Diallo", dob: "1949-08-15", mrn: "MRN-1008", sex: "M", edu: 10, concern: "definite", famhx: "yes", func: "one", cond: ["hypertension", "diabetes"], hearing: "untreated", phqA: 1, phqB: 1, free: 1, cued: 0, recogHits: 2, recogFalse: 2, clock: "degenerate", speed: "slow", animals: 11, disp: "invited", secondary: false },
   { name: "Judith Palmer", dob: "1946-03-21", mrn: "MRN-1009", sex: "F", edu: 12, concern: "definite", famhx: "yes", func: "multi", cond: ["hypertension"], hearing: "untreated", phqA: 1, phqB: 2, free: 0, cued: 0, recogHits: 1, recogFalse: 3, clock: "degenerate", speed: "slow", animals: 9, disp: "invited", secondary: true },
   { name: "Kofi Mensah", dob: "1944-10-05", mrn: "MRN-1010", sex: "M", edu: 8, concern: "definite", famhx: "yes", func: "multi", cond: ["hypertension", "diabetes"], hearing: "untreated", phqA: 2, phqB: 1, free: 0, cued: 0, recogHits: 0, recogFalse: 2, clock: "degenerate", speed: "slow", animals: 8, disp: "invited", secondary: false },
   { name: "Liang Chen", dob: "1943-06-11", mrn: "MRN-1011", sex: "M", edu: 14, concern: "definite", famhx: "yes", func: "multi", cond: ["diabetes"], hearing: "ok", phqA: 1, phqB: 1, free: 1, cued: 0, recogHits: 1, recogFalse: 4, clock: "degenerate", speed: "slow", animals: 10, disp: "invited", secondary: true },
   { name: "Mabel Ross", dob: "1950-01-29", mrn: "MRN-1012", sex: "F", edu: 12, concern: "definite", famhx: "no", func: "one", cond: ["hypertension"], hearing: "untreated", phqA: 0, phqB: 0, free: 0, cued: 0, recogHits: 2, recogFalse: 1, clock: "good", speed: "fast", animals: 12, disp: "reassured", secondary: false, poorEncoding: true },
-  { name: "Nils Berg", dob: "1956-05-17", mrn: "MRN-1013", sex: "M", edu: 15, concern: "mild", famhx: "no", func: "none", cond: ["hypertension"], hearing: "ok", phqA: 0, phqB: 0, free: 3, cued: 0, recogHits: 5, recogFalse: 0, clock: "good", speed: "fast", animals: 19, disp: "reassured", secondary: true, slowRecall: true },
+  { name: "Nils Berg", dob: "1956-05-17", mrn: "MRN-1013", sex: "M", edu: 15, concern: "mild", famhx: "no", func: "none", cond: ["hypertension"], hearing: "ok", phqA: 0, phqB: 0, disp: "reassured", secondary: true,
+    visits: [V(5, 0, 5, 0, "good", "fast", 20), V(4, 0, 5, 0, "good", "fast", 19)] }, // stable
 ];
 
 const AWAITING = [
@@ -116,8 +124,9 @@ async function clearExisting(auth) {
   return ids.length;
 }
 
-/** Build the full multi-domain answer payload from the server's task spec + a profile. */
-function buildPayload(spec, p) {
+/** Build the full multi-domain answer payload. Intake/consent come from the profile `p`; the per-visit
+ *  task performance comes from `perf` (a single-visit profile IS its own perf). */
+function buildPayload(spec, p, perf) {
   if (!spec || !spec.words || !spec.words.en) {
     throw new Error(`screening spec missing words (got: ${JSON.stringify(spec).slice(0, 120)})`);
   }
@@ -126,12 +135,12 @@ function buildPayload(spec, p) {
   const distractors = (spec.recognitionOptions?.en || []).filter((w) => !targets.includes(w));
   const symbols = spec.speed?.symbols || [];
   const key = spec.speed?.key || {};
-  const speedCorrect = p.speed === "fast" ? 48 : 11;
+  const speedCorrect = perf.speed === "fast" ? 48 : 11;
   const speedResponses = Array.from({ length: speedCorrect }, (_, i) => {
     const s = symbols[i % symbols.length];
     return { symbol: s, answer: key[s], t: i * 300 };
   });
-  const clockStrokes = p.clock === "degenerate"
+  const clockStrokes = perf.clock === "degenerate"
     ? [Array.from({ length: 15 }, (_, i) => ({ x: 150 + (i % 2), y: 150, t: i * 100 }))]
     : [Array.from({ length: 20 }, (_, i) => ({ x: 20 + i * 13, y: 40 + (i % 6) * 40, t: i * 120 }))];
 
@@ -139,17 +148,29 @@ function buildPayload(spec, p) {
     sex: p.sex, educationYears: p.edu, memoryConcern: p.concern, familyHistory: p.famhx,
     functionalDifficulty: p.func, conditions: p.cond, hearing: p.hearing,
     phq2LittleInterest: p.phqA, phq2Down: p.phqB,
-    immediateCued: p.poorEncoding ? ["x", "x", "x", "x", "x"] : words.slice(),
-    freeRecall: words.map((w, i) => (i < p.free ? w : "")),
-    delayedCued: words.map((w, i) => (i >= p.free && i - p.free < p.cued ? w : "")),
-    recognition: [...targets.slice(0, p.recogHits), ...distractors.slice(0, p.recogFalse)],
-    clock: { strokes: clockStrokes, width: 300, height: 300, elapsedMs: p.clock === "degenerate" ? 8000 : 12000 },
+    immediateCued: perf.poorEncoding ? ["x", "x", "x", "x", "x"] : words.slice(),
+    freeRecall: words.map((w, i) => (i < perf.free ? w : "")),
+    delayedCued: words.map((w, i) => (i >= perf.free && i - perf.free < perf.cued ? w : "")),
+    recognition: [...targets.slice(0, perf.recogHits), ...distractors.slice(0, perf.recogFalse)],
+    clock: { strokes: clockStrokes, width: 300, height: 300, elapsedMs: perf.clock === "degenerate" ? 8000 : 12000 },
     speed: { responses: speedResponses, elapsedMs: 60000 },
-    fluencyAnimals: ANIMALS.slice(0, p.animals),
-    freeRecallElapsedMs: p.slowRecall ? 200000 : 25000,
+    fluencyAnimals: ANIMALS.slice(0, perf.animals),
+    freeRecallElapsedMs: perf.slowRecall ? 200000 : 25000,
     consent: { accepted: true, secondaryUse: !!p.secondary },
     lang: "en",
   };
+}
+
+/** GET the token's task spec, submit one visit's answers, and pace under the /screening rate limit. */
+async function completeVisit(token, p, perf) {
+  const specRes = await fetchRetry(`${BASE}/screening/${token}`);
+  if (!specRes.ok) return false;
+  const payload = buildPayload(await specRes.json(), p, perf);
+  const sub = await fetchRetry(`${BASE}/screening/${token}`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload),
+  });
+  await sleep(6500); // 2 strict /screening calls per visit -> stay under 20/min
+  return sub.ok;
 }
 
 async function main() {
@@ -158,6 +179,7 @@ async function main() {
 
   let completed = 0, awaiting = 0, failed = 0;
 
+  let multiVisit = 0;
   for (const p of COMPLETED) {
     const created = await fetch(`${BASE}/clinic/screenings`, {
       method: "POST", headers: json(auth),
@@ -166,11 +188,15 @@ async function main() {
     if (!created.ok) { console.error(`✗ create ${p.name}: ${created.status} ${await created.text()}`); failed++; continue; }
     const { token, patientId } = await created.json();
 
-    const specRes = await fetchRetry(`${BASE}/screening/${token}`);
-    if (!specRes.ok) { console.error(`✗ spec ${p.name}: ${specRes.status}`); failed++; continue; }
-    const payload = buildPayload(await specRes.json(), p);
-    const sub = await fetchRetry(`${BASE}/screening/${token}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
-    if (!sub.ok) { console.error(`✗ submit ${p.name}: ${sub.status} ${await sub.text()}`); failed++; continue; }
+    // One visit for a single-screening profile; several (oldest -> newest) for a longitudinal one.
+    const visits = p.visits && p.visits.length ? p.visits : [p];
+    let ok = await completeVisit(token, p, visits[0]);
+    for (let i = 1; i < visits.length && ok; i++) {
+      const re = await fetch(`${BASE}/clinic/patients/${patientId}/screen`, { method: "POST", headers: auth });
+      if (!re.ok) { console.error(`  (re-screen ${p.name} #${i + 1} failed: ${re.status})`); ok = false; break; }
+      ok = await completeVisit((await re.json()).token, p, visits[i]);
+    }
+    if (!ok) { console.error(`✗ submit ${p.name}`); failed++; continue; }
 
     // Clinician disposition (fills the disposition column).
     const disp = await fetch(`${BASE}/clinic/patients/${patientId}/disposition`, {
@@ -184,10 +210,9 @@ async function main() {
       if (!w.ok) console.error(`  (withdraw failed for ${p.name}: ${w.status})`);
     }
 
-    console.log(`✓ ${p.name} — completed (${p.disp}${p.withdraw ? ", consent withdrawn" : ""})`);
+    if (visits.length > 1) multiVisit++;
+    console.log(`✓ ${p.name} — ${visits.length} visit${visits.length > 1 ? "s" : ""} (${p.disp}${p.withdraw ? ", consent withdrawn" : ""})`);
     completed++;
-    // Stay under the 20/min /screening rate limit (2 calls per patient).
-    await sleep(6500);
   }
 
   for (const p of AWAITING) {
@@ -200,8 +225,9 @@ async function main() {
     awaiting++;
   }
 
-  console.log(`\nDone. ${completed} completed, ${awaiting} awaiting, ${failed} failed.`);
-  console.log("Open /clinic to review, or GET /clinic/export.csv for the full export.");
+  console.log(`\nDone. ${completed} completed (${multiVisit} with multiple visits), ${awaiting} awaiting, ${failed} failed.`);
+  console.log("Next: run `node scripts/space-demo-visits.mjs` (with DATABASE_URL) to date the visits");
+  console.log("realistically (they all complete 'now' otherwise). Then open /clinic or GET /clinic/export.csv.");
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });
