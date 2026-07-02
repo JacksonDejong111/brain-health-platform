@@ -590,7 +590,7 @@ function thanks() {
 
 // ---- Essential-storage / privacy notice (dismissible; no tracking cookies) ----
 function showCookieNotice() {
-  try { if (localStorage.getItem("example_cookie_ok") === "1") return; } catch { /* storage blocked */ }
+  try { if (localStorage.getItem("dementia_cookie_ok") === "1") return; } catch { /* storage blocked */ }
   const c = state.consentCopy && state.consentCopy.byLang ? state.consentCopy.byLang[getLang()] || state.consentCopy.byLang.en : null;
   const bar = $("cookieBar");
   if (!c || !bar) return;
@@ -601,7 +601,7 @@ function showCookieNotice() {
 const cookieOk = $("cookieOk");
 if (cookieOk) {
   cookieOk.addEventListener("click", () => {
-    try { localStorage.setItem("example_cookie_ok", "1"); } catch { /* storage blocked */ }
+    try { localStorage.setItem("dementia_cookie_ok", "1"); } catch { /* storage blocked */ }
     $("cookieBar").hidden = true;
   });
 }

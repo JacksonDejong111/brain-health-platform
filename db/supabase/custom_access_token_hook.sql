@@ -54,7 +54,7 @@ begin
   -- When a hospital's IdP asserts group/role/org claims, you can map them to product claims here on
   -- first login instead of setting app_metadata by hand. Adapt the source claim names to the IdP.
   -- Example (uncomment + edit): treat an IdP "groups" array as the product role + org.
-  --   if not (meta ? 'app_role') and (event #> '{claims,groups}') ? 'example-clinician' then
+  --   if not (meta ? 'app_role') and (event #> '{claims,groups}') ? 'dementia-clinician' then
   --     claims := jsonb_set(claims, '{app_role}', '"clinician"');
   --     claims := jsonb_set(claims, '{clinician_id}', to_jsonb(event ->> 'user_id'));
   --     -- resolve org from the IdP's org/domain claim, e.g. a lookup table you maintain:

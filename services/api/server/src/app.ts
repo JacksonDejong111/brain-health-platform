@@ -1631,7 +1631,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       return reply
         .code(200)
         .header("content-type", "text/csv; charset=utf-8")
-        .header("content-disposition", 'attachment; filename="example-screenings.csv"')
+        .header("content-disposition", 'attachment; filename="dementia-screenings.csv"')
         .send(buildScreeningsCsv(rows));
     });
 

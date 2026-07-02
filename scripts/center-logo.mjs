@@ -1,10 +1,10 @@
-// One-off: trim the Example logo PNG to its visible (alpha) bounds so it sits dead-centre in any
+// One-off: trim the dementIA logo PNG to its visible (alpha) bounds so it sits dead-centre in any
 // container — the sidebar, the top bar, and the sign-in navy tile. 8-bit RGBA PNGs only.
 // Run: node scripts/center-logo.mjs
 import fs from "node:fs";
 import zlib from "node:zlib";
 
-const FILES = ["apps/clinic/public/logo.png", "apps/screen/public/logo.png"];
+const FILES = ["apps/clinic/public/logoIA.png", "apps/screen/public/logoIA.png"];
 
 const paeth = (a, b, c) => {
   const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
