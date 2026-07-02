@@ -173,7 +173,7 @@ async function exportCsv() {
   try {
     const res = await api("/clinic/export.csv");
     if (!res.ok) return;
-    download("vithas-screenings.csv", await res.text(), "text/csv;charset=utf-8");
+    download("example-screenings.csv", await res.text(), "text/csv;charset=utf-8");
   } catch { /* ignore */ }
 }
 

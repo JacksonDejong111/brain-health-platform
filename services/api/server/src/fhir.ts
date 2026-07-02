@@ -21,9 +21,9 @@ export interface FhirBundle {
 }
 
 // Local, clearly-non-standard code system for the placeholder codes (flagged above).
-const CS = "https://vithas.local/fhir/CodeSystem/brain-health-screening";
+const CS = "https://example.local/fhir/CodeSystem/brain-health-screening";
 // Placeholder MRN identifier system — replace with the hospital's MRN system/OID at deployment.
-const MRN_SYSTEM = "urn:vithas:mrn";
+const MRN_SYSTEM = "urn:example:mrn";
 
 interface ScreeningResultShape {
   tier?: number;

@@ -1,4 +1,4 @@
-// One-off: trim the Vithas heart PNG to its visible (alpha) bounds so it sits dead-centre in any
+// One-off: trim the Example logo PNG to its visible (alpha) bounds so it sits dead-centre in any
 // container — the sidebar, the top bar, and the sign-in navy tile. 8-bit RGBA PNGs only.
 // Run: node scripts/center-logo.mjs
 import fs from "node:fs";
