@@ -120,6 +120,13 @@ function settle(root, animate) {
   root.querySelectorAll(ANIM_SEL).forEach((el) => viewObserver.observe(el));
 }
 const animateDetail = () => settle($("detailBody"), true);
+// PDF/print: numbers count up from 0 via data-count, but the print snapshot can capture them before
+// the animation runs — especially inside a collapsed breakdown, whose 0-height elements never
+// intersect the viewport and never get expanded. Finalize every animated element to its real value
+// before printing so the PDF shows the true figures (baseline %, ×multipliers, post-test %), not 0.
+window.addEventListener("beforeprint", () => {
+  document.querySelectorAll(ANIM_SEL).forEach(finalizeEl);
+});
 // Count-up span helper for inline values.
 const countSpan = (val, opts = "") => `<span data-count="${val}"${opts}>0</span>`;
 const initials = (s) =>
