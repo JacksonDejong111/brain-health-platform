@@ -566,7 +566,7 @@ button.cal__cell:not(.cal__cell--today):not(.cal__cell--sel):hover { background:
 
 /* ---- Print / Save-as-PDF: clean one-page screening summary ---- */
 @media print {
-  .side, .link--back, [data-print], #dashboard { display: none !important; }
+  .side, .topbar, .link--back, [data-print], #dashboard { display: none !important; }
   .shell { display: block !important; }
   .main { padding: 0 !important; background: #fff !important; }
   body { background: #fff !important; }
@@ -621,9 +621,11 @@ button.cal__cell:not(.cal__cell--today):not(.cal__cell--sel):hover { background:
   .lh__title { font: 600 13px var(--sans); margin-top: 4px; color: #1e2836; }
   .lh__pt { font: 500 12px var(--mono); margin-top: 6px; color: #333; }
   .dhead__actions, .trseg, .vchips, .disclosure { display: none !important; }
-  /* Always print the FULL breakdown + responses regardless of expand state (the PDF is the record). */
-  .collapsible { grid-template-rows: 1fr !important; }
-  .collapsible__inner { overflow: visible !important; }
+  /* Always print the FULL breakdown + responses regardless of expand state (the PDF is the record).
+     Use display:block, NOT the 0fr/1fr grid trick — Chrome's print engine resolves grid `fr` tracks
+     to 0 height for a collapsible that was never expanded on screen, dropping the content. */
+  .collapsible { display: block !important; }
+  .collapsible__inner { overflow: visible !important; height: auto !important; }
 }
 
 /* Recommendation reasons (rule-out decision support) */
