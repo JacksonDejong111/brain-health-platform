@@ -484,27 +484,32 @@ function startVoice() {
   const rec = new SpeechRec();
   rec.lang = VOICE_LANG[getLang()] || "en-US";
   rec.continuous = true;
-  rec.interimResults = false;
+  rec.interimResults = true; // more reliable on Chromium/Edge; also confirms the mic is hearing
+  rec.onstart = () => console.log("[voice] recognition started");
+  rec.onaudiostart = () => console.log("[voice] mic audio started");
   rec.onresult = (e) => {
     for (let i = e.resultIndex; i < e.results.length; i++) {
-      if (e.results[i].isFinal) insertVoiceText(activeField(), String(e.results[i][0].transcript || ""));
+      const r = e.results[i];
+      const txt = r[0] && r[0].transcript;
+      console.log("[voice]", r.isFinal ? "final:" : "interim:", JSON.stringify(txt));
+      if (r.isFinal) insertVoiceText(activeField(), String(txt || ""));
     }
   };
-  // Fatal only: mic permission/service denied -> stop (typing remains). Transient errors — especially
-  // "no-speech" (fired after a few seconds of quiet) and "aborted"/"network" — are IGNORED, so a pause
-  // doesn't kill the session; onend restarts it and it keeps listening.
-  rec.onerror = (ev) => { if (ev && (ev.error === "not-allowed" || ev.error === "service-not-allowed")) stopVoice(); };
-  // Chrome ends the session after a short silence even with continuous=true. Restart while the user
-  // hasn't tapped stop, so it keeps listening instead of dying after ~3s. Retry once if the restart races.
+  // Fatal only: mic permission/service denied -> stop (typing remains). Other errors are logged + ignored
+  // so a pause or a transient service hiccup doesn't kill the session (onend restarts it).
+  rec.onerror = (ev) => {
+    console.log("[voice] error:", ev && ev.error);
+    if (ev && (ev.error === "not-allowed" || ev.error === "service-not-allowed")) stopVoice();
+  };
   rec.onend = () => {
+    console.log("[voice] ended; will restart:", voiceActive && activeRec === rec);
     if (!voiceActive || activeRec !== rec) return;
-    // Small delay before restart: an immediate rec.start() in onend races the teardown on some browsers
-    // and can silently fail to capture. ~200ms re-arms reliably between phrases.
-    setTimeout(() => { if (voiceActive && activeRec === rec) { try { rec.start(); } catch { /* stay on; the user can tap to stop */ } } }, 200);
+    // Small delay before restart: an immediate rec.start() in onend races the teardown on some browsers.
+    setTimeout(() => { if (voiceActive && activeRec === rec) { try { rec.start(); } catch (err) { console.log("[voice] restart failed:", err && err.message); } } }, 200);
   };
   activeRec = rec;
   voiceActive = true;
-  try { rec.start(); return true; } catch { stopVoice(); return false; }
+  try { rec.start(); return true; } catch (err) { console.log("[voice] start threw:", err && err.message); stopVoice(); return false; }
 }
 // One small round mic icon (only where speech is supported).
 const voiceBtnHtml = () =>
