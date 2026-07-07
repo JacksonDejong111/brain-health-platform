@@ -436,7 +436,15 @@ const isTextField = (el) => !!el && (el.tagName === "TEXTAREA" || (el.tagName ==
 let lastField = null; // last text field focused, so the mic can target it even after the button is tapped
 let activeRec = null;
 let voiceActive = false;
-const activeField = () => (isTextField(document.activeElement) ? document.activeElement : lastField);
+// The field to dictate into: the focused text field, else the last one focused (if still on screen),
+// else the first text field on the current step — so recognized speech always lands somewhere valid
+// even if starting the mic blurred the input.
+function activeField() {
+  if (isTextField(document.activeElement)) return document.activeElement;
+  if (lastField && document.body.contains(lastField)) return lastField;
+  const body = $("stepBody");
+  return body ? body.querySelector("textarea, input:not([type=checkbox]):not([type=radio])") : null;
+}
 
 function stopVoice() {
   voiceActive = false;
@@ -490,7 +498,9 @@ function startVoice() {
   // hasn't tapped stop, so it keeps listening instead of dying after ~3s. Retry once if the restart races.
   rec.onend = () => {
     if (!voiceActive || activeRec !== rec) return;
-    try { rec.start(); } catch { setTimeout(() => { if (voiceActive && activeRec === rec) { try { rec.start(); } catch { /* stay on; the user can tap to stop */ } } }, 300); }
+    // Small delay before restart: an immediate rec.start() in onend races the teardown on some browsers
+    // and can silently fail to capture. ~200ms re-arms reliably between phrases.
+    setTimeout(() => { if (voiceActive && activeRec === rec) { try { rec.start(); } catch { /* stay on; the user can tap to stop */ } } }, 200);
   };
   activeRec = rec;
   voiceActive = true;
