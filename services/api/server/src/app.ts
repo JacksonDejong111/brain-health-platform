@@ -1529,6 +1529,36 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       return reply.code(200).send({ ok: true, ad8: record });
     });
 
+    // Clinician records the CLINICAL WORKUP: reversible-cause bloods (3-state), an imaging REPORT reference
+    // (never ingested/analyzed — the brief's hard line), and a coarse outcome. Persisted on the latest
+    // screening as supplementary context, NOT used by the engine. The outcome is the clinician's own
+    // determination (not a tool verdict) and is the labeled OUTCOME the calibration loop can consume.
+    app.post<{ Params: { id: string }; Body: Record<string, unknown> }>("/clinic/patients/:id/workup", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "clinician" || !principal.clinicianId) return reply.code(401).send({ error: "unauthenticated" });
+      if (!UUID_RE.test(request.params.id)) return reply.code(404).send({ error: "not_found" });
+      const b = (request.body && typeof request.body === "object" ? request.body : {}) as Record<string, unknown>;
+      const bIn = (b.bloods && typeof b.bloods === "object" ? b.bloods : {}) as Record<string, unknown>;
+      const bloods: Record<string, string> = {};
+      for (const k of ["b12", "folate", "tsh", "glucose", "sodium", "calcium"]) {
+        bloods[k] = bIn[k] === "normal" || bIn[k] === "abnormal" ? (bIn[k] as string) : "";
+      }
+      const iIn = (b.imaging && typeof b.imaging === "object" ? b.imaging : {}) as Record<string, unknown>;
+      const imaging = {
+        type: iIn.type === "MRI" || iIn.type === "CT" || iIn.type === "PET" ? (iIn.type as string) : "",
+        date: typeof iIn.date === "string" ? iIn.date.slice(0, 20) : "",
+        note: typeof iIn.note === "string" ? iIn.note.slice(0, 500) : "",
+      };
+      const outcome = ["no_impairment", "mci", "dementia", "reversible", "pending"].includes(b.outcome as string) ? (b.outcome as string) : "";
+      const workup = { bloods, imaging, outcome, recordedAt: new Date().toISOString(), by: principal.clinicianId };
+      const orgId = await clinicStore.getClinicianOrgId(principal.clinicianId);
+      if (!orgId) return reply.code(404).send({ error: "not_found" });
+      const ok = await clinicStore.recordWorkup(request.params.id, orgId, workup);
+      if (!ok) return reply.code(409).send({ error: "no_completed_screening" });
+      await auditStore?.record({ actor: principal.clinicianId, action: "clinical_workup", entity: "clinic_screenings", entityId: request.params.id, detail: { outcome } });
+      return reply.code(200).send({ ok: true, workup });
+    });
+
     // Org self-management (firewall-safe: name + membership + AGGREGATE counts — no PHI). Scoped to the
     // caller's own org, resolved from their clinician_id. NOTE: adding/removing MEMBERS grants/revokes
     // access to all org patients (PHI), so it needs an org-admin role model + migration — deliberately

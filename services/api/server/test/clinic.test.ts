@@ -531,4 +531,32 @@ describe("clinical product — register patient, screen by link, review analysis
     // Missing consent -> 400.
     expect((await app.inject({ method: "POST", url: `/screening/${tokB}/stage1`, payload: { ...highBody, consent: undefined } })).statusCode).toBe(400);
   });
+
+  it("records the clinical workup on the latest screening (context only, not scored; sanitized; org-scoped)", async () => {
+    const h = clinician("clinician-001");
+    const reg = await app.inject({ method: "POST", url: "/clinic/screenings", headers: h, payload: { patientLabel: "Workup One", patientDob: "1945-05-05" } });
+    const { token, patientId } = reg.json();
+    const words = (await app.inject({ method: "GET", url: `/screening/${token}` })).json().words.en;
+    await app.inject({ method: "POST", url: `/screening/${token}`, payload: { educationYears: 12, immediateCued: words, freeRecall: words, delayedCued: ["", "", "", "", ""], consent: { accepted: true }, lang: "en" } });
+
+    const rec = await app.inject({
+      method: "POST", url: `/clinic/patients/${patientId}/workup`, headers: h,
+      payload: { bloods: { b12: "abnormal", tsh: "normal", glucose: "bogus" }, imaging: { type: "MRI", note: "no acute findings" }, outcome: "mci" },
+    });
+    expect(rec.statusCode).toBe(200);
+    expect(rec.json().workup).toMatchObject({ outcome: "mci" });
+    expect(rec.json().workup.bloods.b12).toBe("abnormal");
+    expect(rec.json().workup.bloods.glucose).toBe(""); // invalid value sanitized to not-done
+
+    const detail = (await app.inject({ method: "GET", url: `/clinic/patients/${patientId}`, headers: h })).json();
+    const latest = detail.screenings.find((s: { status: string }) => s.status === "completed");
+    expect(latest.result.workup).toMatchObject({ outcome: "mci", imaging: { type: "MRI", note: "no acute findings" } });
+    // Context only — the workup never becomes a fusion signal.
+    expect(latest.result.fusionSignals.map((s: { source: string }) => s.source)).not.toContain("workup");
+
+    // Invalid outcome sanitized to empty; another clinician can't record on someone else's patient.
+    expect((await app.inject({ method: "POST", url: `/clinic/patients/${patientId}/workup`, headers: h, payload: { outcome: "made_up" } })).json().workup.outcome).toBe("");
+    const wrong = await app.inject({ method: "POST", url: `/clinic/patients/${patientId}/workup`, headers: clinician("clinician-002"), payload: { outcome: "pending" } });
+    expect([404, 409]).toContain(wrong.statusCode);
+  });
 });

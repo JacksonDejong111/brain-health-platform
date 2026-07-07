@@ -409,6 +409,24 @@ export class PgClinicRepo {
     return rows.length > 0;
   }
 
+  /** Attach the clinician's CLINICAL WORKUP (reversible-cause bloods, an imaging REPORT reference, and a
+   *  coarse outcome) to the patient's latest completed screening, under result.workup. Org-scoped. Imaging
+   *  is reference-only (never ingested/analyzed); nothing here is used by the scoring engine. */
+  async recordWorkup(patientId: string, orgId: string, workup: unknown): Promise<boolean> {
+    const { rows } = await this.db.query<{ id: string }>(
+      `update clinic_screenings
+          set result = jsonb_set(coalesce(result, '{}'::jsonb), '{workup}', $3::jsonb, true)
+        where id = (
+          select s.id from clinic_screenings s join patients p on p.id = s.patient_id
+           where s.patient_id = $1 and p.org_id = $2 and s.status = 'completed'
+           order by coalesce(s.completed_at, s.created_at) desc limit 1
+        )
+        returning id`,
+      [patientId, orgId, JSON.stringify(workup)],
+    );
+    return rows.length > 0;
+  }
+
   /** Retention: delete completed screenings older than `before` in an org. Returns how many. */
   async purgeOldScreenings(orgId: string, before: string): Promise<number> {
     const { rows } = await this.db.query<{ id: string }>(

@@ -1061,6 +1061,8 @@ function renderPatient() {
 
     ${informantCard(pt, sel)}
 
+    ${workupCard(pt, sel)}
+
     <div class="card">
       <div class="section">${esc(t("visitsTitle"))}</div>
       <div class="vchips">${chips || `<span class="muted small">${esc(t("noVisitYet"))}</span>`}${pending ? `<span class="vchip vchip--pending">${esc(t("duePending"))}</span>` : ""}</div>
@@ -1204,6 +1206,56 @@ function renderAd8Form(pid) {
     <div class="disclose__foot" style="margin-top:10px">
       <button class="btn btn--primary btn--sm" data-ad8-save="${esc(pid)}" type="button">${esc(t("ad8Save"))}</button>
     </div>`;
+}
+// Clinical workup (clinician-entered): reversible-cause bloods (3-state), an imaging REPORT reference
+// (never analyzed), and a coarse outcome (= the calibration label). SUPPLEMENTARY; collapsed by default
+// so it never clutters the primary read — a one-line chip summary, with entry only on Record/Edit.
+let lastWorkup = null;
+const WK_BLOODS = ["b12", "folate", "tsh", "glucose", "sodium", "calcium"];
+function workupSummary(w) {
+  const bloods = (w && w.bloods) || {};
+  const chips = WK_BLOODS.filter((k) => bloods[k]).map((k) =>
+    `<span class="wkchip wkchip--${bloods[k] === "abnormal" ? "bad" : "ok"}">${esc(t("wk_" + k))} ${bloods[k] === "abnormal" ? "⚠" : "✓"}</span>`).join("");
+  const img = w && w.imaging && (w.imaging.type || w.imaging.note)
+    ? `<span class="wkchip">${esc(w.imaging.type || t("wkImaging"))}${w.imaging.note ? ": " + esc(String(w.imaging.note).slice(0, 40)) : ""}</span>` : "";
+  const dx = w && w.outcome ? `<span class="wkchip wkchip--dx">${esc(t("wkOut_" + w.outcome))}</span>` : "";
+  const all = chips + img + dx;
+  return all ? `<div class="wkchips">${all}</div>` : `<p class="muted small">${esc(t("wkNone"))}</p>`;
+}
+function renderWorkupForm(pid, w) {
+  const box = $("workupForm");
+  if (!box) return;
+  const bloods = (w && w.bloods) || {};
+  const img = (w && w.imaging) || {};
+  const outcome = (w && w.outcome) || "";
+  const bloodRow = (k) => {
+    const v = bloods[k] || "";
+    const tog = (val, label) => `<button type="button" class="wktog${v === val ? " wktog--on" : ""}" data-wk-blood="${k}" data-wk-val="${val}">${esc(label)}</button>`;
+    return `<div class="wkrow"><span class="wkrow__l">${esc(t("wk_" + k))}</span><div class="wktogs">${tog("normal", t("wkNormal"))}${tog("abnormal", t("wkAbnormal"))}${tog("", t("wkNotDone"))}</div></div>`;
+  };
+  const typeOpt = (val) => `<option value="${val}" ${img.type === val ? "selected" : ""}>${val || t("wkNotDone")}</option>`;
+  const outOpt = (val) => `<option value="${val}" ${outcome === val ? "selected" : ""}>${esc(val ? t("wkOut_" + val) : t("wkOutNone"))}</option>`;
+  box.innerHTML = `
+    <div class="microlabel" style="margin-top:14px">${esc(t("wkBloods"))}</div>
+    <div class="wkbloods">${WK_BLOODS.map(bloodRow).join("")}</div>
+    <div class="microlabel" style="margin-top:14px">${esc(t("wkImagingSec"))}</div>
+    <div class="wkimg"><select id="wkImgType" class="langsel">${["", "MRI", "CT", "PET"].map(typeOpt).join("")}</select><input id="wkImgNote" class="wkinput" placeholder="${esc(t("wkImgNotePh"))}" value="${esc(img.note || "")}" maxlength="500" /></div>
+    <div class="microlabel" style="margin-top:14px">${esc(t("wkOutcome"))}</div>
+    <select id="wkOutcome" class="langsel">${["", "no_impairment", "mci", "dementia", "reversible", "pending"].map(outOpt).join("")}</select>
+    <div class="disclose__foot" style="margin-top:12px"><span id="wkMsg" class="msg"></span><button class="btn btn--primary btn--sm" data-workup-save="${esc(pid)}" type="button">${esc(t("wkSave"))}</button></div>`;
+}
+function workupCard(pt, sel) {
+  const w = sel && sel.result && sel.result.workup;
+  lastWorkup = w || null;
+  return `<div class="card" id="workupCard">
+    <div class="section">${esc(t("wkTitle"))}</div>
+    <p class="sub" style="margin-top:6px">${esc(t("wkSub"))}</p>
+    ${workupSummary(w)}
+    <div class="disclose__foot" style="margin-top:12px">
+      <button class="btn btn--ghost btn--sm" data-workup-open="${esc(pt.id)}" type="button">${esc(t(w ? "wkEdit" : "wkRecord"))}</button>
+    </div>
+    <div id="workupForm"></div>
+  </div>`;
 }
 function informantCard(pt, sel) {
   const saved = sel && sel.result && sel.result.informant && sel.result.informant.ad8;
@@ -1601,6 +1653,35 @@ $("detailBody").addEventListener("click", async (e) => {
     try {
       const res = await api(`/clinic/patients/${encodeURIComponent(pid)}/ad8`, {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ responses }),
+      });
+      if (res.ok) await showPatient(pid);
+    } catch { /* ignore */ }
+    return;
+  }
+  // Clinical workup: open the entry form (prefilled), toggle a blood status, or save.
+  const wkOpen = e.target.closest("[data-workup-open]");
+  if (wkOpen) { renderWorkupForm(wkOpen.getAttribute("data-workup-open"), lastWorkup); return; }
+  const wkb = e.target.closest("[data-wk-blood]");
+  if (wkb) {
+    const togs = wkb.closest(".wktogs");
+    if (togs) togs.querySelectorAll("[data-wk-blood]").forEach((x) => x.classList.remove("wktog--on"));
+    wkb.classList.add("wktog--on");
+    return;
+  }
+  const wkSave = e.target.closest("[data-workup-save]");
+  if (wkSave) {
+    const pid = wkSave.getAttribute("data-workup-save");
+    const bloods = {};
+    document.querySelectorAll("#workupForm .wkrow").forEach((row) => {
+      const anyBtn = row.querySelector("[data-wk-blood]");
+      const on = row.querySelector(".wktog--on");
+      if (anyBtn) bloods[anyBtn.getAttribute("data-wk-blood")] = on ? on.getAttribute("data-wk-val") : "";
+    });
+    const imaging = { type: ($("wkImgType") || {}).value || "", date: "", note: (($("wkImgNote") || {}).value || "").trim() };
+    const outcome = ($("wkOutcome") || {}).value || "";
+    try {
+      const res = await api(`/clinic/patients/${encodeURIComponent(pid)}/workup`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ bloods, imaging, outcome }),
       });
       if (res.ok) await showPatient(pid);
     } catch { /* ignore */ }
