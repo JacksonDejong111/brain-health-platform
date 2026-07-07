@@ -245,7 +245,7 @@ function render() {
     const inputs = [0, 1, 2, 3, 4]
       .map((i) => `<input class="bigInput" data-free="${i}" aria-label="${esc(t("recallN", { n: i + 1 }))}" placeholder="${esc(t("recallN", { n: i + 1 }))}" value="${esc(w[i] || "")}" autocomplete="off" />`)
       .join("");
-    body.innerHTML = head(step) + `<p class="lead">${esc(t("fwtFreeLead"))}</p><div class="recall">${inputs}<p class="muted small">${esc(t("fwtFreeHint"))}</p></div>`;
+    body.innerHTML = head(step) + `<p class="lead">${esc(t("fwtFreeLead"))}</p><div class="recall">${inputs}<p class="muted small">${esc(t("fwtFreeHint"))}</p></div>${voiceBtnHtml("recall")}`;
     return;
   }
   if (step.kind === "fwtCued") {
@@ -400,12 +400,13 @@ function renderTrail(body) {
     .map((tg) => {
       const idx = order.indexOf(tg.id);
       const cls = idx < reached ? " trailnode--done" : idx === reached ? " trailnode--next" : "";
-      return `<button type="button" class="trailnode${cls}" data-trail="${esc(tg.id)}" style="left:${tg.x}px;top:${tg.y}px">${esc(tg.id)}</button>`;
+      // Percentage positions (not px) so the board scales to any phone/tablet width without clipping.
+      return `<button type="button" class="trailnode${cls}" data-trail="${esc(tg.id)}" style="left:${((tg.x / spec.width) * 100).toFixed(2)}%;top:${((tg.y / spec.height) * 100).toFixed(2)}%">${esc(tg.id)}</button>`;
     })
     .join("");
   body.innerHTML = `<h1 class="h1">${esc(t("trailTitle"))}</h1>
     <p class="lead">${esc(round === "a" ? t("trailLeadA") : t("trailLeadB"))}</p>
-    <div class="trailboard" style="width:${spec.width}px;height:${spec.height}px" role="group" aria-label="${esc(t("trailTitle"))}">${nodes}</div>
+    <div class="trailboard" style="width:min(${spec.width}px, 100%);aspect-ratio:${spec.width} / ${spec.height}" role="group" aria-label="${esc(t("trailTitle"))}">${nodes}</div>
     <p class="muted small" aria-live="polite">${esc(t("trailProgress", { n: reached, total: order.length }))}</p>`;
 }
 function handleTrailTap(id) {
@@ -424,6 +425,66 @@ function handleTrailTap(id) {
   render();
 }
 
+// ---- Voice input (Web Speech API): an OPTIONAL assist for the tasks that need typing (fluency + free
+// recall) — the hardest part for older hands on a phone. Feature-detected; TYPING is always the
+// fallback, and the ENGINE scores the resulting TEXT unchanged, so voice never touches the calculation.
+// Best on Chrome/Android; degrades to no button where unsupported (e.g. some iOS/Firefox). ----
+const SpeechRec = (typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition)) || null;
+const VOICE_LANG = { en: "en-US", es: "es-ES", fr: "fr-FR", de: "de-DE" };
+const voiceSupported = () => !!SpeechRec;
+let activeRec = null;
+let voiceActive = false;
+function stopVoice() {
+  voiceActive = false;
+  if (activeRec) { const r = activeRec; activeRec = null; try { r.onend = null; r.stop(); } catch { /* ignore */ } }
+  document.querySelectorAll(".voicebtn--on").forEach((b) => {
+    b.classList.remove("voicebtn--on");
+    const s = b.querySelector("span");
+    if (s) s.textContent = t("voiceSpeak");
+  });
+}
+function startVoice(onWords) {
+  if (!SpeechRec) return false;
+  stopVoice();
+  const rec = new SpeechRec();
+  rec.lang = VOICE_LANG[getLang()] || "en-US";
+  rec.continuous = true;
+  rec.interimResults = false;
+  rec.onresult = (e) => {
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      if (!e.results[i].isFinal) continue;
+      const words = String(e.results[i][0].transcript || "").trim().split(/[\s,]+/).filter(Boolean);
+      if (words.length) onWords(words);
+    }
+  };
+  rec.onerror = () => { /* permission denied / no speech — typing remains the path */ };
+  // Continuous best-effort: some engines end on silence; restart while the user hasn't stopped.
+  rec.onend = () => { if (voiceActive && activeRec === rec) { try { rec.start(); } catch { voiceActive = false; } } };
+  activeRec = rec;
+  voiceActive = true;
+  try { rec.start(); return true; } catch { voiceActive = false; activeRec = null; return false; }
+}
+// A mic toggle button (only rendered where speech is supported).
+const voiceBtnHtml = (which) =>
+  voiceSupported() ? `<button type="button" class="voicebtn" data-voice="${which}">🎤 <span>${esc(t("voiceSpeak"))}</span></button>` : "";
+function appendFluencyWords(words) {
+  const box = $("fluencyBox");
+  if (!box) return;
+  box.value = (box.value.trim() ? box.value.replace(/\s*$/, "\n") : "") + words.join("\n");
+  state.answers.fluencyAnimals = parseFluency(box.value);
+  const c = $("fluencyCount");
+  if (c) c.textContent = t("fluencyCount", { n: state.answers.fluencyAnimals.length });
+}
+function fillRecallWords(words) {
+  const fields = [0, 1, 2, 3, 4].map((i) => document.querySelector(`[data-free="${i}"]`));
+  for (const w of words) {
+    const empty = fields.find((f) => f && !f.value.trim());
+    if (!empty) break;
+    empty.value = w;
+  }
+  state.answers.freeRecall = fields.map((f) => (f ? f.value.trim() : ""));
+}
+
 // ---- Timed category fluency ----
 function renderFluency(body) {
   if (state.fluencyDone) {
@@ -438,6 +499,7 @@ function renderFluency(body) {
     <p class="lead">${esc(t("fluencyLead"))}</p>
     <div class="timer" role="timer" aria-live="polite" aria-atomic="true"><span id="timerNum" class="timer__num">${FLUENCY_SECONDS}</span> <span class="timer__lbl">${esc(t("fluencySecondsLbl"))}</span></div>
     <textarea id="fluencyBox" class="bigArea" aria-label="${esc(t("fluencyTitle"))}" placeholder="${esc(t("fluencyPlaceholder"))}" autocomplete="off"></textarea>
+    ${voiceBtnHtml("fluency")}
     <p class="muted small" id="fluencyCount" aria-live="polite">${esc(t("fluencyCount", { n: 0 }))}</p>`;
   const box = $("fluencyBox");
   box.focus();
@@ -453,6 +515,7 @@ function renderFluency(body) {
     if (num) num.textContent = String(Math.max(0, left));
     if (left <= 0) {
       stopFluencyTimer();
+      stopVoice();
       state.answers.fluencyAnimals = parseFluency(box.value);
       state.fluencyDone = true;
       render(); // re-render into the locked summary; patient presses Continue
@@ -534,6 +597,7 @@ function renderSpeed(body) {
 
 // Capture text inputs (number, the three FWT recall steps, fluency) before navigating or re-rendering.
 function captureCurrent() {
+  stopVoice(); // never leave a live mic running across steps
   const step = STEPS[state.i];
   if (step.kind === "number") {
     const el = $("numInput");
@@ -582,6 +646,20 @@ $("stepBody").addEventListener("click", (e) => {
     state.answers.recognition = [...set];
     saveProgress();
     render();
+    return;
+  }
+  const vb = e.target.closest("[data-voice]");
+  if (vb) {
+    if (voiceActive) {
+      stopVoice();
+    } else {
+      const which = vb.getAttribute("data-voice");
+      if (startVoice(which === "fluency" ? appendFluencyWords : fillRecallWords)) {
+        vb.classList.add("voicebtn--on");
+        const s = vb.querySelector("span");
+        if (s) s.textContent = t("voiceStop");
+      }
+    }
     return;
   }
   const tn = e.target.closest("[data-trail]");
