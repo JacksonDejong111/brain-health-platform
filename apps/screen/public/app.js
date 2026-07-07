@@ -436,6 +436,7 @@ const isTextField = (el) => !!el && (el.tagName === "TEXTAREA" || (el.tagName ==
 let lastField = null; // last text field focused, so the mic can target it even after the button is tapped
 let activeRec = null;
 let voiceActive = false;
+let voiceUnavailable = false; // set once the browser's speech service fails (e.g. Edge returns "network")
 // The field to dictate into: the focused text field, else the last one focused (if still on screen),
 // else the first text field on the current step — so recognized speech always lands somewhere valid
 // even if starting the mic blurred the input.
@@ -450,6 +451,22 @@ function stopVoice() {
   voiceActive = false;
   if (activeRec) { const r = activeRec; activeRec = null; try { r.onend = null; r.stop(); } catch { /* ignore */ } }
   document.querySelectorAll(".micbtn--on").forEach((b) => b.classList.remove("micbtn--on"));
+}
+// The browser's speech service failed (Edge's online recognizer commonly returns "network"; or the mic
+// is blocked). Stop, don't loop, and swap the mic for a "please type" hint — voice is a best-effort assist.
+function voiceFailed() {
+  voiceUnavailable = true;
+  stopVoice();
+  document.querySelectorAll(".microw").forEach((w) => {
+    const b = w.querySelector(".micbtn");
+    if (b) { b.disabled = true; b.classList.remove("micbtn--on"); }
+    if (!w.querySelector(".michint")) {
+      const h = document.createElement("span");
+      h.className = "michint";
+      h.textContent = t("voiceUnavailable");
+      w.appendChild(h);
+    }
+  });
 }
 // Insert recognized text at the field's cursor (dictation-style), space-padded; then fire `input` so any
 // listener (the fluency counter) + the captured state stay in sync.
@@ -484,38 +501,36 @@ function startVoice() {
   const rec = new SpeechRec();
   rec.lang = VOICE_LANG[getLang()] || "en-US";
   rec.continuous = true;
-  rec.interimResults = true; // more reliable on Chromium/Edge; also confirms the mic is hearing
-  rec.onstart = () => console.log("[voice] recognition started");
-  rec.onaudiostart = () => console.log("[voice] mic audio started");
+  rec.interimResults = true; // more reliable on Chromium/Edge
   rec.onresult = (e) => {
     for (let i = e.resultIndex; i < e.results.length; i++) {
       const r = e.results[i];
-      const txt = r[0] && r[0].transcript;
-      console.log("[voice]", r.isFinal ? "final:" : "interim:", JSON.stringify(txt));
-      if (r.isFinal) insertVoiceText(activeField(), String(txt || ""));
+      if (r.isFinal) insertVoiceText(activeField(), String((r[0] && r[0].transcript) || ""));
     }
   };
-  // Fatal only: mic permission/service denied -> stop (typing remains). Other errors are logged + ignored
-  // so a pause or a transient service hiccup doesn't kill the session (onend restarts it).
   rec.onerror = (ev) => {
-    console.log("[voice] error:", ev && ev.error);
-    if (ev && (ev.error === "not-allowed" || ev.error === "service-not-allowed")) stopVoice();
+    const err = ev && ev.error;
+    // no-speech / aborted are transient (a pause) -> let onend restart so a silence doesn't end things.
+    // Everything else is fatal here: permission denied, no mic, or the speech SERVICE is unreachable
+    // (Edge's online recognizer commonly returns "network"). Stop + mark unavailable so we don't loop.
+    if (err && err !== "no-speech" && err !== "aborted") voiceFailed();
   };
   rec.onend = () => {
-    console.log("[voice] ended; will restart:", voiceActive && activeRec === rec);
-    if (!voiceActive || activeRec !== rec) return;
+    if (!voiceActive || activeRec !== rec || voiceUnavailable) return;
     // Small delay before restart: an immediate rec.start() in onend races the teardown on some browsers.
-    setTimeout(() => { if (voiceActive && activeRec === rec) { try { rec.start(); } catch (err) { console.log("[voice] restart failed:", err && err.message); } } }, 200);
+    setTimeout(() => { if (voiceActive && activeRec === rec && !voiceUnavailable) { try { rec.start(); } catch { /* stay on */ } } }, 200);
   };
   activeRec = rec;
   voiceActive = true;
-  try { rec.start(); return true; } catch (err) { console.log("[voice] start threw:", err && err.message); stopVoice(); return false; }
+  try { rec.start(); return true; } catch { stopVoice(); return false; }
 }
 // One small round mic icon (only where speech is supported).
 const voiceBtnHtml = () =>
-  voiceSupported()
-    ? `<div class="microw"><button type="button" class="micbtn" data-voice aria-label="${esc(t("voiceSpeak"))}" title="${esc(t("voiceSpeak"))}"><svg viewBox="0 0 24 24" class="micbtn__ico" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0"/><path d="M12 17v4"/></svg></button></div>`
-    : "";
+  !voiceSupported()
+    ? ""
+    : voiceUnavailable
+      ? `<div class="microw"><span class="michint">${esc(t("voiceUnavailable"))}</span></div>`
+      : `<div class="microw"><button type="button" class="micbtn" data-voice aria-label="${esc(t("voiceSpeak"))}" title="${esc(t("voiceSpeak"))}"><svg viewBox="0 0 24 24" class="micbtn__ico" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0"/><path d="M12 17v4"/></svg></button></div>`;
 
 // ---- Timed category fluency ----
 function renderFluency(body) {
