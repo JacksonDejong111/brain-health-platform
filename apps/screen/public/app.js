@@ -457,6 +457,19 @@ function insertAtCursor(field, text) {
   try { field.setSelectionRange(caret, caret); } catch { /* not all inputs support selection */ }
   field.dispatchEvent(new Event("input", { bubbles: true }));
 }
+// Format recognized speech for the target field: drop the trailing period/punctuation the recognizer
+// adds; in the fluency list, put a comma after each spoken word so items separate + count cleanly.
+function insertVoiceText(field, raw) {
+  if (!field) return;
+  const cleaned = String(raw).trim().replace(/[.,;:!?\s]+$/g, "").trim();
+  if (!cleaned) return;
+  if (field.id === "fluencyBox") {
+    const items = cleaned.split(/[\s,]+/).filter(Boolean);
+    if (items.length) insertAtCursor(field, items.join(", ") + ", ");
+  } else {
+    insertAtCursor(field, cleaned);
+  }
+}
 function startVoice() {
   if (!SpeechRec) return false;
   stopVoice();
@@ -466,9 +479,7 @@ function startVoice() {
   rec.interimResults = false;
   rec.onresult = (e) => {
     for (let i = e.resultIndex; i < e.results.length; i++) {
-      if (!e.results[i].isFinal) continue;
-      const text = String(e.results[i][0].transcript || "").trim();
-      if (text) insertAtCursor(activeField(), text);
+      if (e.results[i].isFinal) insertVoiceText(activeField(), String(e.results[i][0].transcript || ""));
     }
   };
   rec.onerror = () => { stopVoice(); }; // permission denied / no speech -> revert (typing remains the path)
