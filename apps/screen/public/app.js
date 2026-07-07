@@ -154,6 +154,10 @@ function render() {
   if (step.kind !== "speed") stopSpeedTimer();
   const flowLen = state.stage === 2 ? STEPS.length : stage2Start();
   $("bar").style.width = `${Math.round((state.i / flowLen) * 100)}%`;
+  // Plain "Step X of Y" counter (easier for an older person than a bare bar). The optional stage-2 tasks
+  // read "just a few more" rather than a shifting total, since not everyone gets them.
+  const sl = $("stepLabel");
+  if (sl) sl.textContent = state.stage === 2 ? t("stepMore") : t("stepOf", { n: state.i + 1, total: stage2Start() });
   $("backBtn").hidden = state.i === 0;
   $("backBtn").textContent = t("back");
   $("nextBtn").textContent = nextLabel(step);

@@ -43,8 +43,9 @@ body { margin: 0; min-height: 100dvh; display: flex; flex-direction: column; bac
 .wrap { flex: 1; display: flex; }
 .screen { flex: 1; display: flex; flex-direction: column; width: 100%; }
 .progresswrap { padding: 22px 30px 0; }
-.progress { height: 4px; border-radius: 2px; background: var(--progress-track); overflow: hidden; max-width: 760px; margin: 0 auto; }
-.progress__bar { height: 100%; width: 0; background: var(--primary); transition: width 0.3s ease; }
+.progress__label { max-width: 760px; margin: 0 auto 8px; font: 600 16px var(--sans); color: var(--text); text-align: center; min-height: 20px; }
+.progress { height: 10px; border-radius: 5px; background: var(--progress-track); overflow: hidden; max-width: 760px; margin: 0 auto; }
+.progress__bar { height: 100%; width: 0; background: var(--primary); transition: width 0.3s ease; border-radius: 5px; }
 .body { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px 30px 36px; }
 .col { width: 100%; max-width: 600px; }
 
