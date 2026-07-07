@@ -1177,6 +1177,12 @@ function analysisCards(s) {
     const outKey = ps.fusionOutcome == null ? "speedNA" : ps.fusionOutcome === "pos" ? "speedSlow" : "speedOk";
     tiles.push(`<div class="dstat"><div class="microlabel">${esc(t("detSpeed"))}</div><div class="dstat__v"><span data-count="${ps.correct}">0</span></div><div class="dstat__h">${esc(t("speedExpected", { n: ps.expected }))} · ${esc(t(outKey))}</div></div>`);
   }
+  // Trail Making (executive / set-shifting) — SUPPLEMENTARY: captured + scored, but NOT fused into the tier.
+  const ex = dom.executive;
+  if (ex) {
+    const outKey = ex.fusionOutcome == null ? "trailNA" : ex.fusionOutcome === "pos" ? "trailSlow" : "trailOk";
+    tiles.push(`<div class="dstat"><div class="microlabel">${esc(t("detTrail"))}</div><div class="dstat__v"><span data-count="${ex.bSeconds ?? 0}" data-count-suffix="s">0s</span></div><div class="dstat__h">${esc(t("trailExpected", { n: ex.expectedBSeconds }))} · ${esc(t(outKey))} · ${esc(t("trailSuppl"))}</div></div>`);
+  }
   const flu = r.fluency;
   if (flu) {
     const bandKey = { within: "fluencyWithin", borderline: "fluencyBorderline", below: "fluencyBelow" }[flu.band];

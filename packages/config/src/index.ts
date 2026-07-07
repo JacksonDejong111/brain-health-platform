@@ -436,6 +436,20 @@ export interface FwtConfig {
     expected_by_age: Record<string, number>;
     _note?: string;
   };
+  /** Trail Making Test (executive / set-shifting) — the domain SDMT speed + memory miss. NOT auto-fused. */
+  trail_making: {
+    targets_a: number;
+    targets_b: number;
+    min_targets_valid: number;
+    positive_if_z_at_least: number;
+    sd_seconds: number;
+    reference_education_years: number;
+    education_adj_per_year: number;
+    education_adj_clamp_min: number;
+    education_adj_clamp_max: number;
+    expected_b_seconds_by_age: Record<string, number>;
+    _note?: string;
+  };
   categories: FwtWordForm & { _note?: string };
   forms: FwtWordForm[];
 }

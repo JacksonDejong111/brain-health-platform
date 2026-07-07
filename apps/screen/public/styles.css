@@ -78,6 +78,12 @@ body { margin: 0; min-height: 100dvh; display: flex; flex-direction: column; bac
 .clockwrap { margin-top: 24px; display: flex; justify-content: center; }
 .clockcanvas { width: 300px; max-width: 100%; aspect-ratio: 1 / 1; height: auto; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--r-patient); touch-action: none; cursor: crosshair; }
 
+/* ---- Trail Making Test (executive / set-shifting): positioned tap targets ---- */
+.trailboard { position: relative; margin: 24px auto; max-width: 100%; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--r-patient); touch-action: manipulation; }
+.trailnode { position: absolute; transform: translate(-50%, -50%); width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; font: 700 18px var(--sans); color: var(--patient-strong); background: var(--surface); border: 2px solid var(--border-strong); cursor: pointer; }
+.trailnode--next { border-color: var(--primary); color: var(--primary); box-shadow: 0 0 0 3px var(--word-bg); }
+.trailnode--done { background: var(--primary); color: #fff; border-color: var(--primary); }
+
 /* ---- Processing-speed task (SDMT-style symbol matching) ---- */
 .skeyrow { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin: 20px 0 8px; }
 .skey { display: flex; flex-direction: column; align-items: center; min-width: 44px; padding: 8px 10px; background: var(--word-bg); border: 1px solid var(--word-border); border-radius: var(--r-patient); }

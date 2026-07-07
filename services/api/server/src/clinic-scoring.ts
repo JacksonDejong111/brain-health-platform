@@ -87,6 +87,15 @@ export interface QuestionnaireAnswers {
     responses?: Array<{ symbol: string; answer: number; t?: number }>;
     elapsedMs?: number;
   };
+  /**
+   * TRAIL MAKING TEST (executive / set-shifting). TMT-A taps numbers 1..N in order; TMT-B alternates
+   * number/letter 1->A->2->B. The client captures the RAW tap sequence (target label + timestamp); the
+   * ENGINE validates it against the required order (recomputed from config) + times it (constraint 4).
+   */
+  trail?: {
+    a?: { taps?: Array<{ id: string; t: number }>; elapsedMs?: number };
+    b?: { taps?: Array<{ id: string; t: number }>; elapsedMs?: number };
+  };
   /** CATEGORY FLUENCY: the animal names the patient produced within the time limit. */
   fluencyAnimals?: string[];
   /** Time (ms) the patient spent on the delayed FREE recall step — an unusually long time can indicate
@@ -218,6 +227,24 @@ export interface QuestionnaireResult {
        */
       fusionOutcome: "pos" | "neg" | null;
     } | null;
+    /**
+     * Trail Making Test (executive / set-shifting). Null when not administered. SUPPLEMENTARY — captured,
+     * scored, and shown to the clinician, but NOT fused into the tier: its speed component would
+     * double-count the SDMT processing-speed signal. Fusing the B-minus-A executive contrast needs
+     * calibrated LRs + sign-off (a one-line change once resolved).
+     */
+    executive: {
+      administered: boolean;
+      aSeconds: number | null; // TMT-A completion time (speed baseline)
+      bSeconds: number | null; // TMT-B completion time (set-shifting)
+      bMinusA: number | null; // executive contrast, isolates set-shifting from raw speed
+      aErrors: number;
+      bErrors: number;
+      completedB: boolean;
+      expectedBSeconds: number; // age/education-normed expected TMT-B time
+      z: number | null; // (bSeconds - expected) / sd — higher = slower = worse
+      fusionOutcome: "pos" | "neg" | null; // supplementary only (never fused)
+    } | null;
     /** Cross-domain coherence feature: multiple domains impaired in a consistent way (more specific than any one). */
     coherentProfile: boolean;
   };
@@ -343,6 +370,61 @@ export function speedSpecForToken(token: string): { symbols: string[]; key: Reco
   const key: Record<string, number> = {};
   symbols.forEach((s, i) => (key[s] = shuffled[i]!));
   return { symbols, key, timeLimitSeconds: FWT.processing_speed.time_limit_seconds };
+}
+
+/** Required tap order: TMT-A is 1..N; TMT-B alternates number/letter (1, A, 2, B, ...). Fixed (not
+ *  token-derived) — only the target POSITIONS vary per screening, so the engine recomputes this and
+ *  never trusts the client for correctness. */
+function trailOrder(kind: "a" | "b", n: number): string[] {
+  if (kind === "a") return Array.from({ length: n }, (_, i) => String(i + 1));
+  const out: string[] = [];
+  for (let i = 0; out.length < n; i++) {
+    out.push(String(i + 1));
+    if (out.length < n) out.push(String.fromCharCode(65 + i)); // A, B, C, ...
+  }
+  return out.slice(0, n);
+}
+/** Seeded target positions on a jittered grid so the path isn't a trivial reading order. Client-only. */
+function trailLayout(labels: string[], seed: number, width: number, height: number): Array<{ id: string; x: number; y: number }> {
+  const cols = 3;
+  const rows = Math.max(1, Math.ceil(labels.length / cols));
+  const cells = seededShuffle(Array.from({ length: cols * rows }, (_, i) => i), seed).slice(0, labels.length);
+  const cw = width / cols;
+  const ch = height / rows;
+  let s = seed || 1;
+  const rnd = () => {
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const pad = 28;
+  return labels.map((id, i) => {
+    const cell = cells[i]!;
+    const cx = (cell % cols) * cw;
+    const cy = Math.floor(cell / cols) * ch;
+    return { id, x: Math.round(cx + pad + rnd() * Math.max(1, cw - 2 * pad)), y: Math.round(cy + pad + rnd() * Math.max(1, ch - 2 * pad)) };
+  });
+}
+/** Trail Making Test layout for a screening (positions for the client to render; order for feedback). */
+export function trailSpecForToken(token: string): {
+  width: number;
+  height: number;
+  a: { targets: Array<{ id: string; x: number; y: number }>; order: string[] };
+  b: { targets: Array<{ id: string; x: number; y: number }>; order: string[] };
+} {
+  const width = 320;
+  const height = 380;
+  const tm = FWT.trail_making;
+  const orderA = trailOrder("a", tm.targets_a);
+  const orderB = trailOrder("b", tm.targets_b);
+  const seed = seedFor(token);
+  return {
+    width,
+    height,
+    a: { targets: trailLayout(orderA, (seed ^ 0x0a0a0a0a) >>> 0, width, height), order: orderA },
+    b: { targets: trailLayout(orderB, (seed ^ 0x0b0b0b0b) >>> 0, width, height), order: orderB },
+  };
 }
 
 /** Case- and accent-insensitive normalization so "rio" matches "río", "kuche" matches "Küche", etc. */
@@ -537,6 +619,70 @@ function scoreProcessingSpeed(
 }
 
 /**
+ * Score the Trail Making Test. The ENGINE validates the raw tap sequence against the required order
+ * (constraint 4 — the engine scores, not the client): a tap matching the next-expected target advances
+ * the trail; any other tap is a sequencing error. Completion time = first correct tap to last correct
+ * tap. TMT-B is normed for age/education (slower = worse) into a SUPPLEMENTARY outcome (NOT fused). All
+ * cutoffs/norms are PLACEHOLDERS in the versioned FWT config.
+ */
+function scoreOneTrail(taps: Array<{ id: string; t: number }>, order: string[]): { seconds: number | null; errors: number; completed: boolean; reached: number } {
+  let expected = 0;
+  let errors = 0;
+  let firstT: number | null = null;
+  let lastCorrectT: number | null = null;
+  for (const tap of taps) {
+    if (!tap || typeof tap.id !== "string" || typeof tap.t !== "number") continue;
+    if (firstT === null) firstT = tap.t;
+    if (expected < order.length && tap.id === order[expected]) {
+      expected++;
+      lastCorrectT = tap.t;
+    } else {
+      errors++; // a tap that isn't the next-expected target
+    }
+  }
+  const seconds = firstT !== null && lastCorrectT !== null ? Math.max(0, Math.round((lastCorrectT - firstT) / 100) / 10) : null;
+  return { seconds, errors, completed: expected >= order.length, reached: expected };
+}
+function scoreTrailMaking(
+  trail: QuestionnaireAnswers["trail"],
+  ageBand: AgeBand | null,
+  eduYears: number | null,
+): NonNullable<QuestionnaireResult["domains"]["executive"]> {
+  const tm = FWT.trail_making;
+  const aTaps = Array.isArray(trail?.a?.taps) ? trail!.a!.taps! : [];
+  const bTaps = Array.isArray(trail?.b?.taps) ? trail!.b!.taps! : [];
+  const a = scoreOneTrail(aTaps, trailOrder("a", tm.targets_a));
+  const b = scoreOneTrail(bTaps, trailOrder("b", tm.targets_b));
+  const bMinusA = a.seconds !== null && b.seconds !== null ? Math.round((b.seconds - a.seconds) * 10) / 10 : null;
+
+  // Norm TMT-B time for age/education (slower = worse): expected time RISES with age, FALLS with education.
+  const base = ageBand ? tm.expected_b_seconds_by_age[ageBand] ?? tm.expected_b_seconds_by_age["55-59"]! : tm.expected_b_seconds_by_age["55-59"]!;
+  const eduAdj =
+    eduYears == null
+      ? 0
+      : Math.max(tm.education_adj_clamp_min, Math.min(tm.education_adj_clamp_max, (eduYears - tm.reference_education_years) * tm.education_adj_per_year));
+  const expectedBSeconds = Math.round((base + eduAdj) * 10) / 10;
+  const z = b.seconds !== null ? Math.round(((b.seconds - expectedBSeconds) / tm.sd_seconds) * 10) / 10 : null;
+  // Supplementary (NOT fused): "pos" (impaired) when B reached enough targets AND is slow for age/edu;
+  // "neg" when completed at normal speed; null when too few targets reached to interpret (never imputed).
+  const fusionOutcome: "pos" | "neg" | null =
+    b.reached < tm.min_targets_valid || z === null ? null : z >= tm.positive_if_z_at_least ? "pos" : "neg";
+
+  return {
+    administered: true,
+    aSeconds: a.seconds,
+    bSeconds: b.seconds,
+    bMinusA,
+    aErrors: a.errors,
+    bErrors: b.errors,
+    completedB: b.completed,
+    expectedBSeconds,
+    z,
+    fusionOutcome,
+  };
+}
+
+/**
  * Score the questionnaire for a screening. The FWT target words are derived from the token (so they
  * match exactly what the patient was shown), in the patient's language.
  */
@@ -604,6 +750,10 @@ export function scoreQuestionnaire(
   // see. Fuses INDEPENDENTLY of the memory result — its whole purpose is to catch cases memory misses. ----
   const speedDomain = answers.speed ? scoreProcessingSpeed(answers.speed, token, ageBand, eduYears) : null;
   const speedOutcome = speedDomain?.fusionOutcome ?? undefined;
+
+  // ---- Trail Making (executive / set-shifting): the domain SDMT speed + memory miss. SUPPLEMENTARY —
+  // captured + scored + shown to the clinician, but NOT folded into the tier (would double-count speed). ----
+  const executiveDomain = answers.trail ? scoreTrailMaking(answers.trail, ageBand, eduYears) : null;
 
   // ---- Cross-domain coherence feature: memory impaired AND another domain impaired = a consistent
   // (non-random) multi-domain profile — more specific to real disease than any single low score. ----
@@ -691,6 +841,7 @@ export function scoreQuestionnaire(
       memory: { recall: totalRecall, max: target.length, recognition, fusionPattern },
       visuospatial: clockDomain,
       processingSpeed: speedDomain,
+      executive: executiveDomain,
       coherentProfile,
     },
     fusionSignals: post.signals,

@@ -66,6 +66,27 @@
       "85+": 24
     }
   },
+  "trail_making": {
+    "_note": "Trail Making Test (docs/research/vascular.md, mixed-pdd-ppa.md: EXECUTIVE / set-shifting — the domain SDMT speed and memory miss, and an early sign in vascular/FTD). TMT-A: tap the numbered circles 1->2->...->N in order. TMT-B: alternate number/letter 1->A->2->B->... (set-shifting). SCORE = completion time in seconds (the ENGINE times from the first to the last correct tap) + sequencing errors. Normed INVERTED (slower = worse): expected TMT-B time RISES with age, FALLS with education; `positive` (impaired) when the z-score is at/above `positive_if_z_at_least`. The B-minus-A difference isolates set-shifting from raw speed. Target counts are short for a phone (`targets_a`/`targets_b`); `min_targets_valid` guards a non-attempt from reading as slow. NOT auto-fused — its speed component would double-count the SDMT processing-speed signal; fusing the B-A executive contrast needs calibrated LRs + sign-off. ALL PLACEHOLDER (numbers are for the SHORT phone version) pending clinical + localization calibration.",
+    "targets_a": 8,
+    "targets_b": 8,
+    "min_targets_valid": 5,
+    "positive_if_z_at_least": 1.0,
+    "sd_seconds": 12,
+    "reference_education_years": 12,
+    "education_adj_per_year": -0.6,
+    "education_adj_clamp_min": -8,
+    "education_adj_clamp_max": 6,
+    "expected_b_seconds_by_age": {
+      "55-59": 22,
+      "60-64": 25,
+      "65-69": 28,
+      "70-74": 33,
+      "75-79": 40,
+      "80-84": 48,
+      "85+": 56
+    }
+  },
   "categories": {
     "_note": "The five FWT semantic categories (parallel across languages). words[i] belongs to categories[i]; the cue shown for delayed cued recall is the category label. PLACEHOLDER content pending clinician + localization review.",
     "en": ["an animal", "a vehicle", "a fruit", "a tool", "a building"],

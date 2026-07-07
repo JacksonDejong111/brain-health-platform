@@ -46,7 +46,7 @@ import type {
 } from "@dp/contracts";
 import type { SpeechAnalyticsClient } from "./speech-client.js";
 import { type DbClient, type JobQueue, type PgClinicRepo, type PgDataSubjectRepo, type TxClient, withPrincipal } from "@dp/db";
-import { fwtSpecForToken, speedSpecForToken, scoreQuestionnaire, type QuestionnaireAnswers } from "./clinic-scoring.js";
+import { fwtSpecForToken, speedSpecForToken, trailSpecForToken, scoreQuestionnaire, type QuestionnaireAnswers } from "./clinic-scoring.js";
 import {
   chatBodySchema,
   cognitiveBodySchema,
@@ -1836,6 +1836,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         // Processing-speed task: the symbol->digit legend (shuffled per screening). The client renders it +
         // presents symbols; the ENGINE scores answers against this key server-side.
         speed: speedSpecForToken(row.token),
+        // Trail Making Test (executive / set-shifting): seeded target positions for TMT-A + TMT-B.
+        trail: trailSpecForToken(row.token),
         // Which rule-based safety items the form may render live (self-harm gated off until sign-off).
         safetyItems: { acuteOnset: fs.acute_onset_item_enabled, driving: fs.driving_item_enabled, selfHarm: fs.self_harm_item_enabled },
         // GDPR consent copy the patient must accept before the questionnaire (versioned; clinic = controller).

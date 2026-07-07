@@ -25,7 +25,7 @@ const PROGRESS_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
 function saveProgress() {
   if (!PKEY) return;
   try {
-    localStorage.setItem(PKEY, JSON.stringify({ i: state.i, answers: state.answers, consent: state.consent, fluencyDone: state.fluencyDone, speedDone: state.speedDone, savedAt: Date.now() }));
+    localStorage.setItem(PKEY, JSON.stringify({ i: state.i, answers: state.answers, consent: state.consent, fluencyDone: state.fluencyDone, speedDone: state.speedDone, trailDone: state.trailDone, savedAt: Date.now() }));
   } catch { /* storage blocked */ }
 }
 function clearProgress() {
@@ -38,6 +38,7 @@ const state = {
   catsByLang: {},
   recognitionByLang: {}, // targets + distractors, shuffled per language (memory recognition trial)
   speedSpec: null, // { symbols, key, timeLimitSeconds } — SDMT-style processing-speed task
+  trailSpec: null, // { width, height, a:{targets,order}, b:{targets,order} } — Trail Making Test layout
   answers: {
     conditions: [],
     immediateCued: ["", "", "", "", ""],
@@ -50,6 +51,7 @@ const state = {
   i: 0,
   fluencyDone: false,
   speedDone: false,
+  trailDone: false,
   freeRecallStart: 0, // timestamp when the delayed free-recall step opened (for lookup-timing validity)
   consent: { accepted: false, secondaryUse: false },
   consentCopy: null, // versioned GDPR copy from the server (clinic = controller); PLACEHOLDER
@@ -84,6 +86,7 @@ let STEPS = [
   { kind: "single", key: "selfHarm", titleKey: "selfHarmTitle", helpKey: "selfHarmHelp", gated: "selfHarm", options: [{ v: "no", k: "sNo" }, { v: "yes", k: "sYes" }] },
   { kind: "fluency", titleKey: "fluencyTitle" },
   { kind: "speed", titleKey: "speedTitle" },
+  { kind: "trail", titleKey: "trailTitle" },
   { kind: "fwtFree", titleKey: "fwtFreeTitle" },
   { kind: "fwtCued", titleKey: "fwtCuedTitle" },
   { kind: "fwtRecognition", titleKey: "recognitionTitle" },
@@ -205,6 +208,10 @@ function render() {
     renderSpeed(body);
     return;
   }
+  if (step.kind === "trail") {
+    renderTrail(body);
+    return;
+  }
   if (step.kind === "fwtFree") {
     if (!state.freeRecallStart) state.freeRecallStart = Date.now(); // start the lookup-timing clock
     const w = state.answers.freeRecall;
@@ -321,6 +328,73 @@ function captureClock() {
     elapsedMs: clockState.t0 == null ? 0 : Math.round(performance.now() - clockState.t0),
   };
   saveProgress();
+}
+
+// ---- Trail Making Test (executive / set-shifting): tap 1->2->... (A), then 1->A->2->B->... (B). The
+// client captures the RAW tap sequence (id + timestamp); the ENGINE validates order + times it. ----
+let trailState = { round: "a", aTaps: [], bTaps: [], t0: null };
+function trailReached(taps, order) {
+  let e = 0;
+  for (const tp of taps) if (e < order.length && tp && tp.id === order[e]) e++;
+  return e;
+}
+function commitTrail() {
+  const last = (arr) => (arr.length ? arr[arr.length - 1].t : 0);
+  state.answers.trail = {
+    a: { taps: trailState.aTaps, elapsedMs: last(trailState.aTaps) },
+    b: { taps: trailState.bTaps, elapsedMs: last(trailState.bTaps) },
+  };
+  saveProgress();
+}
+function renderTrail(body) {
+  const spec = state.trailSpec;
+  if (!spec || !spec.a || !spec.b) {
+    body.innerHTML = `<h1 class="h1">${esc(t("trailTitle"))}</h1><p class="lead">${esc(t("trailUnavailable"))}</p>`;
+    return;
+  }
+  // Restore captured taps (resume / Back-then-forward) so the board reflects prior progress.
+  if (state.answers.trail) {
+    if (state.answers.trail.a && Array.isArray(state.answers.trail.a.taps)) trailState.aTaps = state.answers.trail.a.taps;
+    if (state.answers.trail.b && Array.isArray(state.answers.trail.b.taps)) trailState.bTaps = state.answers.trail.b.taps;
+  }
+  const aDone = trailReached(trailState.aTaps, spec.a.order) >= spec.a.order.length;
+  const bDone = trailReached(trailState.bTaps, spec.b.order) >= spec.b.order.length;
+  if (aDone && bDone) state.trailDone = true;
+  if (state.trailDone) {
+    body.innerHTML = `<h1 class="h1">${esc(t("trailTitle"))}</h1><p class="lead">${esc(t("trailDoneMsg"))}</p>`;
+    return;
+  }
+  trailState.round = aDone ? "b" : "a";
+  const round = trailState.round;
+  const rspec = spec[round];
+  const order = rspec.order;
+  const reached = trailReached(round === "a" ? trailState.aTaps : trailState.bTaps, order);
+  const nodes = rspec.targets
+    .map((tg) => {
+      const idx = order.indexOf(tg.id);
+      const cls = idx < reached ? " trailnode--done" : idx === reached ? " trailnode--next" : "";
+      return `<button type="button" class="trailnode${cls}" data-trail="${esc(tg.id)}" style="left:${tg.x}px;top:${tg.y}px">${esc(tg.id)}</button>`;
+    })
+    .join("");
+  body.innerHTML = `<h1 class="h1">${esc(t("trailTitle"))}</h1>
+    <p class="lead">${esc(round === "a" ? t("trailLeadA") : t("trailLeadB"))}</p>
+    <div class="trailboard" style="width:${spec.width}px;height:${spec.height}px" role="group" aria-label="${esc(t("trailTitle"))}">${nodes}</div>
+    <p class="muted small" aria-live="polite">${esc(t("trailProgress", { n: reached, total: order.length }))}</p>`;
+}
+function handleTrailTap(id) {
+  const spec = state.trailSpec;
+  if (!spec) return;
+  const round = trailState.round;
+  const order = spec[round].order;
+  const taps = round === "a" ? trailState.aTaps : trailState.bTaps;
+  if (trailState.t0 == null) trailState.t0 = performance.now();
+  taps.push({ id, t: Math.round(performance.now() - trailState.t0) });
+  commitTrail();
+  if (trailReached(taps, order) >= order.length) {
+    if (round === "a") { trailState.round = "b"; trailState.t0 = null; } // fresh timer for TMT-B
+    else state.trailDone = true;
+  }
+  render();
 }
 
 // ---- Timed category fluency ----
@@ -478,6 +552,11 @@ $("stepBody").addEventListener("click", (e) => {
     state.answers.recognition = [...set];
     saveProgress();
     render();
+    return;
+  }
+  const tn = e.target.closest("[data-trail]");
+  if (tn && !state.trailDone) {
+    handleTrailTap(tn.getAttribute("data-trail"));
     return;
   }
   const sd = e.target.closest("[data-speed-digit]");
@@ -670,6 +749,7 @@ async function init() {
     state.catsByLang = data.categories && typeof data.categories === "object" ? data.categories : {};
     state.recognitionByLang = data.recognitionOptions && typeof data.recognitionOptions === "object" ? data.recognitionOptions : {};
     state.speedSpec = data.speed && typeof data.speed === "object" ? data.speed : null;
+    state.trailSpec = data.trail && typeof data.trail === "object" ? data.trail : null;
     // Which rule-based safety items to render (self-harm off until sign-off); drop the gated-off steps.
     state.safetyItems = data.safetyItems && typeof data.safetyItems === "object" ? data.safetyItems : { acuteOnset: true, driving: true, selfHarm: false };
     STEPS = STEPS.filter((s) => !s.gated || state.safetyItems[s.gated]);
@@ -687,6 +767,7 @@ async function init() {
         if (saved.consent) state.consent = saved.consent;
         state.fluencyDone = !!saved.fluencyDone;
         state.speedDone = !!saved.speedDone;
+        state.trailDone = !!saved.trailDone;
       }
     } catch { /* ignore malformed saved state */ }
     show("quiz");

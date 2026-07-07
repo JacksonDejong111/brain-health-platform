@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fwtSpecForToken, speedSpecForToken, scoreQuestionnaire, type QuestionnaireAnswers } from "../src/clinic-scoring.js";
+import { fwtSpecForToken, speedSpecForToken, trailSpecForToken, scoreQuestionnaire, type QuestionnaireAnswers } from "../src/clinic-scoring.js";
 
 // Rule-out decision-support signals (A–C). These are supplementary and never change the tier.
 const TOKEN = "tok-scoring-test";
@@ -315,5 +315,61 @@ describe("form safety — deterministic, parallel to the score (never changes th
     expect(r.safety.flags).toHaveLength(0);
     expect(r.safety.stopIntake).toBe(false);
     expect(r.safety.response).toBeNull();
+  });
+});
+
+describe("Trail Making Test (executive / set-shifting) — engine-scored, SUPPLEMENTARY (never fused)", () => {
+  const ORDER_A = ["1", "2", "3", "4", "5", "6", "7", "8"];
+  const ORDER_B = ["1", "A", "2", "B", "3", "C", "4", "D"];
+  const perfect = (order: string[], msPerTap: number) => order.map((id, i) => ({ id, t: i * msPerTap }));
+
+  it("layout spec yields the required orders and one position per target", () => {
+    const spec = trailSpecForToken(TOKEN);
+    expect(spec.a.order).toEqual(ORDER_A);
+    expect(spec.b.order).toEqual(ORDER_B);
+    expect(spec.a.targets).toHaveLength(8);
+    expect([...spec.b.targets.map((t) => t.id)].sort()).toEqual([...ORDER_B].sort());
+  });
+
+  it("a completed, fast TMT-B is within range (neg) — and is NOT among the fusion signals", () => {
+    const trail = { a: { taps: perfect(ORDER_A, 1000) }, b: { taps: perfect(ORDER_B, 2000) } }; // B ≈ 14s
+    const r = scoreQuestionnaire(worriedWell({ trail }), "65-69", TOKEN);
+    expect(r.domains.executive?.administered).toBe(true);
+    expect(r.domains.executive?.completedB).toBe(true);
+    expect(r.domains.executive?.bErrors).toBe(0);
+    expect(r.domains.executive?.fusionOutcome).toBe("neg");
+    expect(r.fusionSignals.map((s) => s.source)).not.toContain("executive");
+  });
+
+  it("a slow TMT-B is impaired (pos) but STILL not fused, and does not change the tier/zone", () => {
+    const trail = { a: { taps: perfect(ORDER_A, 1000) }, b: { taps: perfect(ORDER_B, 12000) } }; // B ≈ 84s
+    const withTrail = scoreQuestionnaire(worriedWell({ trail }), "65-69", TOKEN);
+    const without = scoreQuestionnaire(worriedWell(), "65-69", TOKEN);
+    expect(withTrail.domains.executive?.fusionOutcome).toBe("pos");
+    expect(withTrail.fusionSignals.map((s) => s.source)).not.toContain("executive");
+    expect(withTrail.tier).toBe(without.tier);
+    expect(withTrail.zone).toBe(without.zone);
+  });
+
+  it("counts a sequencing error and still completes; reports B-minus-A", () => {
+    const bTaps = [
+      { id: "1", t: 0 }, { id: "C", t: 500 }, { id: "A", t: 1000 }, { id: "2", t: 1500 },
+      { id: "B", t: 2000 }, { id: "3", t: 2500 }, { id: "C", t: 3000 }, { id: "4", t: 3500 }, { id: "D", t: 4000 },
+    ];
+    const r = scoreQuestionnaire(worriedWell({ trail: { a: { taps: perfect(ORDER_A, 1000) }, b: { taps: bTaps } } }), "65-69", TOKEN);
+    expect(r.domains.executive?.bErrors).toBe(1); // the early "C" is out of order
+    expect(r.domains.executive?.completedB).toBe(true);
+    expect(r.domains.executive?.bMinusA).not.toBeNull();
+  });
+
+  it("too few targets reached -> not interpretable (null), never imputed", () => {
+    const trail = { a: { taps: perfect(ORDER_A, 1000) }, b: { taps: [{ id: "1", t: 0 }, { id: "A", t: 500 }] } };
+    const r = scoreQuestionnaire(worriedWell({ trail }), "65-69", TOKEN);
+    expect(r.domains.executive?.completedB).toBe(false);
+    expect(r.domains.executive?.fusionOutcome).toBeNull();
+  });
+
+  it("omits the executive domain entirely when not administered", () => {
+    expect(scoreQuestionnaire(worriedWell(), "65-69", TOKEN).domains.executive).toBeNull();
   });
 });

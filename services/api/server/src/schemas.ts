@@ -160,6 +160,25 @@ export const screeningAnswersBodySchema = z.object({
     })
     .strip()
     .optional(),
+  trail: z
+    .object({
+      a: z
+        .object({
+          taps: z.array(z.object({ id: z.string().max(4), t: z.number() }).strip()).max(300).optional(),
+          elapsedMs: z.number().nonnegative().max(3_600_000).optional(),
+        })
+        .strip()
+        .optional(),
+      b: z
+        .object({
+          taps: z.array(z.object({ id: z.string().max(4), t: z.number() }).strip()).max(300).optional(),
+          elapsedMs: z.number().nonnegative().max(3_600_000).optional(),
+        })
+        .strip()
+        .optional(),
+    })
+    .strip()
+    .optional(),
   fluencyAnimals: z.array(z.string().max(50)).max(200).optional(),
   freeRecallElapsedMs: z.number().nonnegative().max(3_600_000).optional(),
   lang: z.string().max(5).optional(),
