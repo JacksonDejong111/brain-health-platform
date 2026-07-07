@@ -482,9 +482,16 @@ function startVoice() {
       if (e.results[i].isFinal) insertVoiceText(activeField(), String(e.results[i][0].transcript || ""));
     }
   };
-  rec.onerror = () => { stopVoice(); }; // permission denied / no speech -> revert (typing remains the path)
-  // Continuous best-effort: some engines end on silence; restart while the user hasn't stopped.
-  rec.onend = () => { if (voiceActive && activeRec === rec) { try { rec.start(); } catch { stopVoice(); } } };
+  // Fatal only: mic permission/service denied -> stop (typing remains). Transient errors — especially
+  // "no-speech" (fired after a few seconds of quiet) and "aborted"/"network" — are IGNORED, so a pause
+  // doesn't kill the session; onend restarts it and it keeps listening.
+  rec.onerror = (ev) => { if (ev && (ev.error === "not-allowed" || ev.error === "service-not-allowed")) stopVoice(); };
+  // Chrome ends the session after a short silence even with continuous=true. Restart while the user
+  // hasn't tapped stop, so it keeps listening instead of dying after ~3s. Retry once if the restart races.
+  rec.onend = () => {
+    if (!voiceActive || activeRec !== rec) return;
+    try { rec.start(); } catch { setTimeout(() => { if (voiceActive && activeRec === rec) { try { rec.start(); } catch { /* stay on; the user can tap to stop */ } } }, 300); }
+  };
   activeRec = rec;
   voiceActive = true;
   try { rec.start(); return true; } catch { stopVoice(); return false; }
