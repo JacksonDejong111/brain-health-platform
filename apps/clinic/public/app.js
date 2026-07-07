@@ -1012,6 +1012,8 @@ function renderPatient() {
 
     ${analysis}
 
+    ${informantCard(pt, sel)}
+
     <div class="card">
       <div class="section">${esc(t("visitsTitle"))}</div>
       <div class="vchips">${chips || `<span class="muted small">${esc(t("noVisitYet"))}</span>`}${pending ? `<span class="vchip vchip--pending">${esc(t("duePending"))}</span>` : ""}</div>
@@ -1127,6 +1129,50 @@ function safetyCard(sel) {
     <div class="section">${esc(t("safetyCardTitle"))}</div>
     <p class="sub" style="margin-top:6px">${esc(t("safetyCardSub"))}</p>
     <div class="sflags">${badges}</div>
+  </div>`;
+}
+
+// Informant AD8 (an informant-interview instrument the CLINICIAN records — not a patient self-item).
+// SUPPLEMENTARY: shown to the clinician, NOT fused into the tier. The saved result rides on the latest
+// screening's result.informant.ad8; the entry form loads the item content lazily from GET /instruments.
+let ad8Content = null;
+async function ensureAd8Content() {
+  if (ad8Content) return ad8Content;
+  try {
+    const res = await api("/instruments");
+    if (res.ok) { const j = await res.json(); ad8Content = j.ad8 || null; }
+  } catch { /* ignore */ }
+  return ad8Content;
+}
+function renderAd8Form(pid) {
+  const box = $("ad8Form");
+  if (!box) return;
+  const c = ad8Content;
+  if (!c || !Array.isArray(c.items)) { box.innerHTML = `<p class="muted small">${esc(t("ad8Unavailable"))}</p>`; return; }
+  const rows = c.items
+    .map((it, i) => `<label class="ad8row"><input type="checkbox" data-ad8-item="${i}" /> <span>${esc(it)}</span></label>`)
+    .join("");
+  box.innerHTML = `<p class="muted small" style="margin-top:10px">${esc(c.instruction || "")}</p>
+    <div class="ad8rows">${rows}</div>
+    <div class="disclose__foot" style="margin-top:10px">
+      <button class="btn btn--primary btn--sm" data-ad8-save="${esc(pid)}" type="button">${esc(t("ad8Save"))}</button>
+    </div>`;
+}
+function informantCard(pt, sel) {
+  const saved = sel && sel.result && sel.result.informant && sel.result.informant.ad8;
+  const savedHtml = saved
+    ? `<div class="ad8saved"><span class="mono ad8saved__score">${esc(saved.score)}/8</span>
+         <span class="chip ${saved.positive ? "chip--wait" : "chip--done"}">${esc(t(saved.positive ? "ad8Positive" : "ad8Negative"))}</span>
+         <span class="muted small">${esc(t("ad8Lr", { n: saved.lr }))}${saved.recordedAt ? " · " + esc(fmtDate(saved.recordedAt)) : ""}</span></div>`
+    : `<p class="muted small">${esc(t("ad8None"))}</p>`;
+  return `<div class="card" id="informantCard">
+    <div class="section">${esc(t("ad8Title"))}</div>
+    <p class="sub" style="margin-top:6px">${esc(t("ad8Sub"))}</p>
+    ${savedHtml}
+    <div class="disclose__foot" style="margin-top:12px">
+      <button class="btn btn--ghost btn--sm" data-ad8-open="${esc(pt.id)}" type="button">${esc(t(saved ? "ad8Update" : "ad8Record"))}</button>
+    </div>
+    <div id="ad8Form"></div>
   </div>`;
 }
 
@@ -1494,6 +1540,23 @@ $("detailBody").addEventListener("click", async (e) => {
         } catch { /* ignore */ }
       },
     });
+    return;
+  }
+  // Informant AD8: reveal the entry form (lazy-load item content), or save the recorded responses.
+  const ad8Open = e.target.closest("[data-ad8-open]");
+  if (ad8Open) { await ensureAd8Content(); renderAd8Form(ad8Open.getAttribute("data-ad8-open")); return; }
+  const ad8Save = e.target.closest("[data-ad8-save]");
+  if (ad8Save) {
+    const pid = ad8Save.getAttribute("data-ad8-save");
+    const responses = Array.from(document.querySelectorAll("[data-ad8-item]"))
+      .sort((a, b) => Number(a.getAttribute("data-ad8-item")) - Number(b.getAttribute("data-ad8-item")))
+      .map((el) => el.checked);
+    try {
+      const res = await api(`/clinic/patients/${encodeURIComponent(pid)}/ad8`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ responses }),
+      });
+      if (res.ok) await showPatient(pid);
+    } catch { /* ignore */ }
     return;
   }
   // Export a FHIR bundle (Patient + DiagnosticReport + Observations) — download as .json.

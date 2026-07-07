@@ -363,6 +363,25 @@ export class PgClinicRepo {
     return rows.length > 0;
   }
 
+  /** Attach a clinician-recorded informant AD8 to the patient's latest completed screening, namespaced
+   *  under result.informant (kept clearly separate from the deterministic engine output). Org-scoped.
+   *  AD8 is an INFORMANT instrument — entered by the clinician from the informant interview, not the
+   *  patient — and is NOT fused into the tier (informant concern already sits in the pre-test prior). */
+  async recordInformantAd8(patientId: string, orgId: string, ad8: unknown): Promise<boolean> {
+    const { rows } = await this.db.query<{ id: string }>(
+      `update clinic_screenings
+          set result = jsonb_set(coalesce(result, '{}'::jsonb), '{informant}', $3::jsonb, true)
+        where id = (
+          select s.id from clinic_screenings s join patients p on p.id = s.patient_id
+           where s.patient_id = $1 and p.org_id = $2 and s.status = 'completed'
+           order by coalesce(s.completed_at, s.created_at) desc limit 1
+        )
+        returning id`,
+      [patientId, orgId, JSON.stringify({ ad8 })],
+    );
+    return rows.length > 0;
+  }
+
   /** Retention: delete completed screenings older than `before` in an org. Returns how many. */
   async purgeOldScreenings(orgId: string, before: string): Promise<number> {
     const { rows } = await this.db.query<{ id: string }>(

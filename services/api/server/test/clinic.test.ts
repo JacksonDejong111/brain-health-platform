@@ -431,4 +431,41 @@ describe("clinical product — register patient, screen by link, review analysis
     expect(detail.json().stableCount).toBe(2);
     expect(detail.json().stableRuleOut).toBe(true);
   });
+
+  it("records an informant AD8 on the latest screening (engine-scored, supplementary, never fused, org-scoped)", async () => {
+    const h = clinician("clinician-001");
+    const reg = await app.inject({ method: "POST", url: "/clinic/screenings", headers: h, payload: { patientLabel: "AD8 One", patientDob: "1946-02-02" } });
+    const { token, patientId } = reg.json();
+    const words = (await app.inject({ method: "GET", url: `/screening/${token}` })).json().words.en;
+    await app.inject({
+      method: "POST", url: `/screening/${token}`,
+      payload: { educationYears: 12, memoryConcern: "mild", immediateCued: words, freeRecall: words, delayedCued: ["", "", "", "", ""], consent: { accepted: true }, lang: "en" },
+    });
+
+    // Clinician records the informant AD8 (all 8 "yes" -> score 8, positive at cutoff >=2).
+    const rec = await app.inject({
+      method: "POST", url: `/clinic/patients/${patientId}/ad8`, headers: h,
+      payload: { responses: [true, true, true, true, true, true, true, true] },
+    });
+    expect(rec.statusCode).toBe(200);
+    expect(rec.json().ad8).toMatchObject({ score: 8, positive: true });
+
+    // Persists on the latest completed screening (result.informant.ad8), separate from the engine output.
+    const detail = (await app.inject({ method: "GET", url: `/clinic/patients/${patientId}`, headers: h })).json();
+    const latest = detail.screenings.find((s: { status: string }) => s.status === "completed");
+    expect(latest.result.informant.ad8).toMatchObject({ score: 8, positive: true });
+    // NEVER fused: an informant AD8 is not among the engine's fusion signals.
+    expect(latest.result.fusionSignals.map((s: { source: string }) => s.source)).not.toContain("ad8");
+
+    // Wrong number of responses -> 400.
+    const bad = await app.inject({ method: "POST", url: `/clinic/patients/${patientId}/ad8`, headers: h, payload: { responses: [true, false] } });
+    expect(bad.statusCode).toBe(400);
+
+    // Another clinician can't record on someone else's patient (org-scoped).
+    const wrong = await app.inject({
+      method: "POST", url: `/clinic/patients/${patientId}/ad8`, headers: clinician("clinician-002"),
+      payload: { responses: [false, false, false, false, false, false, false, false] },
+    });
+    expect([404, 409]).toContain(wrong.statusCode);
+  });
 });

@@ -1505,6 +1505,30 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       return reply.code(200).send({ ok: true });
     });
 
+    // Clinician records the INFORMANT AD8 (an informant-interview instrument, not a patient self-item).
+    // The ENGINE scores it (constraint 4); it persists on the latest screening as SUPPLEMENTARY informant
+    // data and is NOT fused into the tier (informant concern already sits in the pre-test prior).
+    app.post<{ Params: { id: string }; Body: { responses?: unknown } }>("/clinic/patients/:id/ad8", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "clinician" || !principal.clinicianId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      if (!UUID_RE.test(request.params.id)) return reply.code(404).send({ error: "not_found" });
+      const raw = (request.body ?? {}).responses;
+      const itemCount = getInstrumentsConfig().instruments.ad8?.items?.length ?? 8;
+      if (!Array.isArray(raw) || raw.length !== itemCount || !raw.every((v) => typeof v === "boolean")) {
+        return reply.code(400).send({ error: "invalid_ad8_responses" });
+      }
+      const ad8 = scoreInstrument("ad8", (raw as boolean[]).map((b) => (b ? 1 : 0)));
+      const record = { ...ad8, recordedAt: new Date().toISOString(), by: principal.clinicianId };
+      const orgId = await clinicStore.getClinicianOrgId(principal.clinicianId);
+      if (!orgId) return reply.code(404).send({ error: "not_found" });
+      const ok = await clinicStore.recordInformantAd8(request.params.id, orgId, record);
+      if (!ok) return reply.code(409).send({ error: "no_completed_screening" });
+      await auditStore?.record({ actor: principal.clinicianId, action: "informant_ad8", entity: "clinic_screenings", entityId: request.params.id, detail: { score: ad8.score, positive: ad8.positive } });
+      return reply.code(200).send({ ok: true, ad8: record });
+    });
+
     // GDPR subject-access / portability (Art. 15/20): everything held about one patient, as JSON.
     app.get<{ Params: { id: string } }>("/clinic/patients/:id/export", async (request, reply) => {
       const principal = await verifyPrincipal(request);
