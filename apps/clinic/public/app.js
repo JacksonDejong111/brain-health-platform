@@ -1005,6 +1005,7 @@ function renderPatient() {
       </div>
     </div>
 
+    ${safetyCard(sel)}
     ${stable}
     ${decline}
     ${inconsistent}
@@ -1110,6 +1111,22 @@ function recoCard(r, b) {
     <div class="reco__action">${esc(label)}</div>
     <div class="reco__hint">${esc(hint)}</div>
     ${reasons.length ? `<ul class="reco__reasons">${reasons.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+  </div>`;
+}
+
+// Rule-based safety flags fired on this screening (deterministic; NOT diagnostic). Shown prominently
+// because a fired flag means the patient was routed to help and it must reach the clinician handoff.
+function safetyCard(sel) {
+  const safety = sel && sel.result && sel.result.safety;
+  const flags = safety && Array.isArray(safety.flags) ? safety.flags : [];
+  if (!flags.length) return "";
+  const cats = [...new Set(flags.map((f) => f.category))];
+  const badges = cats.map((c) => `<span class="sflag sflag--${esc(c)}">${esc(t("safetyCat_" + c))}</span>`).join("");
+  const urgent = flags.some((f) => f.stopIntake);
+  return `<div class="card safetycard${urgent ? " safetycard--urgent" : ""}" role="note">
+    <div class="section">${esc(t("safetyCardTitle"))}</div>
+    <p class="sub" style="margin-top:6px">${esc(t("safetyCardSub"))}</p>
+    <div class="sflags">${badges}</div>
   </div>`;
 }
 
@@ -1239,6 +1256,7 @@ function renderDetail(s) {
         <button class="btn btn--primary btn--sm" data-print="1" type="button">${esc(t("printPdf"))}</button>
       </div>
     </div>
+    ${safetyCard(s)}
     ${analysisCards(s)}`;
 }
 

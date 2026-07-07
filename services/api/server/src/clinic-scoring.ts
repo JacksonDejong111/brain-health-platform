@@ -24,8 +24,9 @@ import {
   explainScreening,
   type ScreeningTrace,
 } from "@dp/scoring";
+import { assessFormSafety } from "@dp/safety";
 import { getFwtConfig } from "@dp/config";
-import type { AgeBand, CardiometabolicCode, FusionSignal, Intake, Tier, Zone } from "@dp/contracts";
+import type { AgeBand, CardiometabolicCode, FusionSignal, Intake, SafetyAssessment, Tier, Zone } from "@dp/contracts";
 
 export interface QuestionnaireAnswers {
   sex?: "M" | "F" | "other";
@@ -37,6 +38,16 @@ export interface QuestionnaireAnswers {
   hearing?: "untreated" | "ok";
   phq2LittleInterest?: number;
   phq2Down?: number;
+  /**
+   * SAFETY-RELEVANT form responses (rule-based safety, deterministic — NOT the LLM). Sudden-onset
+   * neurological change (acute-neuro gate) and new difficulty / unsafe moments driving or operating
+   * machinery (operating-safety) route to a safety path and persist to the clinician handoff. `selfHarm`
+   * is only ever present when the sign-off-gated self-harm item is enabled (the handling pipeline exists
+   * regardless). Mood uses the PHQ-2 above.
+   */
+  acuteOnset?: boolean;
+  operatingConcern?: boolean;
+  selfHarm?: boolean;
   /** FWT immediate cued recall (controlled encoding), one answer per category index. */
   immediateCued?: string[];
   /** FWT delayed FREE recall: the words typed from memory (any order). */
@@ -109,6 +120,13 @@ export interface QuestionnaireResult {
     band: "within" | "borderline" | "below";
   } | null;
   mood: { phq2: number; positive: boolean };
+  /**
+   * Rule-based safety assessment of the form responses (deterministic; NOT the LLM). Fired flags persist
+   * here (in clinic_screenings.result, firewalled) and surface to the clinician; `response` carries the
+   * reviewed patient-facing copy + localized crisis resources for the highest-priority category (null if
+   * none). ORTHOGONAL to the dementia tier — a safety flag never changes the score.
+   */
+  safety: SafetyAssessment;
   /**
    * Decision support for the RULE-OUT goal (keep the worried-well out of the clinic safely). These
    * are SUPPLEMENTARY and never change the deterministic tier — they explain it and shape the
@@ -242,6 +260,8 @@ type WordForm = { en: string[]; es: string[]; fr: string[]; de: string[] };
 const LANG_KEYS = ["en", "es", "fr", "de"] as const;
 type LangKey = (typeof LANG_KEYS)[number];
 const asLang = (l: string | undefined): LangKey => (LANG_KEYS.includes(l as LangKey) ? (l as LangKey) : "en");
+/** Crisis-resource region for the patient's language (localization is a sign-off item). PLACEHOLDER. */
+const REGION_BY_LANG: Record<LangKey, string> = { en: "US", es: "ES", fr: "EU", de: "EU" };
 
 /** The five FWT semantic categories + the word-form bank, from versioned config (words[i] ↔ categories[i]). */
 const FWT_CATEGORIES: WordForm = FWT.categories;
@@ -390,7 +410,9 @@ export function buildIntake(answers: QuestionnaireAnswers, ageBand: AgeBand | nu
     hearing: answers.hearing === "untreated" ? "hearing_untreated" : "hearing_ok",
     educationYears: typeof answers.educationYears === "number" ? answers.educationYears : null,
     sex: answers.sex ?? null,
-    acuteOnset: false,
+    // Records the sudden-onset gate in the intake. scoreQuestionnaire does NOT run the eligibility gate,
+    // so this never perturbs the tier — the safety layer owns the acute-neuro routing.
+    acuteOnset: answers.acuteOnset === true,
     lowLanguageFluency: false,
     sensoryBlock: false,
     moodScreenPositive: phq2 >= 3,
@@ -605,6 +627,20 @@ export function scoreQuestionnaire(
   const phq2 = (answers.phq2LittleInterest ?? 0) + (answers.phq2Down ?? 0);
   const moodPositive = phq2 >= 3;
 
+  // ---- Rule-based safety on the form responses (deterministic; runs PARALLEL to the score and never
+  // changes it). Maps explicit fields -> safety categories; fired flags persist in the result + reach the
+  // clinician, and `response` carries reviewed crisis copy/resources for the patient. Self-harm fires only
+  // when the sign-off-gated item is enabled AND answered yes (the pipeline is built either way). ----
+  const safety = assessFormSafety(
+    {
+      acuteOnset: answers.acuteOnset === true,
+      operatingConcern: answers.operatingConcern === true,
+      moodScreenPositive: moodPositive,
+      selfHarm: answers.selfHarm === true,
+    },
+    { region: REGION_BY_LANG[lang] },
+  );
+
   // (A) Mood-likely explanation: objective screen normal + high self-concern + positive mood screen.
   const objectiveNormal = post.zone === "rule_out" && !testPositive;
   const concernHigh = answers.memoryConcern === "mild" || answers.memoryConcern === "definite";
@@ -646,6 +682,7 @@ export function scoreQuestionnaire(
     memory: { encoding, freeRecall, totalRecall, cuedRecovery, max: target.length, pattern },
     fluency,
     mood: { phq2, positive: moodPositive },
+    safety,
     moodLikelyExplanation,
     worriedWell,
     validity,

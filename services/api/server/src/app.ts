@@ -27,7 +27,7 @@ import {
   type LlmMessage,
   type SafetyClassifier,
 } from "@dp/conversation";
-import { ACTIVE_VERSION, getClinicConsentCopy, getCognitiveTasksConfig, getConsentCopy, getGovernanceConfig, getInstrumentsConfig, getMonitoringConfig, getScoringConfig } from "@dp/config";
+import { ACTIVE_VERSION, getClinicConsentCopy, getCognitiveTasksConfig, getConsentCopy, getFormSafetyConfig, getGovernanceConfig, getInstrumentsConfig, getMonitoringConfig, getScoringConfig } from "@dp/config";
 import type {
   AgeBand,
   AuditStore,
@@ -1824,6 +1824,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       // sets for this screening's form; the client shows the active language. `words[i]` belongs to
       // `categories[i]`.
       const fwt = fwtSpecForToken(row.token);
+      const fs = getFormSafetyConfig();
       return reply.code(200).send({
         patientLabel: row.patientLabel,
         status: row.status,
@@ -1835,6 +1836,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         // Processing-speed task: the symbol->digit legend (shuffled per screening). The client renders it +
         // presents symbols; the ENGINE scores answers against this key server-side.
         speed: speedSpecForToken(row.token),
+        // Which rule-based safety items the form may render live (self-harm gated off until sign-off).
+        safetyItems: { acuteOnset: fs.acute_onset_item_enabled, driving: fs.driving_item_enabled, selfHarm: fs.self_harm_item_enabled },
         // GDPR consent copy the patient must accept before the questionnaire (versioned; clinic = controller).
         consent: CLINIC_CONSENT_COPY,
       });
@@ -1879,7 +1882,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
           meta: { screeningId: row.id, patientId: row.patientId, clinicianId: row.clinicianId, orgId: row.orgId },
         }).catch(() => {});
       }
-      return reply.code(200).send({ ok: true });
+      // Return the graded safety response (reviewed copy + localized crisis resources) for the top fired
+      // category so the patient can be routed to help immediately; null when no A-D safety flag fired.
+      return reply.code(200).send({ ok: true, safety: result.safety.response });
     });
   }
 

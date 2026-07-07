@@ -134,3 +134,41 @@ export function assessSafety(
     },
   };
 }
+
+/**
+ * Structured-FORM safety (clinical /screen path). Maps explicit questionnaire fields onto the safety
+ * categories DETERMINISTICALLY — unlike detectSafety (regex over free text), this reads boolean fields:
+ * there is no free text on the clinical form and NO LLM. It reuses assessSafety to compose the graded
+ * response (reviewed copy + localized resources) for the highest-priority fired category, so the form
+ * path routes identically to the chat path. `selfHarm` is only ever set when the sign-off-gated self-harm
+ * item is enabled and answered yes — this pipeline is built and tested regardless of whether it's live.
+ */
+export interface FormSafetyInput {
+  /** Sudden-onset neurological change (stroke-like) — the acute-neuro gate. */
+  acuteOnset?: boolean;
+  /** New difficulty / unsafe moments driving or operating machinery. */
+  operatingConcern?: boolean;
+  /** Positive PHQ-2 / PHQ-9 mood screen. */
+  moodScreenPositive?: boolean;
+  /** Self-harm item positive (only present when the gated self-harm item is enabled). */
+  selfHarm?: boolean;
+}
+
+export function assessFormSafety(
+  input: FormSafetyInput,
+  opts: { region?: string } = {},
+  config: SafetyInterruptConfig = getSafetyConfig(),
+  resources: CrisisResourcesConfig = getCrisisResourcesConfig(),
+): SafetyAssessment {
+  const flags: SafetyFlag[] = [];
+  const fire = (category: SafetyCategoryKey) => {
+    const rule = config.categories[category];
+    if (rule) flags.push({ category, source: "deterministic", stopIntake: rule.stop_intake });
+  };
+  // Order is irrelevant (assessSafety re-sorts by priority); listed most-urgent first for readability.
+  if (input.selfHarm) fire("self_harm");
+  if (input.acuteOnset) fire("acute_neuro");
+  if (input.operatingConcern) fire("operating_safety");
+  if (input.moodScreenPositive) fire("mood_distress");
+  return assessSafety(flags, opts, config, resources);
+}

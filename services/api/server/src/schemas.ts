@@ -130,6 +130,10 @@ export const screeningAnswersBodySchema = z.object({
   hearing: z.enum(["untreated", "ok"]).optional(),
   phq2LittleInterest: z.number().int().min(0).max(3).optional(),
   phq2Down: z.number().int().min(0).max(3).optional(),
+  // Rule-based safety fields (deterministic). `selfHarm` is only sent when the sign-off-gated item is live.
+  acuteOnset: z.boolean().optional(),
+  operatingConcern: z.boolean().optional(),
+  selfHarm: z.boolean().optional(),
   immediateCued: z.array(shortWord).max(10).optional(),
   freeRecall: z.array(shortWord).max(20).optional(),
   delayedCued: z.array(shortWord).max(10).optional(),

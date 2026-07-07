@@ -5,6 +5,12 @@
   "llm_detection_bias": "high_recall",
   "auto_notify_third_parties": false,
   "persist_to_disclosure": true,
+  "form_safety": {
+    "_note": "Which safety items the structured clinical form (/screen) may render live. self_harm_item_enabled stays FALSE until crisis-specialist sign-off (RELEASE BLOCKER) — the pipeline that HANDLES a self-harm response is built and tested regardless; only the live patient-facing question is gated. Onset + driving are plain yes/no items; wording is PLACEHOLDER pending clinical review.",
+    "self_harm_item_enabled": false,
+    "driving_item_enabled": true,
+    "acute_onset_item_enabled": true
+  },
   "categories": {
     "self_harm": {
       "priority": 1,

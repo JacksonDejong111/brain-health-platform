@@ -234,6 +234,16 @@ export interface SafetyCategoryRule {
   copy: string;
   patterns: string[];
 }
+/**
+ * Which safety items the structured clinical form (/screen) may render live. `self_harm_item_enabled`
+ * stays false until crisis-specialist sign-off (release blocker) — the pipeline that HANDLES a
+ * self-harm response is built regardless; only the live patient-facing question is gated.
+ */
+export interface FormSafetyConfig {
+  self_harm_item_enabled: boolean;
+  driving_item_enabled: boolean;
+  acute_onset_item_enabled: boolean;
+}
 export interface SafetyInterruptConfig {
   version: string;
   status: string;
@@ -241,6 +251,7 @@ export interface SafetyInterruptConfig {
   llm_detection_bias: string;
   auto_notify_third_parties: boolean;
   persist_to_disclosure: boolean;
+  form_safety: FormSafetyConfig;
   categories: Record<SafetyCategoryKey, SafetyCategoryRule>;
 }
 
@@ -252,6 +263,11 @@ export function getSafetyConfig(version: string = "0.1.0"): SafetyInterruptConfi
   const config = SAFETY_CONFIGS[version];
   if (!config) throw new Error(`Unknown safety-interrupt config version: ${version}`);
   return config;
+}
+
+/** Which safety items the structured clinical form may render live (self-harm gated off until sign-off). */
+export function getFormSafetyConfig(version: string = "0.1.0"): FormSafetyConfig {
+  return getSafetyConfig(version).form_safety;
 }
 
 /**

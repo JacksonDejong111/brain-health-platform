@@ -61,7 +61,7 @@ const state = {
 let clockState = { strokes: [], drawing: false, cur: null, t0: null };
 
 // Steps reference i18n keys, never literal copy. Word/category lists come from the server.
-const STEPS = [
+let STEPS = [
   { kind: "consent" },
   { kind: "intro" },
   { kind: "fwtEncode" },
@@ -71,10 +71,17 @@ const STEPS = [
   { kind: "single", key: "memoryConcern", titleKey: "memTitle", options: [{ v: "none", k: "memNone" }, { v: "mild", k: "memMild" }, { v: "definite", k: "memDefinite" }] },
   { kind: "single", key: "familyHistory", titleKey: "famTitle", options: [{ v: "yes", k: "famYes" }, { v: "no", k: "famNo" }] },
   { kind: "single", key: "functionalDifficulty", titleKey: "funcTitle", options: [{ v: "none", k: "funcNone" }, { v: "one", k: "funcOne" }, { v: "multi", k: "funcMulti" }] },
+  // Rule-based safety items (deterministic; wording PLACEHOLDER pending clinical sign-off). Each is gated
+  // by a server config flag (state.safetyItems) so an item can be withheld without a code change.
+  { kind: "single", key: "acuteOnset", titleKey: "onsetTitle", helpKey: "onsetHelp", gated: "acuteOnset", options: [{ v: "no", k: "sNo" }, { v: "yes", k: "sYes" }] },
+  { kind: "single", key: "operatingConcern", titleKey: "drivingTitle", helpKey: "drivingHelp", gated: "driving", options: [{ v: "no", k: "sNo" }, { v: "yes", k: "sYes" }] },
   { kind: "multi", key: "conditions", titleKey: "condTitle", helpKey: "condHelp", options: [{ v: "hypertension", k: "condHtn" }, { v: "diabetes", k: "condDm" }] },
   { kind: "single", key: "hearing", titleKey: "hearTitle", options: [{ v: "ok", k: "hearOk" }, { v: "untreated", k: "hearBad" }] },
   { kind: "scale", key: "phq2LittleInterest", titleKey: "phqInterest" },
   { kind: "scale", key: "phq2Down", titleKey: "phqDown" },
+  // Self-harm screen — GATED OFF until crisis-specialist sign-off (server flag self_harm_item_enabled).
+  // The handling pipeline is built + tested regardless; only this live patient-facing question is withheld.
+  { kind: "single", key: "selfHarm", titleKey: "selfHarmTitle", helpKey: "selfHarmHelp", gated: "selfHarm", options: [{ v: "no", k: "sNo" }, { v: "yes", k: "sYes" }] },
   { kind: "fluency", titleKey: "fluencyTitle" },
   { kind: "speed", titleKey: "speedTitle" },
   { kind: "fwtFree", titleKey: "fwtFreeTitle" },
@@ -556,6 +563,10 @@ async function submit() {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         ...state.answers,
+        // Rule-based safety fields as booleans (the single-select stores "yes"/"no" strings).
+        acuteOnset: state.answers.acuteOnset === "yes",
+        operatingConcern: state.answers.operatingConcern === "yes",
+        selfHarm: state.answers.selfHarm === "yes",
         consent: {
           accepted: state.consent.accepted,
           secondaryUse: state.consent.secondaryUse,
@@ -565,12 +576,39 @@ async function submit() {
       }),
     });
     if (!res.ok) throw new Error();
+    const data = await res.json().catch(() => ({}));
+    // A fired safety flag routes the patient to help (crisis line / emergency / acknowledgment) instead
+    // of the plain thank-you. The message + resources are reviewed copy from the server, never generated.
+    if (data && data.safety) return void safetyScreen(data.safety);
     thanks();
   } catch {
     $("nextBtn").disabled = false;
     $("nextBtn").textContent = t("submit");
     alert(t("submitError"));
   }
+}
+
+// A safety flag fired: route the patient to help with the reviewed copy + localized resources the server
+// returned (self-harm/mood -> crisis line, acute-neuro -> emergency, driving -> acknowledgment). The
+// answers were still saved server-side, so the care team sees the flag on the handoff.
+function safetyScreen(resp) {
+  clearProgress();
+  stopFluencyTimer();
+  stopSpeedTimer();
+  $("bar").style.width = "100%";
+  $("backBtn").hidden = true;
+  $("nextBtn").hidden = true;
+  const resources = Array.isArray(resp.resources) ? resp.resources : [];
+  const list = resources
+    .map((r) => `<li class="res"><strong>${esc(r.label)}</strong> — ${esc(r.contact)}${r.note ? `<div class="muted small">${esc(r.note)}</div>` : ""}</li>`)
+    .join("");
+  $("stepBody").innerHTML = `
+    <div class="center" role="alert">
+      <h1 class="h1">${esc(t("safetyHeading"))}</h1>
+      <p class="lead">${esc(resp.message || "")}</p>
+      ${list ? `<ul class="reslist">${list}</ul>` : ""}
+      <p class="muted">${esc(t("safetySaved"))}</p>
+    </div>`;
 }
 
 function thanks() {
@@ -632,6 +670,9 @@ async function init() {
     state.catsByLang = data.categories && typeof data.categories === "object" ? data.categories : {};
     state.recognitionByLang = data.recognitionOptions && typeof data.recognitionOptions === "object" ? data.recognitionOptions : {};
     state.speedSpec = data.speed && typeof data.speed === "object" ? data.speed : null;
+    // Which rule-based safety items to render (self-harm off until sign-off); drop the gated-off steps.
+    state.safetyItems = data.safetyItems && typeof data.safetyItems === "object" ? data.safetyItems : { acuteOnset: true, driving: true, selfHarm: false };
+    STEPS = STEPS.filter((s) => !s.gated || state.safetyItems[s.gated]);
     state.label = data.patientLabel;
     state.consentCopy = data.consent || null;
     // Resume from any saved progress for this token (survives a tab close mid-questionnaire).

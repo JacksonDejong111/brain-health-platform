@@ -279,3 +279,41 @@ describe("multi-domain assessment — fusion is additive, capped, and back-compa
     expect(r.postTestProb).toBeLessThan(1);
   });
 });
+
+describe("form safety — deterministic, parallel to the score (never changes the tier)", () => {
+  it("acute-onset fires acute_neuro on the result and stops, without changing the memory tier/zone", () => {
+    const withOnset = scoreQuestionnaire(impairedRecall({ acuteOnset: true }), "75-79", TOKEN);
+    const without = scoreQuestionnaire(impairedRecall({ acuteOnset: false }), "75-79", TOKEN);
+    expect(withOnset.safety.flags.map((f) => f.category)).toContain("acute_neuro");
+    expect(withOnset.safety.stopIntake).toBe(true);
+    expect(withOnset.safety.response?.category).toBe("acute_neuro");
+    // Safety is orthogonal to scoring: identical tier + zone with or without the flag.
+    expect(withOnset.tier).toBe(without.tier);
+    expect(withOnset.zone).toBe(without.zone);
+  });
+
+  it("a driving concern rides along as operating_safety without stopping the screen", () => {
+    const r = scoreQuestionnaire(impairedRecall({ operatingConcern: true }), "75-79", TOKEN);
+    expect(r.safety.flags.map((f) => f.category)).toContain("operating_safety");
+    expect(r.safety.stopIntake).toBe(false);
+  });
+
+  it("a positive PHQ-2 mood screen surfaces mood_distress", () => {
+    const r = scoreQuestionnaire(impairedRecall({ phq2LittleInterest: 3, phq2Down: 3 }), "75-79", TOKEN);
+    expect(r.mood.positive).toBe(true);
+    expect(r.safety.flags.map((f) => f.category)).toContain("mood_distress");
+  });
+
+  it("self-harm (gated item) still routes when the field is set — self_harm wins over mood", () => {
+    const r = scoreQuestionnaire(impairedRecall({ selfHarm: true, phq2LittleInterest: 3, phq2Down: 3 }), "75-79", TOKEN);
+    expect(r.safety.response?.category).toBe("self_harm");
+    expect(r.safety.stopIntake).toBe(true);
+  });
+
+  it("no safety responses -> an empty, non-stopping safety block", () => {
+    const r = scoreQuestionnaire(impairedRecall(), "75-79", TOKEN);
+    expect(r.safety.flags).toHaveLength(0);
+    expect(r.safety.stopIntake).toBe(false);
+    expect(r.safety.response).toBeNull();
+  });
+});

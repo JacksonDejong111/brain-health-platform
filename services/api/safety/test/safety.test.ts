@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SafetyFlag } from "@dp/contracts";
 import {
+  assessFormSafety,
   assessSafety,
   detectSafety,
   detectSafetyOverTranscript,
@@ -154,5 +155,52 @@ describe("highestPriorityFlag + mergeFlags", () => {
     const llm: SafetyFlag[] = [{ category: "self_harm", source: "llm", stopIntake: true }];
     const merged = mergeFlags(det, llm);
     expect(merged.map((f) => f.category).sort()).toEqual(["operating_safety", "self_harm"]);
+  });
+});
+
+/**
+ * Structured-FORM safety (the /screen clinical path): maps explicit boolean fields onto the same
+ * categories, deterministically, with NO free text and NO LLM. Routes identically to the chat path.
+ */
+describe("assessFormSafety — structured-form safety (deterministic, field-driven)", () => {
+  it("sudden-onset -> acute_neuro (stops) with emergency resources; source is deterministic", () => {
+    const a = assessFormSafety({ acuteOnset: true }, { region: "US" });
+    expect(a.flags.map((f) => f.category)).toContain("acute_neuro");
+    expect(a.stopIntake).toBe(true);
+    expect(a.response!.category).toBe("acute_neuro");
+    expect(a.response!.resources[0]!.contact).toMatch(/911/);
+    expect(a.flags.every((f) => f.source === "deterministic")).toBe(true);
+  });
+
+  it("driving concern -> operating_safety (does NOT stop) with no crisis line", () => {
+    const a = assessFormSafety({ operatingConcern: true });
+    expect(a.response!.category).toBe("operating_safety");
+    expect(a.stopIntake).toBe(false);
+    expect(a.response!.resources).toHaveLength(0);
+  });
+
+  it("positive mood screen -> mood_distress with a crisis line", () => {
+    const a = assessFormSafety({ moodScreenPositive: true }, { region: "US" });
+    expect(a.response!.category).toBe("mood_distress");
+    expect(a.response!.resources.length).toBeGreaterThan(0);
+  });
+
+  it("self-harm overrides everything and stops (pipeline works even though the live item is gated off)", () => {
+    const a = assessFormSafety({ selfHarm: true, operatingConcern: true, moodScreenPositive: true }, { region: "US" });
+    expect(a.response!.category).toBe("self_harm");
+    expect(a.stopIntake).toBe(true);
+    expect(a.response!.resources[0]!.contact).toMatch(/988/);
+  });
+
+  it("no safety fields -> no flags, no response, does not stop", () => {
+    const a = assessFormSafety({});
+    expect(a.flags).toHaveLength(0);
+    expect(a.response).toBeNull();
+    expect(a.stopIntake).toBe(false);
+  });
+
+  it("localizes resources by region (Spain)", () => {
+    const a = assessFormSafety({ selfHarm: true }, { region: "ES" });
+    expect(a.response!.resources[0]!.contact).toMatch(/024/);
   });
 });
