@@ -759,6 +759,7 @@ function renderSettings() {
       </ul>
       <div class="pform__actions" style="margin-top:12px"><span id="pwMsg" class="msg"></span><button id="pfChangePw" class="btn btn--ghost btn--sm" type="button">${esc(t("pfChangePw"))}</button></div>
     </div>
+    <div class="card" id="orgCard"><div class="microlabel">${esc(t("setOrgTitle"))}</div><p class="muted small" style="margin-top:8px">${esc(t("orgLoading"))}</p></div>
     <div class="card"><div class="microlabel">${esc(t("setPrivacyTitle"))}</div><p class="muted small" style="margin-top:8px">${esc(t("setPrivacyBody"))}</p></div>
     <div class="card"><div class="microlabel">${esc(t("setAboutTitle"))}</div><p class="muted small" style="margin-top:8px">${esc(t("setAboutBody"))}</p></div>
     <button class="btn btn--ghost" data-action="signout" type="button" style="align-self:flex-start">${esc(t("setSignOut"))}</button>
@@ -798,6 +799,52 @@ function renderSettings() {
       $("pfChangePw").disabled = false;
     }
   });
+
+  loadOrg();
+}
+
+// Org self-management: read-only overview (name, members, aggregate counts — no PHI) + rename. Member
+// management (which grants PHI access) is deliberately NOT here — it needs an org-admin role + migration.
+async function loadOrg() {
+  const card = $("orgCard");
+  if (!card) return;
+  const fail = () => { card.innerHTML = `<div class="microlabel">${esc(t("setOrgTitle"))}</div><p class="muted small" style="margin-top:8px">${esc(t("orgUnavailable"))}</p>`; };
+  let org;
+  try {
+    const res = await api("/clinic/org");
+    if (!res.ok) return void fail();
+    org = await res.json();
+  } catch { return void fail(); }
+  const members = (org.members || [])
+    .map((m) => `<li><div class="qa__row"><span>${esc(m.displayName || m.clinicianId)}</span><span class="qa__v mono">${esc(m.clinicianId)}</span></div></li>`)
+    .join("");
+  card.innerHTML = `<div class="microlabel">${esc(t("setOrgTitle"))}</div>
+    <p class="sub" style="margin-top:4px">${esc(t("setOrgSub"))}</p>
+    <div class="pform__grid" style="margin-top:8px">
+      <label class="field"><span>${esc(t("orgName"))}</span><input id="orgNameInput" value="${esc(org.name || "")}" maxlength="120" autocomplete="off" /></label>
+    </div>
+    <div class="pform__actions"><span id="orgMsg" class="msg"></span><button id="orgSave" class="btn btn--primary btn--sm" type="button">${esc(t("orgSave"))}</button></div>
+    <ul class="qa" style="margin-top:12px">
+      <li><div class="qa__row"><span>${esc(t("orgPatients"))}</span><span class="qa__v mono">${esc(org.patientCount)}</span></div></li>
+      <li><div class="qa__row"><span>${esc(t("orgScreenings"))}</span><span class="qa__v mono">${esc(org.screeningCount)}</span></div></li>
+    </ul>
+    <div class="microlabel" style="margin-top:12px">${esc(t("orgMembers", { n: (org.members || []).length }))}</div>
+    <ul class="qa" style="margin-top:6px">${members || `<li><span class="muted small">—</span></li>`}</ul>`;
+  const saveBtn = $("orgSave");
+  if (saveBtn) {
+    saveBtn.addEventListener("click", async () => {
+      const name = $("orgNameInput").value.trim();
+      const m = $("orgMsg");
+      if (!name) return;
+      saveBtn.disabled = true;
+      try {
+        const res = await api("/clinic/org", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ name }) });
+        if (res.ok) { m.className = "msg msg--ok"; m.textContent = t("orgSaved"); }
+        else { m.className = "msg msg--err"; m.textContent = t("orgSaveErr"); }
+      } catch { m.className = "msg msg--err"; m.textContent = t("orgSaveErr"); }
+      finally { saveBtn.disabled = false; setTimeout(() => { const el = $("orgMsg"); if (el) el.textContent = ""; }, 2500); }
+    });
+  }
 }
 
 const VIEW_TITLE = { dashboard: "navDashboard", patients: "patientsTitle", reports: "navReports", settings: "navSettings" };

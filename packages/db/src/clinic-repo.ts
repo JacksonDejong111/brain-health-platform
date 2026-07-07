@@ -123,6 +123,33 @@ export class PgClinicRepo {
     return rows.map((r) => r.clinician_id);
   }
 
+  /** Read-only organization overview for org self-management: name, members (with display names), and
+   *  AGGREGATE patient/screening counts. Membership + counts are org metadata, NOT PHI — firewall-safe. */
+  async getOrgOverview(orgId: string): Promise<{ id: string; name: string; patientCount: number; screeningCount: number; members: Array<{ clinicianId: string; displayName: string | null }> } | null> {
+    const org = (await this.db.query<{ name: string }>(`select name from organizations where id = $1`, [orgId])).rows[0];
+    if (!org) return null;
+    const counts = (await this.db.query<{ patients: string; screenings: string }>(
+      `select (select count(*) from patients where org_id = $1) as patients,
+              (select count(*) from clinic_screenings where org_id = $1 and status = 'completed') as screenings`,
+      [orgId],
+    )).rows[0]!;
+    const members = (
+      await this.db.query<{ clinician_id: string; display_name: string | null }>(
+        `select co.clinician_id, cp.display_name
+           from clinician_org co left join clinician_profiles cp on cp.clinician_id = co.clinician_id
+          where co.org_id = $1 order by co.created_at asc`,
+        [orgId],
+      )
+    ).rows.map((r) => ({ clinicianId: r.clinician_id, displayName: r.display_name ?? null }));
+    return { id: orgId, name: org.name, patientCount: Number(counts.patients), screeningCount: Number(counts.screenings), members };
+  }
+
+  /** Rename the caller's organization (org self-management). The name is not PHI. */
+  async renameOrg(orgId: string, name: string): Promise<boolean> {
+    const { rows } = await this.db.query<{ id: string }>(`update organizations set name = $2 where id = $1 returning id`, [orgId, name]);
+    return rows.length > 0;
+  }
+
   /** A clinician's own profile (display name / credentials / license), or null if unset. */
   async getClinicianProfile(clinicianId: string): Promise<{ displayName: string | null; credentials: string | null; licenseNo: string | null } | null> {
     const { rows } = await this.db.query<{ display_name: string | null; credentials: string | null; license_no: string | null }>(

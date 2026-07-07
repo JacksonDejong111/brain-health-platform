@@ -1529,6 +1529,37 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       return reply.code(200).send({ ok: true, ad8: record });
     });
 
+    // Org self-management (firewall-safe: name + membership + AGGREGATE counts — no PHI). Scoped to the
+    // caller's own org, resolved from their clinician_id. NOTE: adding/removing MEMBERS grants/revokes
+    // access to all org patients (PHI), so it needs an org-admin role model + migration — deliberately
+    // NOT exposed here; this surface is read-overview + rename only.
+    app.get("/clinic/org", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "clinician" || !principal.clinicianId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      const orgId = await clinicStore.getClinicianOrgId(principal.clinicianId);
+      if (!orgId) return reply.code(404).send({ error: "not_found" });
+      const org = await clinicStore.getOrgOverview(orgId);
+      if (!org) return reply.code(404).send({ error: "not_found" });
+      return reply.code(200).send(org);
+    });
+
+    app.put<{ Body: { name?: unknown } }>("/clinic/org", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "clinician" || !principal.clinicianId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      const name = typeof (request.body ?? {}).name === "string" ? (request.body as { name: string }).name.trim() : "";
+      if (!name || name.length > 120) return reply.code(400).send({ error: "invalid_name" });
+      const orgId = await clinicStore.getClinicianOrgId(principal.clinicianId);
+      if (!orgId) return reply.code(404).send({ error: "not_found" });
+      const ok = await clinicStore.renameOrg(orgId, name);
+      if (!ok) return reply.code(404).send({ error: "not_found" });
+      await auditStore?.record({ actor: principal.clinicianId, action: "org_rename", entity: "organizations", entityId: orgId, detail: { name } });
+      return reply.code(200).send({ ok: true, name });
+    });
+
     // GDPR subject-access / portability (Art. 15/20): everything held about one patient, as JSON.
     app.get<{ Params: { id: string } }>("/clinic/patients/:id/export", async (request, reply) => {
       const principal = await verifyPrincipal(request);

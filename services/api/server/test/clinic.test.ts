@@ -468,4 +468,30 @@ describe("clinical product — register patient, screen by link, review analysis
     });
     expect([404, 409]).toContain(wrong.statusCode);
   });
+
+  it("org self-management: read-only overview + rename, scoped to the caller's org (no PHI)", async () => {
+    const h = clinician("clinician-001");
+    // Registering a patient auto-provisions the clinician's org.
+    const reg = await app.inject({ method: "POST", url: "/clinic/screenings", headers: h, payload: { patientLabel: "Org One", patientDob: "1950-01-01" } });
+    const { token } = reg.json();
+    const words = (await app.inject({ method: "GET", url: `/screening/${token}` })).json().words.en;
+    await app.inject({ method: "POST", url: `/screening/${token}`, payload: { educationYears: 12, immediateCued: words, freeRecall: words, delayedCued: ["", "", "", "", ""], consent: { accepted: true }, lang: "en" } });
+
+    // Overview: name + membership + AGGREGATE counts (no PHI).
+    const org = (await app.inject({ method: "GET", url: "/clinic/org", headers: h })).json();
+    expect(org.members.map((m: { clinicianId: string }) => m.clinicianId)).toContain("clinician-001");
+    expect(org.patientCount).toBe(1);
+    expect(org.screeningCount).toBe(1);
+
+    // Rename (org self-management) persists.
+    const put = await app.inject({ method: "PUT", url: "/clinic/org", headers: h, payload: { name: "Renamed Clinic" } });
+    expect(put.statusCode).toBe(200);
+    expect((await app.inject({ method: "GET", url: "/clinic/org", headers: h })).json().name).toBe("Renamed Clinic");
+
+    // Invalid (blank) name -> 400.
+    expect((await app.inject({ method: "PUT", url: "/clinic/org", headers: h, payload: { name: "  " } })).statusCode).toBe(400);
+
+    // A clinician with no org sees none (scoped to the caller).
+    expect((await app.inject({ method: "GET", url: "/clinic/org", headers: clinician("clinician-nobody") })).statusCode).toBe(404);
+  });
 });
