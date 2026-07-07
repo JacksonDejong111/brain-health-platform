@@ -25,7 +25,7 @@ const PROGRESS_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
 function saveProgress() {
   if (!PKEY) return;
   try {
-    localStorage.setItem(PKEY, JSON.stringify({ i: state.i, answers: state.answers, consent: state.consent, fluencyDone: state.fluencyDone, speedDone: state.speedDone, trailDone: state.trailDone, savedAt: Date.now() }));
+    localStorage.setItem(PKEY, JSON.stringify({ i: state.i, stage: state.stage, answers: state.answers, consent: state.consent, fluencyDone: state.fluencyDone, speedDone: state.speedDone, trailDone: state.trailDone, encodeEndAt: state.encodeEndAt, savedAt: Date.now() }));
   } catch { /* storage blocked */ }
 }
 function clearProgress() {
@@ -49,10 +49,12 @@ const state = {
     speed: { responses: [], elapsedMs: 0 }, // processing-speed task responses (engine scores them)
   },
   i: 0,
+  stage: 1, // 1 = stage-1 core (everyone); 2 = the fuller battery (only if stage 1 isn't a clear rule-out)
   fluencyDone: false,
   speedDone: false,
   trailDone: false,
   freeRecallStart: 0, // timestamp when the delayed free-recall step opened (for lookup-timing validity)
+  encodeEndAt: 0, // timestamp when encoding finished (leaving immediate recall) — for the delay measure
   consent: { accepted: false, secondaryUse: false },
   consentCopy: null, // versioned GDPR copy from the server (clinic = controller); PLACEHOLDER
 };
@@ -63,35 +65,51 @@ const state = {
 let clockState = { strokes: [], drawing: false, cur: null, t0: null };
 
 // Steps reference i18n keys, never literal copy. Word/category lists come from the server.
+// Two-stage flow. STAGE 1 (everyone, ~4-5 min): warm-up -> encode+immediate -> quick risk/safety/mood
+// (the delay) -> verbal fluency (fills the delay + a non-memory signal) -> delayed recall. Then the
+// engine scores stage 1: a clear rule-out finishes here; anything else continues to STAGE 2 (the
+// demanding tasks most people skip — processing speed, trail, clock). Steps tagged `stage: 2` are the
+// stage-2 battery; everything else is the stage-1 core. Order is a MEASUREMENT choice, not cosmetic:
+// the encode->recall gap must stay filled with interference, so the delay tasks live between them.
 let STEPS = [
   { kind: "consent" },
   { kind: "intro" },
-  { kind: "fwtEncode" },
-  { kind: "fwtImmediate", titleKey: "fwtImmediateTitle" },
+  // Warm-up: two easy, stable facts before the memory demand (eases an older person in; also normed on).
   { kind: "single", key: "sex", titleKey: "sexTitle", options: [{ v: "F", k: "sexF" }, { v: "M", k: "sexM" }, { v: "other", k: "sexOther" }] },
   { kind: "number", key: "educationYears", titleKey: "eduTitle", helpKey: "eduHelp", min: 0, max: 30 },
+  // Memory: encode 5 words with category cues, then confirm they were learned (immediate cued recall).
+  { kind: "fwtEncode" },
+  { kind: "fwtImmediate", titleKey: "fwtImmediateTitle" },
+  // Delay window — quick risk/safety/mood questions fill the gap before delayed recall. Mood + sudden
+  // onset are surfaced HERE so distress / an acute change is captured early, before fatigue.
   { kind: "single", key: "memoryConcern", titleKey: "memTitle", options: [{ v: "none", k: "memNone" }, { v: "mild", k: "memMild" }, { v: "definite", k: "memDefinite" }] },
   { kind: "single", key: "familyHistory", titleKey: "famTitle", options: [{ v: "yes", k: "famYes" }, { v: "no", k: "famNo" }] },
   { kind: "single", key: "functionalDifficulty", titleKey: "funcTitle", options: [{ v: "none", k: "funcNone" }, { v: "one", k: "funcOne" }, { v: "multi", k: "funcMulti" }] },
+  { kind: "scale", key: "phq2LittleInterest", titleKey: "phqInterest" },
+  { kind: "scale", key: "phq2Down", titleKey: "phqDown" },
   // Rule-based safety items (deterministic; wording PLACEHOLDER pending clinical sign-off). Each is gated
   // by a server config flag (state.safetyItems) so an item can be withheld without a code change.
   { kind: "single", key: "acuteOnset", titleKey: "onsetTitle", helpKey: "onsetHelp", gated: "acuteOnset", options: [{ v: "no", k: "sNo" }, { v: "yes", k: "sYes" }] },
   { kind: "single", key: "operatingConcern", titleKey: "drivingTitle", helpKey: "drivingHelp", gated: "driving", options: [{ v: "no", k: "sNo" }, { v: "yes", k: "sYes" }] },
   { kind: "multi", key: "conditions", titleKey: "condTitle", helpKey: "condHelp", options: [{ v: "hypertension", k: "condHtn" }, { v: "diabetes", k: "condDm" }] },
   { kind: "single", key: "hearing", titleKey: "hearTitle", options: [{ v: "ok", k: "hearOk" }, { v: "untreated", k: "hearBad" }] },
-  { kind: "scale", key: "phq2LittleInterest", titleKey: "phqInterest" },
-  { kind: "scale", key: "phq2Down", titleKey: "phqDown" },
   // Self-harm screen — GATED OFF until crisis-specialist sign-off (server flag self_harm_item_enabled).
-  // The handling pipeline is built + tested regardless; only this live patient-facing question is withheld.
   { kind: "single", key: "selfHarm", titleKey: "selfHarmTitle", helpKey: "selfHarmHelp", gated: "selfHarm", options: [{ v: "no", k: "sNo" }, { v: "yes", k: "sYes" }] },
+  // Verbal fluency: fills the delay AND provides a non-memory (semantic/executive) signal in the core.
   { kind: "fluency", titleKey: "fluencyTitle" },
-  { kind: "speed", titleKey: "speedTitle" },
-  { kind: "trail", titleKey: "trailTitle" },
+  // Delayed recall — the load-bearing memory signal.
   { kind: "fwtFree", titleKey: "fwtFreeTitle" },
   { kind: "fwtCued", titleKey: "fwtCuedTitle" },
   { kind: "fwtRecognition", titleKey: "recognitionTitle" },
-  { kind: "clock", titleKey: "clockTitle" },
+  // ---- Stage-1 core ends here. If it isn't a clear rule-out, the fuller battery (stage 2) follows. ----
+  { kind: "stage2intro", stage: 2 },
+  { kind: "speed", titleKey: "speedTitle", stage: 2 },
+  { kind: "trail", titleKey: "trailTitle", stage: 2 },
+  { kind: "clock", titleKey: "clockTitle", stage: 2 },
 ];
+// Index of the first stage-2 step (recomputed against the gated-filtered STEPS). Steps before it are the
+// stage-1 core; the step just before it is where we score stage 1 and decide whether to continue.
+const stage2Start = () => STEPS.findIndex((s) => s.stage === 2);
 const SCALE = [{ v: 0, k: "scale0" }, { v: 1, k: "scale1" }, { v: 2, k: "scale2" }, { v: 3, k: "scale3" }];
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -134,7 +152,8 @@ function render() {
   const body = $("stepBody");
   if (step.kind !== "fluency") stopFluencyTimer();
   if (step.kind !== "speed") stopSpeedTimer();
-  $("bar").style.width = `${Math.round((state.i / STEPS.length) * 100)}%`;
+  const flowLen = state.stage === 2 ? STEPS.length : stage2Start();
+  $("bar").style.width = `${Math.round((state.i / flowLen) * 100)}%`;
   $("backBtn").hidden = state.i === 0;
   $("backBtn").textContent = t("back");
   $("nextBtn").textContent = nextLabel(step);
@@ -159,6 +178,14 @@ function render() {
       <h1 class="h1">${t("hello")}${state.label ? ", " + esc(state.label) : ""}</h1>
       <p class="lead">${esc(t("introLead"))}</p>
       <ul class="ticks"><li>${esc(t("tick1"))}</li><li>${esc(t("tick2"))}</li><li>${esc(t("tick3"))}</li></ul>`;
+    return;
+  }
+  if (step.kind === "stage2intro") {
+    body.innerHTML = `
+      <div class="center">
+        <h1 class="h1">${esc(t("stage2Title"))}</h1>
+        <p class="lead">${esc(t("stage2Lead"))}</p>
+      </div>`;
     return;
   }
   if (step.kind === "fwtEncode") {
@@ -521,6 +548,9 @@ function captureCurrent() {
     state.answers.freeRecall = grab("free");
     // Record how long the delayed free recall took (lookup-timing validity, unsupervised setting).
     if (state.freeRecallStart) state.answers.freeRecallElapsedMs = Date.now() - state.freeRecallStart;
+    // The encode->recall delay: if implausibly short, the "delayed" recall isn't really delayed. Captured
+    // for the engine to flag (removes the old patient-paced-delay confound).
+    if (state.encodeEndAt && state.freeRecallStart) state.answers.delayMs = state.freeRecallStart - state.encodeEndAt;
   }
   if (step.kind === "fwtCued") state.answers.delayedCued = grab("cued");
   if (step.kind === "clock") captureClock();
@@ -612,8 +642,14 @@ function next() {
   setTimeout(() => { navLock = false; }, 300);
   captureCurrent();
   const step = STEPS[state.i];
+  if (step.kind === "fwtImmediate") state.encodeEndAt = Date.now(); // encoding confirmed -> the delay starts now
   if (step.kind === "fluency") state.fluencyDone = true; // leaving fluency locks it
   if (step.kind === "speed") state.speedDone = true; // leaving the speed task locks it
+  // End of the stage-1 core: score it server-side and decide whether the fuller battery (stage 2) is needed.
+  if (state.stage === 1 && state.i === stage2Start() - 1) {
+    void gateStage2();
+    return;
+  }
   if (state.i < STEPS.length - 1) {
     state.i++;
     render();
@@ -633,6 +669,46 @@ function back() {
 $("nextBtn").addEventListener("click", next);
 $("backBtn").addEventListener("click", back);
 
+// The submission / stage-1-preview body: structured answers, the safety yes/no mapped to booleans,
+// and consent. Shared so the preview and the final submit score identical inputs.
+function buildBody() {
+  return {
+    ...state.answers,
+    acuteOnset: state.answers.acuteOnset === "yes",
+    operatingConcern: state.answers.operatingConcern === "yes",
+    selfHarm: state.answers.selfHarm === "yes",
+    consent: {
+      accepted: state.consent.accepted,
+      secondaryUse: state.consent.secondaryUse,
+      version: state.consentCopy ? state.consentCopy.version : undefined,
+    },
+    lang: getLang(),
+  };
+}
+
+// End of stage 1: score it server-side (non-completing) and branch. A clear rule-out finishes here (the
+// short core most people get); anything else continues to the stage-2 battery. FAIL-SAFE: on any error,
+// do the full battery rather than risk skipping it.
+async function gateStage2() {
+  $("nextBtn").disabled = true;
+  $("nextBtn").textContent = t("submitting");
+  let needsMore = true;
+  try {
+    const res = await fetch(`/screening/${encodeURIComponent(token)}/stage1`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(buildBody()),
+    });
+    if (res.ok) { const d = await res.json().catch(() => ({})); needsMore = !!d.needsMore; }
+  } catch { needsMore = true; }
+  $("nextBtn").disabled = false;
+  $("nextBtn").textContent = t("continue");
+  if (!needsMore) { void submit(); return; }
+  state.stage = 2;
+  state.i = stage2Start();
+  saveProgress();
+  render();
+  focusHeading();
+}
+
 async function submit() {
   $("nextBtn").disabled = true;
   $("nextBtn").textContent = t("submitting");
@@ -640,19 +716,7 @@ async function submit() {
     const res = await fetch(`/screening/${encodeURIComponent(token)}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        ...state.answers,
-        // Rule-based safety fields as booleans (the single-select stores "yes"/"no" strings).
-        acuteOnset: state.answers.acuteOnset === "yes",
-        operatingConcern: state.answers.operatingConcern === "yes",
-        selfHarm: state.answers.selfHarm === "yes",
-        consent: {
-          accepted: state.consent.accepted,
-          secondaryUse: state.consent.secondaryUse,
-          version: state.consentCopy ? state.consentCopy.version : undefined,
-        },
-        lang: getLang(),
-      }),
+      body: JSON.stringify(buildBody()),
     });
     if (!res.ok) throw new Error();
     const data = await res.json().catch(() => ({}));
@@ -765,9 +829,11 @@ async function init() {
         state.i = Math.min(Math.max(0, saved.i), STEPS.length - 1);
         state.answers = { ...state.answers, ...(saved.answers || {}) };
         if (saved.consent) state.consent = saved.consent;
+        state.stage = saved.stage === 2 ? 2 : 1;
         state.fluencyDone = !!saved.fluencyDone;
         state.speedDone = !!saved.speedDone;
         state.trailDone = !!saved.trailDone;
+        state.encodeEndAt = typeof saved.encodeEndAt === "number" ? saved.encodeEndAt : 0;
       }
     } catch { /* ignore malformed saved state */ }
     show("quiz");

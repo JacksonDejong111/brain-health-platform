@@ -1943,6 +1943,27 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       // category so the patient can be routed to help immediately; null when no A-D safety flag fired.
       return reply.code(200).send({ ok: true, safety: result.safety.response });
     });
+
+    // Stage-1 preview (two-stage "short core for most"): score the stage-1 core (stage-2 tasks absent)
+    // WITHOUT completing or persisting, and return whether the fuller battery is needed. A clear rule-out
+    // clears (the patient stops here); anything else -> stage 2. The final POST /screening/:token still
+    // completes with whatever was administered, so the single-shot path (and its tests) is unaffected.
+    app.post<{ Params: { token: string } }>("/screening/:token/stage1", { bodyLimit: 512 * 1024 }, async (request, reply) => {
+      const row = await clinicStore.getByToken(request.params.token);
+      if (!row) return reply.code(404).send({ error: "not_found" });
+      if (row.status === "completed") return reply.code(409).send({ error: "already_completed" });
+      if (screeningTokenExpired(row.status, row.createdAt)) return reply.code(410).send({ error: "token_expired" });
+      const parsedBody = screeningAnswersBodySchema.safeParse(request.body ?? {});
+      if (!parsedBody.success) return reply.code(400).send({ error: "invalid_answers", issues: parsedBody.error.issues });
+      const body = parsedBody.data;
+      if (!body.consent || body.consent.accepted !== true) return reply.code(400).send({ error: "consent_required" });
+      const answers = body as QuestionnaireAnswers;
+      const band = row.patientDob ? ageBandFromDob(row.patientDob) : "below-55";
+      const ageBand = band === "below-55" ? null : (band as AgeBand);
+      // Nothing is stored — this only decides the branch. needsMore = not a clear rule-out.
+      const result = scoreQuestionnaire(answers, ageBand, row.token);
+      return reply.code(200).send({ needsMore: result.zone !== "rule_out" });
+    });
   }
 
   if (clientDir) registerStaticClient(app, clientDir, "/app");

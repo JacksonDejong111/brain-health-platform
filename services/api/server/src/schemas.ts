@@ -181,6 +181,7 @@ export const screeningAnswersBodySchema = z.object({
     .optional(),
   fluencyAnimals: z.array(z.string().max(50)).max(200).optional(),
   freeRecallElapsedMs: z.number().nonnegative().max(3_600_000).optional(),
+  delayMs: z.number().nonnegative().max(3_600_000).optional(),
   lang: z.string().max(5).optional(),
   consent: z
     .object({

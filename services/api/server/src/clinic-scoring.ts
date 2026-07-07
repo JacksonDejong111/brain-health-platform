@@ -101,6 +101,9 @@ export interface QuestionnaireAnswers {
   /** Time (ms) the patient spent on the delayed FREE recall step — an unusually long time can indicate
    *  looking the words up (unsupervised setting), so it flags session validity, not a low score. */
   freeRecallElapsedMs?: number;
+  /** Encode->delayed-recall gap (ms). An implausibly short delay means the "delayed" recall isn't truly
+   *  delayed — a validity flag, not a low score. Removes the old patient-paced-delay confound. */
+  delayMs?: number;
   /** Language the patient took the questionnaire in (en/es/fr/de) — selects the word set to score against. */
   lang?: string;
 }
@@ -268,6 +271,9 @@ const CLOCK_HESITATION_GAP_MS = FWT.clock.hesitation_gap_ms;
 /** Free-recall time above this (ms) flags a possible unsupervised lookup — a validity heuristic (NOT a
  *  clinical cutoff), so it lives here rather than the clinical FWT config. PLACEHOLDER. */
 const RECALL_SUSPICIOUS_MS = 120_000;
+/** Encode->delayed-recall gap below this (ms) makes the "delayed" recall not truly delayed — a validity
+ *  flag (not a low score). PLACEHOLDER pending calibration. */
+const DELAY_MIN_MS = 60_000;
 
 function fluencyNorm(ageBand: AgeBand | null, eduYears: number | null, count: number) {
   const f = FWT.fluency;
@@ -813,6 +819,11 @@ export function scoreQuestionnaire(
   // patient looked the words up. Informational flag only — it does not change the score.
   if (typeof answers.freeRecallElapsedMs === "number" && answers.freeRecallElapsedMs > RECALL_SUSPICIOUS_MS) {
     validityFlags.push("recall_unusually_slow");
+  }
+  // Fixed-delay validity: an implausibly short encode->recall gap means the delayed recall isn't truly
+  // delayed (the memory result is compromised). Informational flag only — it does not change the score.
+  if (typeof answers.delayMs === "number" && answers.delayMs < DELAY_MIN_MS) {
+    validityFlags.push("delay_too_short");
   }
   const validity = { flags: validityFlags, quality };
 

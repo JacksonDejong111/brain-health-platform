@@ -494,4 +494,41 @@ describe("clinical product — register patient, screen by link, review analysis
     // A clinician with no org sees none (scoped to the caller).
     expect((await app.inject({ method: "GET", url: "/clinic/org", headers: clinician("clinician-nobody") })).statusCode).toBe(404);
   });
+
+  it("stage-1 preview: a clear rule-out clears (needsMore false); a high-risk core continues; never completes", async () => {
+    const h = clinician("clinician-001");
+
+    // Clear rule-out: younger, no concern, recalls everything -> stage 1 is enough.
+    const regA = await app.inject({ method: "POST", url: "/clinic/screenings", headers: h, payload: { patientLabel: "Stage Low", patientDob: "1965-01-01" } });
+    const tokA = regA.json().token;
+    const wA = (await app.inject({ method: "GET", url: `/screening/${tokA}` })).json().words.en;
+    const clearBody = {
+      sex: "F", educationYears: 16, memoryConcern: "none", familyHistory: "no", functionalDifficulty: "none",
+      conditions: [], hearing: "ok", phq2LittleInterest: 0, phq2Down: 0,
+      immediateCued: wA, freeRecall: wA, delayedCued: ["", "", "", "", ""],
+      fluencyAnimals: ["dog", "cat", "cow", "pig", "hen", "ox", "ewe", "ram"], consent: { accepted: true }, lang: "en",
+    };
+    const s1clear = await app.inject({ method: "POST", url: `/screening/${tokA}/stage1`, payload: clearBody });
+    expect(s1clear.statusCode).toBe(200);
+    expect(s1clear.json().needsMore).toBe(false);
+
+    // High-risk core: older, definite concern, family history, recall fails -> not a clear rule-out.
+    const regB = await app.inject({ method: "POST", url: "/clinic/screenings", headers: h, payload: { patientLabel: "Stage High", patientDob: "1940-01-01" } });
+    const tokB = regB.json().token;
+    const wB = (await app.inject({ method: "GET", url: `/screening/${tokB}` })).json().words.en;
+    const highBody = {
+      sex: "M", educationYears: 10, memoryConcern: "definite", familyHistory: "yes", functionalDifficulty: "multi",
+      conditions: ["hypertension"], hearing: "ok", phq2LittleInterest: 0, phq2Down: 0,
+      immediateCued: wB, freeRecall: ["", "", "", "", ""], delayedCued: ["", "", "", "", ""],
+      fluencyAnimals: ["dog"], consent: { accepted: true }, lang: "en",
+    };
+    const s1high = await app.inject({ method: "POST", url: `/screening/${tokB}/stage1`, payload: highBody });
+    expect(s1high.statusCode).toBe(200);
+    expect(s1high.json().needsMore).toBe(true);
+
+    // The preview does NOT complete the screening — the token stays open for the real submit.
+    expect((await app.inject({ method: "GET", url: `/screening/${tokB}` })).json().status).toBe("invited");
+    // Missing consent -> 400.
+    expect((await app.inject({ method: "POST", url: `/screening/${tokB}/stage1`, payload: { ...highBody, consent: undefined } })).statusCode).toBe(400);
+  });
 });
