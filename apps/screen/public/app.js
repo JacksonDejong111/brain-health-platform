@@ -199,7 +199,7 @@ function render() {
     return;
   }
   if (step.kind === "fwtImmediate") {
-    body.innerHTML = head(step) + `<p class="lead">${esc(t("fwtImmediateLead"))}</p><div class="recall">${cuedFields("immediate", state.answers.immediateCued)}</div>`;
+    body.innerHTML = head(step) + `<p class="lead">${esc(t("fwtImmediateLead"))}</p><div class="recall">${cuedFields("immediate", state.answers.immediateCued)}</div>${voiceBtnHtml()}`;
     return;
   }
   if (step.kind === "single") {
@@ -245,11 +245,11 @@ function render() {
     const inputs = [0, 1, 2, 3, 4]
       .map((i) => `<input class="bigInput" data-free="${i}" aria-label="${esc(t("recallN", { n: i + 1 }))}" placeholder="${esc(t("recallN", { n: i + 1 }))}" value="${esc(w[i] || "")}" autocomplete="off" />`)
       .join("");
-    body.innerHTML = head(step) + `<p class="lead">${esc(t("fwtFreeLead"))}</p><div class="recall">${inputs}<p class="muted small">${esc(t("fwtFreeHint"))}</p></div>${voiceBtnHtml("recall")}`;
+    body.innerHTML = head(step) + `<p class="lead">${esc(t("fwtFreeLead"))}</p><div class="recall">${inputs}<p class="muted small">${esc(t("fwtFreeHint"))}</p></div>${voiceBtnHtml()}`;
     return;
   }
   if (step.kind === "fwtCued") {
-    body.innerHTML = head(step) + `<p class="lead">${esc(t("fwtCuedLead"))}</p><div class="recall">${cuedFields("cued", state.answers.delayedCued)}</div><p class="muted small">${esc(t("fwtCuedHint"))}</p>`;
+    body.innerHTML = head(step) + `<p class="lead">${esc(t("fwtCuedLead"))}</p><div class="recall">${cuedFields("cued", state.answers.delayedCued)}</div><p class="muted small">${esc(t("fwtCuedHint"))}</p>${voiceBtnHtml()}`;
     return;
   }
   if (step.kind === "fwtRecognition") {
@@ -425,25 +425,39 @@ function handleTrailTap(id) {
   render();
 }
 
-// ---- Voice input (Web Speech API): an OPTIONAL assist for the tasks that need typing (fluency + free
-// recall) — the hardest part for older hands on a phone. Feature-detected; TYPING is always the
-// fallback, and the ENGINE scores the resulting TEXT unchanged, so voice never touches the calculation.
-// Best on Chrome/Android; degrades to no button where unsupported (e.g. some iOS/Firefox). ----
+// ---- Voice input (Web Speech API): a small OPTIONAL mic that dictates into whatever text field has the
+// cursor (like phone dictation). Feature-detected; TYPING is always the fallback, and the ENGINE scores
+// the resulting TEXT unchanged, so voice never touches the calculation. Best on Chrome/Android; the
+// button simply doesn't appear where recognition is unsupported. Needs https (Railway) + mic permission. ----
 const SpeechRec = (typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition)) || null;
 const VOICE_LANG = { en: "en-US", es: "es-ES", fr: "fr-FR", de: "de-DE" };
 const voiceSupported = () => !!SpeechRec;
+const isTextField = (el) => !!el && (el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && !["checkbox", "radio", "button"].includes(el.type)));
+let lastField = null; // last text field focused, so the mic can target it even after the button is tapped
 let activeRec = null;
 let voiceActive = false;
+const activeField = () => (isTextField(document.activeElement) ? document.activeElement : lastField);
+
 function stopVoice() {
   voiceActive = false;
   if (activeRec) { const r = activeRec; activeRec = null; try { r.onend = null; r.stop(); } catch { /* ignore */ } }
-  document.querySelectorAll(".voicebtn--on").forEach((b) => {
-    b.classList.remove("voicebtn--on");
-    const s = b.querySelector("span");
-    if (s) s.textContent = t("voiceSpeak");
-  });
+  document.querySelectorAll(".micbtn--on").forEach((b) => b.classList.remove("micbtn--on"));
 }
-function startVoice(onWords) {
+// Insert recognized text at the field's cursor (dictation-style), space-padded; then fire `input` so any
+// listener (the fluency counter) + the captured state stay in sync.
+function insertAtCursor(field, text) {
+  if (!field || !text) return;
+  const val = field.value || "";
+  const start = typeof field.selectionStart === "number" ? field.selectionStart : val.length;
+  const end = typeof field.selectionEnd === "number" ? field.selectionEnd : val.length;
+  const before = val.slice(0, start);
+  const piece = (before && !/\s$/.test(before) ? " " : "") + text;
+  field.value = before + piece + val.slice(end);
+  const caret = start + piece.length;
+  try { field.setSelectionRange(caret, caret); } catch { /* not all inputs support selection */ }
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+}
+function startVoice() {
   if (!SpeechRec) return false;
   stopVoice();
   const rec = new SpeechRec();
@@ -453,37 +467,22 @@ function startVoice(onWords) {
   rec.onresult = (e) => {
     for (let i = e.resultIndex; i < e.results.length; i++) {
       if (!e.results[i].isFinal) continue;
-      const words = String(e.results[i][0].transcript || "").trim().split(/[\s,]+/).filter(Boolean);
-      if (words.length) onWords(words);
+      const text = String(e.results[i][0].transcript || "").trim();
+      if (text) insertAtCursor(activeField(), text);
     }
   };
-  rec.onerror = () => { /* permission denied / no speech — typing remains the path */ };
+  rec.onerror = () => { stopVoice(); }; // permission denied / no speech -> revert (typing remains the path)
   // Continuous best-effort: some engines end on silence; restart while the user hasn't stopped.
-  rec.onend = () => { if (voiceActive && activeRec === rec) { try { rec.start(); } catch { voiceActive = false; } } };
+  rec.onend = () => { if (voiceActive && activeRec === rec) { try { rec.start(); } catch { stopVoice(); } } };
   activeRec = rec;
   voiceActive = true;
-  try { rec.start(); return true; } catch { voiceActive = false; activeRec = null; return false; }
+  try { rec.start(); return true; } catch { stopVoice(); return false; }
 }
-// A mic toggle button (only rendered where speech is supported).
-const voiceBtnHtml = (which) =>
-  voiceSupported() ? `<button type="button" class="voicebtn" data-voice="${which}">🎤 <span>${esc(t("voiceSpeak"))}</span></button>` : "";
-function appendFluencyWords(words) {
-  const box = $("fluencyBox");
-  if (!box) return;
-  box.value = (box.value.trim() ? box.value.replace(/\s*$/, "\n") : "") + words.join("\n");
-  state.answers.fluencyAnimals = parseFluency(box.value);
-  const c = $("fluencyCount");
-  if (c) c.textContent = t("fluencyCount", { n: state.answers.fluencyAnimals.length });
-}
-function fillRecallWords(words) {
-  const fields = [0, 1, 2, 3, 4].map((i) => document.querySelector(`[data-free="${i}"]`));
-  for (const w of words) {
-    const empty = fields.find((f) => f && !f.value.trim());
-    if (!empty) break;
-    empty.value = w;
-  }
-  state.answers.freeRecall = fields.map((f) => (f ? f.value.trim() : ""));
-}
+// One small round mic icon (only where speech is supported).
+const voiceBtnHtml = () =>
+  voiceSupported()
+    ? `<div class="microw"><button type="button" class="micbtn" data-voice aria-label="${esc(t("voiceSpeak"))}" title="${esc(t("voiceSpeak"))}"><svg viewBox="0 0 24 24" class="micbtn__ico" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0"/><path d="M12 17v4"/></svg></button></div>`
+    : "";
 
 // ---- Timed category fluency ----
 function renderFluency(body) {
@@ -499,7 +498,7 @@ function renderFluency(body) {
     <p class="lead">${esc(t("fluencyLead"))}</p>
     <div class="timer" role="timer" aria-live="polite" aria-atomic="true"><span id="timerNum" class="timer__num">${FLUENCY_SECONDS}</span> <span class="timer__lbl">${esc(t("fluencySecondsLbl"))}</span></div>
     <textarea id="fluencyBox" class="bigArea" aria-label="${esc(t("fluencyTitle"))}" placeholder="${esc(t("fluencyPlaceholder"))}" autocomplete="off"></textarea>
-    ${voiceBtnHtml("fluency")}
+    ${voiceBtnHtml()}
     <p class="muted small" id="fluencyCount" aria-live="polite">${esc(t("fluencyCount", { n: 0 }))}</p>`;
   const box = $("fluencyBox");
   box.focus();
@@ -525,7 +524,7 @@ function renderFluency(body) {
 function parseFluency(text) {
   const seen = new Set();
   const out = [];
-  for (const raw of String(text || "").split(/[\n,]+/)) {
+  for (const raw of String(text || "").split(/[\s,]+/)) {
     const w = raw.trim();
     const key = w.toLowerCase();
     if (w && !seen.has(key)) {
@@ -650,16 +649,13 @@ $("stepBody").addEventListener("click", (e) => {
   }
   const vb = e.target.closest("[data-voice]");
   if (vb) {
-    if (voiceActive) {
-      stopVoice();
-    } else {
-      const which = vb.getAttribute("data-voice");
-      if (startVoice(which === "fluency" ? appendFluencyWords : fillRecallWords)) {
-        vb.classList.add("voicebtn--on");
-        const s = vb.querySelector("span");
-        if (s) s.textContent = t("voiceStop");
-      }
+    if (voiceActive) { stopVoice(); return; }
+    // Make sure there's a target — focus the first text field on this step if none is active.
+    if (!activeField()) {
+      const f = $("stepBody").querySelector("textarea, input:not([type=checkbox]):not([type=radio])");
+      if (f) { f.focus(); lastField = f; }
     }
+    if (startVoice()) vb.classList.add("micbtn--on");
     return;
   }
   const tn = e.target.closest("[data-trail]");
@@ -692,6 +688,11 @@ $("stepBody").addEventListener("click", (e) => {
     render();
   }
 });
+
+// Voice: remember the last text field focused (so the mic targets it), and keep the mic button from
+// stealing the cursor from that field when it's tapped.
+$("stepBody").addEventListener("focusin", (e) => { if (isTextField(e.target)) lastField = e.target; });
+$("stepBody").addEventListener("pointerdown", (e) => { if (e.target.closest("[data-voice]")) e.preventDefault(); });
 
 // GDPR consent checkboxes (required + optional secondary use).
 $("stepBody").addEventListener("change", (e) => {
