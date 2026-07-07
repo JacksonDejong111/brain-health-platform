@@ -10,6 +10,9 @@ dist/
 # Real research datasets (OASIS etc.) — data-use agreements restrict redistribution, and the
 # deployed app does not need them (the OASIS sandbox is a local dev tool). Keep them off GitHub.
 data/
+# Aggregate results derived from the DUA-restricted OASIS data — produced by a LOCAL eval run
+# (npm run eval:oasis); the demo report renders it when present and degrades gracefully otherwise.
+apps/demo/public/oasis.json
 
 # Python
 .venv/

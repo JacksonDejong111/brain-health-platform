@@ -28,7 +28,9 @@ Run (from repo root):
 """
 from __future__ import annotations
 
+import json
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
@@ -60,6 +62,9 @@ COG_FEATURES = ["mmse"]                              # the cognitive-signal grou
 DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 CROSS_FILE = DATA_DIR / "oasis_cross-sectional-5708aa0a98d82080.xlsx"
 LONG_FILE = DATA_DIR / "oasis_longitudinal_demographics-8d83e569fa2e2d30.xlsx"
+# Structured output for the demo report page (served at /demo/oasis.json), like the other evals. The
+# data/ dir is gitignored (DUA), so this file is produced by a LOCAL run; the report degrades when absent.
+OUT = Path(__file__).resolve().parents[2] / "apps" / "demo" / "public" / "oasis.json"
 
 
 # ──────────────────────────────────── LOADER ─────────────────────────────────────── #
@@ -280,7 +285,7 @@ def pct(x: float) -> str:
     return "  n/a" if x != x else f"{x * 100:5.1f}%"
 
 
-def evaluate(model: FusionModel, train: pd.DataFrame, test: pd.DataFrame):
+def evaluate(model: FusionModel, train: pd.DataFrame, test: pd.DataFrame) -> dict:
     yte = test["label"].values
     ytr = train["label"].values
 
@@ -294,9 +299,17 @@ def evaluate(model: FusionModel, train: pd.DataFrame, test: pd.DataFrame):
     print("ABLATION — AUC-ROC on the held-out test set (primary metric)")
     print("=" * 78)
     print(f"{'arm':24s}{'test AUC':>10s}")
+    ablation = {}
     for name, (_, pte) in arms.items():
-        print(f"{name:24s}{roc_auc_score(yte, pte):>10.3f}")
+        auc = float(roc_auc_score(yte, pte))
+        ablation[name] = round(auc, 3)
+        print(f"{name:24s}{auc:>10.3f}")
     print()
+
+    arms_out: list = []
+
+    def _r(x):
+        return None if x != x else round(float(x), 4)
 
     for name, (ptr, pte) in arms.items():
         rule_out, rule_in = find_cutoffs(ptr, ytr, NPV_TARGET, PPV_TARGET)
@@ -322,6 +335,32 @@ def evaluate(model: FusionModel, train: pd.DataFrame, test: pd.DataFrame):
               f"TP={ro['tp']} FP={ro['fp']} TN={ro['tn']} FN={ro['fn']}")
         print()
 
+        arms_out.append({
+            "name": name,
+            "testAuc": ablation[name],
+            "ruleOut": round(rule_out, 3),
+            "ruleIn": round(rule_in, 3),
+            "zones": {"ruleOut": _r(z["ruleout_frac"]), "monitor": _r(z["monitor_frac"]), "ruleIn": _r(z["rulein_frac"])},
+            "ruleOutNpv": _r(ro["npv"]),
+            "ruleInPpv": _r(ri["ppv"]),
+            "ruleInSens": _r(ri["sens"]),
+            "missedCaseRate": _r(z["missed_case_rate"]),
+            "missed": int(z["missed"]),
+            "cases": int(z["cases"]),
+        })
+
+    return {"ablation": ablation, "arms": arms_out}
+
+
+DISCLAIMER = (
+    "Design verification on real labeled data — NOT a deployment accuracy claim. OASIS is small and "
+    "ENRICHED for dementia (an imaging-study cohort), so its prevalence is not a population base rate; "
+    "the cognitive signal is a clinician-administered MMSE, not our self-administered tasks; and there "
+    "is no speech or informant data. The MODEL is throwaway — the METHOD (subject-level split, in-fold "
+    "scaling, prior x cognitive fusion, two-cutoff calibration, ablation) is the deliverable. All "
+    "constants are placeholders pending real calibration data."
+)
+
 
 def main():
     # Windows consoles default to cp1252, which can't encode some glyphs we print; force UTF-8.
@@ -332,7 +371,25 @@ def main():
     df = load_and_merge()
     train, test = subject_level_split(df)
     model = FusionModel(kind="logreg").fit(train)
-    evaluate(model, train, test)
+    report = evaluate(model, train, test)
+    pos = int(df["label"].sum())
+    report["cohort"] = {
+        "rows": int(len(df)),
+        "subjects": int(df["subject_id"].nunique()),
+        "positives": pos,
+        "prevalence": round(pos / len(df), 4),
+        "enriched": True,
+    }
+    report["meta"] = {
+        "generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "seed": SEED,
+        "npvTarget": NPV_TARGET,
+        "ppvTarget": PPV_TARGET,
+        "disclaimer": DISCLAIMER,
+    }
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    print(f"\nWrote structured report -> {OUT}")
     print("Done. SANDBOX prototype — model is throwaway; the METHOD is the deliverable. "
           "All constants are placeholders pending real calibration data.")
 

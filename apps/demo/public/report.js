@@ -290,6 +290,47 @@ function renderLongitudinal(root, lg) {
   root.appendChild(sec);
 }
 
+// OASIS arm (optional): the same fusion + two-cutoff METHOD exercised on real labeled tabular data.
+function renderOasis(root, oa) {
+  const co = oa.cohort || {};
+  const sec = section("OASIS — the fusion method on real labeled data", (oa.meta && oa.meta.disclaimer) || "");
+  const fused = (oa.arms || []).find((a) => a.name.startsWith("fused"));
+  const cards = el("div", "metrics");
+  cards.appendChild(metricCard(co.subjects != null ? co.subjects.toLocaleString() : "—", "Subjects", `${co.rows != null ? co.rows.toLocaleString() : "—"} visit-rows`));
+  cards.appendChild(metricCard(pct(co.prevalence), "Prevalence", "ENRICHED — not a base rate"));
+  if (fused) {
+    cards.appendChild(metricCard(num(fused.testAuc), "Fused AUC", "held-out (subject split)"));
+    cards.appendChild(metricCard(pct(fused.missedCaseRate), "Missed-case rate", "fused, at rule-out"));
+  }
+  sec.appendChild(cards);
+
+  // Ablation: does fusing the demographic prior with the cognitive signal beat either alone?
+  sec.appendChild(
+    table(
+      ["Arm", "Test AUC", "Rule-out NPV", "Rule-in PPV", "Missed cases"],
+      (oa.arms || []).map((a) => [
+        { text: a.name, cls: a.name.startsWith("fused") ? "ok" : "" },
+        num(a.testAuc),
+        pct(a.ruleOutNpv),
+        pct(a.ruleInPpv),
+        pct(a.missedCaseRate),
+      ]),
+    ),
+  );
+  const note = el("p", "callout");
+  note.appendChild(el("strong", null, "What this shows: "));
+  note.appendChild(
+    document.createTextNode(
+      "the SAME fusion and two-cutoff calibration the live engine uses, run on real labeled subjects with a " +
+        "subject-level split (no leak between train and test). Fusing the demographic prior with the cognitive " +
+        "signal beats either alone. The model is throwaway and the cohort is enriched — the METHOD is the " +
+        "deliverable, not an accuracy number.",
+    ),
+  );
+  sec.appendChild(note);
+  root.appendChild(sec);
+}
+
 async function load() {
   const root = document.getElementById("report");
   const disc = document.getElementById("disclaimer");
@@ -321,6 +362,17 @@ async function load() {
       "Not generated yet. Run: python services/analytics/eval_longitudinal.py",
     );
     root.appendChild(miss);
+  }
+
+  // OASIS arm is optional (requires the local Python eval on the gitignored dataset to have run).
+  try {
+    const res = await fetch("/demo/oasis.json", { cache: "no-store" });
+    if (res.ok) renderOasis(root, await res.json());
+    else throw new Error();
+  } catch {
+    root.appendChild(
+      section("OASIS — the fusion method on real labeled data", "Not generated yet (local dataset). Run: npm run eval:oasis"),
+    );
   }
 }
 

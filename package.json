@@ -14,6 +14,7 @@
     "typecheck": "tsc --build",
     "eval": "npm run eval -w @dp/eval",
     "eval:longitudinal": "python services/analytics/eval_longitudinal.py",
+    "eval:oasis": "python sandbox/oasis/oasis_fusion_sandbox.py",
     "demo": "powershell -ExecutionPolicy Bypass -File scripts/demo.ps1",
     "start": "npm run start -w @dp/api",
     "db:migrate": "npm run db:migrate -w @dp/api"

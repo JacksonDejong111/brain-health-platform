@@ -41,8 +41,15 @@ $py = if (Test-Path $venvPy) { $venvPy } elseif (Get-Command python -ErrorAction
 if ($py) {
   try { & $py (Join-Path $root "services\analytics\eval_longitudinal.py") }
   catch { Write-Host "  Longitudinal eval failed (skipping): $($_.Exception.Message)" -ForegroundColor Yellow }
+  # OASIS fusion eval — only if the (gitignored, DUA-restricted) dataset is present locally.
+  if (Test-Path (Join-Path $root "data\oasis_cross-sectional-5708aa0a98d82080.xlsx")) {
+    try { & $py (Join-Path $root "sandbox\oasis\oasis_fusion_sandbox.py") }
+    catch { Write-Host "  OASIS eval failed (skipping): $($_.Exception.Message)" -ForegroundColor Yellow }
+  } else {
+    Write-Host "  OASIS dataset not present - skipping (local dev only; the report page handles its absence)." -ForegroundColor Yellow
+  }
 } else {
-  Write-Host "  Python not found - skipping longitudinal arm (the report page handles its absence)." -ForegroundColor Yellow
+  Write-Host "  Python not found - skipping longitudinal + OASIS arms (the report page handles their absence)." -ForegroundColor Yellow
 }
 
 Write-Host "[4/4] Booting the platform (PGlite + demo seed)..." -ForegroundColor Cyan
