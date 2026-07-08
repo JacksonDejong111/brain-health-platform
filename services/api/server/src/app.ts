@@ -1521,7 +1521,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         return reply.code(400).send({ error: "invalid_ad8_responses" });
       }
       const ad8 = scoreInstrument("ad8", (raw as boolean[]).map((b) => (b ? 1 : 0)));
-      const record = { ...ad8, recordedAt: new Date().toISOString(), by: principal.clinicianId };
+      // Persist the raw ticked responses too, so re-opening the form restores the selections (the score
+      // alone can't reconstruct which items were checked).
+      const record = { ...ad8, responses: raw as boolean[], recordedAt: new Date().toISOString(), by: principal.clinicianId };
       const orgId = await clinicStore.getClinicianOrgId(principal.clinicianId);
       if (!orgId) return reply.code(404).send({ error: "not_found" });
       const ok = await clinicStore.recordInformantAd8(request.params.id, orgId, record);

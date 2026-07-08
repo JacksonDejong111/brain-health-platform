@@ -443,18 +443,21 @@ describe("clinical product — register patient, screen by link, review analysis
       payload: { educationYears: 12, memoryConcern: "mild", immediateCued: words, freeRecall: words, delayedCued: ["", "", "", "", ""], consent: { accepted: true }, lang: "en" },
     });
 
-    // Clinician records the informant AD8 (all 8 "yes" -> score 8, positive at cutoff >=2).
+    // Clinician records the informant AD8 (mixed -> score 3, positive at cutoff >=2).
+    const responses = [true, false, true, false, true, false, false, false];
     const rec = await app.inject({
       method: "POST", url: `/clinic/patients/${patientId}/ad8`, headers: h,
-      payload: { responses: [true, true, true, true, true, true, true, true] },
+      payload: { responses },
     });
     expect(rec.statusCode).toBe(200);
-    expect(rec.json().ad8).toMatchObject({ score: 8, positive: true });
+    expect(rec.json().ad8).toMatchObject({ score: 3, positive: true });
 
     // Persists on the latest completed screening (result.informant.ad8), separate from the engine output.
     const detail = (await app.inject({ method: "GET", url: `/clinic/patients/${patientId}`, headers: h })).json();
     const latest = detail.screenings.find((s: { status: string }) => s.status === "completed");
-    expect(latest.result.informant.ad8).toMatchObject({ score: 8, positive: true });
+    expect(latest.result.informant.ad8).toMatchObject({ score: 3, positive: true });
+    // The raw ticked responses are persisted too, so re-opening the form restores the selections.
+    expect(latest.result.informant.ad8.responses).toEqual(responses);
     // NEVER fused: an informant AD8 is not among the engine's fusion signals.
     expect(latest.result.fusionSignals.map((s: { source: string }) => s.source)).not.toContain("ad8");
 

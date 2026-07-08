@@ -1237,11 +1237,12 @@ async function ensureAd8Content() {
   } catch { /* ignore */ }
   return ad8Content;
 }
-function ad8FormHtml(pid) {
+function ad8FormHtml(pid, saved) {
   const c = ad8Content;
   if (!c || !Array.isArray(c.items)) return `<p class="muted small">${esc(t("ad8Unavailable"))}</p>`;
+  const resp = saved && Array.isArray(saved.responses) ? saved.responses : [];
   const rows = c.items
-    .map((it, i) => `<label class="ad8row"><input type="checkbox" data-ad8-item="${i}" /> <span>${esc(it)}</span></label>`)
+    .map((it, i) => `<label class="ad8row"><input type="checkbox" data-ad8-item="${i}"${resp[i] ? " checked" : ""} /> <span>${esc(it)}</span></label>`)
     .join("");
   return `<p class="muted small" style="margin-top:10px">${esc(c.instruction || "")}</p>
     <div class="ad8rows">${rows}</div>
@@ -1319,7 +1320,7 @@ function informantCard(pt, sel) {
         <span class="disclosure__txt">${esc(openLabel)}</span><span class="disclosure__chev" aria-hidden="true">▾</span>
       </button>
     </div>
-    <div class="collapsible collapsible--entry"><div class="collapsible__inner">${ad8FormHtml(pt.id)}</div></div>
+    <div class="collapsible collapsible--entry"><div class="collapsible__inner">${ad8FormHtml(pt.id, saved)}</div></div>
   </div>`;
 }
 
