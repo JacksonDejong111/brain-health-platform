@@ -668,7 +668,12 @@ button.cal__cell:not(.cal__cell--today):not(.cal__cell--sel):hover { background:
 .wktog--on[data-wk-val="normal"] { border-color: var(--risk-low); background: var(--risk-low); color: #fff; }
 .wktog--on[data-wk-val="abnormal"] { border-color: var(--risk-some); background: var(--risk-some); color: #fff; }
 .wkimg { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
-.wkinput { flex: 1 1 220px; min-width: 0; font: 500 13px var(--sans); padding: 8px 12px; border: 1px solid #cfcabf; border-radius: 6px; background: var(--surface); color: var(--text); }
+.wkinput { flex: 1 1 220px; min-width: 0; font: 500 13px var(--sans); padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); color: var(--text); }
+/* Select on the WHITE card — NOT .langsel (that's the dark-sidebar control: near-white text on a
+   transparent fill, invisible here). Dark text + visible border + white options. */
+.wksel { width: 100%; font: 500 13px var(--sans); padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); color: var(--text); cursor: pointer; }
+.wksel:focus { outline: none; border-color: var(--primary); }
+.wksel option { color: var(--text); background: var(--surface); }
 
 /* (D) Confident rule-out (stable) banner */
 .stable { display: flex; gap: 12px; align-items: flex-start; border-left: 3px solid var(--risk-low); }
