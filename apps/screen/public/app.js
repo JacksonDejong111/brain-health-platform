@@ -754,6 +754,9 @@ async function finishRecordTranscribe() {
       const url = `/screening/${encodeURIComponent(token)}/transcribe?task=${encodeURIComponent(currentTaskLabel() || "")}&lang=${encodeURIComponent(getLang())}&store=${store}`;
       const res = await fetch(url, { method: "POST", headers: { "content-type": blob.type }, body: blob });
       const j = res.ok ? await res.json().catch(() => ({})) : {};
+      // Transcription service isn't reachable -> don't leave the patient recording into a void; switch
+      // this browser to typing (the guaranteed fallback) and stop offering the record button.
+      if (j && j.available === false) { recordUnavailable = true; rtState = "idle"; render(); return; }
       const text = j && typeof j.text === "string" ? j.text : "";
       if (text && field) insertVoiceText(field, text);
     }

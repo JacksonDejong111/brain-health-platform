@@ -2064,12 +2064,14 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
             try { await uploadScreeningAudio(cfg, row.token, String(request.query.task || ""), contentType, buf, Date.now()); } catch { /* best-effort */ }
           }
         }
-        if (!speechAnalytics) return reply.code(200).send({ text: "" }); // transcription not wired
+        // `available:false` tells the client transcription isn't reachable (analytics not deployed / down),
+        // so it can cleanly switch that browser to typing instead of recording into a void.
+        if (!speechAnalytics) return reply.code(200).send({ text: "", available: false });
         try {
           const text = await speechAnalytics.transcribe(buf, contentType, String(request.query.lang || "en"));
-          return reply.code(200).send({ text });
+          return reply.code(200).send({ text, available: true });
         } catch {
-          return reply.code(200).send({ text: "" }); // best-effort: client falls back to typing
+          return reply.code(200).send({ text: "", available: false }); // unreachable -> client falls back to typing
         }
       },
     );
