@@ -616,4 +616,20 @@ describe("clinical product — register patient, screen by link, review analysis
     // Aggregate/de-identified endpoint, but still clinician-gated.
     expect((await app.inject({ method: "GET", url: "/clinic/calibration" })).statusCode).toBe(401);
   });
+
+  it("accepts consented screening audio best-effort (404 unknown token; no-op 200 when storage isn't configured)", async () => {
+    const h = clinician("clinician-001");
+    const reg = await app.inject({ method: "POST", url: "/clinic/screenings", headers: h, payload: { patientLabel: "Audio One", patientDob: "1950-01-01" } });
+    const { token } = reg.json();
+
+    // Unknown token -> 404.
+    const bad = await app.inject({ method: "POST", url: "/screening/nope/audio?task=free_recall", headers: { "content-type": "audio/webm" }, payload: Buffer.from("x") });
+    expect(bad.statusCode).toBe(404);
+
+    // Valid token + audio; the test env has no Supabase storage configured, so it's a no-op that NEVER
+    // errors the screening (stored:false). audio/* is buffer-parsed by the custom content-type parser.
+    const ok = await app.inject({ method: "POST", url: `/screening/${token}/audio?task=free_recall`, headers: { "content-type": "audio/webm" }, payload: Buffer.from("fake-audio-bytes") });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json()).toMatchObject({ ok: true, stored: false });
+  });
 });

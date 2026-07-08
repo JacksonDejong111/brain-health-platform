@@ -48,6 +48,7 @@ import type { SpeechAnalyticsClient } from "./speech-client.js";
 import { type DbClient, type JobQueue, type PgClinicRepo, type PgDataSubjectRepo, type TxClient, withPrincipal } from "@dp/db";
 import { fwtSpecForToken, speedSpecForToken, trailSpecForToken, scoreQuestionnaire, type QuestionnaireAnswers } from "./clinic-scoring.js";
 import { computeCalibrationStatus } from "./calibration-status.js";
+import { audioStoreConfigured, uploadScreeningAudio } from "./audio-store.js";
 import {
   chatBodySchema,
   cognitiveBodySchema,
@@ -1964,6 +1965,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       const consentRecord = {
         accepted: true,
         secondaryUse: body.consent.secondaryUse === true,
+        // Explicit opt-in for recording the spoken tasks (biometric voice; PLACEHOLDER consent pending legal).
+        audioRecording: body.consent.audioRecording === true,
         // Store the exact copy version the patient saw; ignore any client-sent version if it doesn't match.
         version: CLINIC_CONSENT_COPY.version,
       };
@@ -2008,6 +2011,37 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       const result = scoreQuestionnaire(answers, ageBand, row.token);
       return reply.code(200).send({ needsMore: result.zone !== "rule_out" });
     });
+
+    // Consented screening AUDIO (Priority 1): raw audio of the patient's speech during a spoken task,
+    // uploaded best-effort to PRIVATE Supabase Storage for FUTURE analysis (nothing analyzes it now).
+    // Consent is client-gated (the app only sends audio when the explicit opt-in is checked; the opt-in is
+    // also persisted in the consent record on submit). No-op 200 when storage isn't provisioned, so the
+    // client never sees an error. Fastify parses only JSON/urlencoded by default -> buffer-parse audio/*.
+    app.addContentTypeParser(/^audio\//, { parseAs: "buffer", bodyLimit: 8 * 1024 * 1024 }, (_req, body, done) => done(null, body));
+    app.post<{ Params: { token: string }; Querystring: { task?: string } }>(
+      "/screening/:token/audio",
+      { bodyLimit: 8 * 1024 * 1024 },
+      async (request, reply) => {
+        const row = await clinicStore.getByToken(request.params.token);
+        if (!row) return reply.code(404).send({ error: "not_found" });
+        const buf = request.body as Buffer | undefined;
+        if (!Buffer.isBuffer(buf) || buf.length === 0) return reply.code(400).send({ error: "no_audio" });
+        const cfg = {
+          url: process.env.SUPABASE_URL,
+          serviceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
+          bucket: process.env.SCREENING_AUDIO_BUCKET,
+        };
+        if (!audioStoreConfigured(cfg)) return reply.code(200).send({ ok: true, stored: false }); // not provisioned yet
+        try {
+          const contentType = String(request.headers["content-type"] || "audio/webm");
+          const path = await uploadScreeningAudio(cfg, row.token, String(request.query.task || ""), contentType, buf, Date.now());
+          await auditStore?.record({ actor: "patient", action: "phi_write", entity: "screening_audio", entityId: row.id, detail: { task: String(request.query.task || "").slice(0, 24), stored: !!path } });
+          return reply.code(200).send({ ok: true, stored: !!path });
+        } catch {
+          return reply.code(200).send({ ok: true, stored: false }); // best-effort; audio never blocks the screening
+        }
+      },
+    );
   }
 
   if (clientDir) registerStaticClient(app, clientDir, "/app");

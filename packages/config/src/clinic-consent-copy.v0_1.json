@@ -1,6 +1,6 @@
 {
   "version": "clinic-consent.v0_1",
-  "status": "PLACEHOLDER — requires legal sign-off before production (GDPR Art. 9 explicit consent; controller = the clinic, processor = the platform).",
+  "status": "PLACEHOLDER — requires legal sign-off before production (GDPR Art. 9 explicit consent; controller = the clinic, processor = the platform). The audioLabel opt-in covers VOICE RECORDING (biometric / special-category data), kept as a SEPARATE granular consent; wording + lawful basis for retaining raw voice need explicit legal review before any real use.",
   "controllerModel": "clinic_is_controller",
   "byLang": {
     "en": {
@@ -11,6 +11,7 @@
       "rights": "You can withdraw at any time by contacting your clinic. Withdrawing will not affect the care you receive.",
       "requiredLabel": "I consent to this screening and to my answers being processed for my care.",
       "secondaryLabel": "Optional — I also allow my de-identified information to be used to improve and validate this screening tool. You can leave this unchecked and still complete the screening.",
+      "audioLabel": "Optional — I allow my voice to be recorded during the spoken tasks and kept to help improve this tool. This is separate; you can leave it unchecked and still complete the screening.",
       "cookieNotice": "This page uses only the essential storage needed to run the screening. No tracking or advertising cookies.",
       "dismiss": "OK"
     },
@@ -22,6 +23,7 @@
       "rights": "Puede retirar su consentimiento en cualquier momento contactando con su clínica. Retirarlo no afectará a la atención que reciba.",
       "requiredLabel": "Doy mi consentimiento para esta evaluación y para que mis respuestas se procesen para mi atención.",
       "secondaryLabel": "Opcional: también permito que mi información anonimizada se use para mejorar y validar esta herramienta de evaluación. Puede dejarlo sin marcar y completar la evaluación igualmente.",
+      "audioLabel": "Opcional: permito que se grabe mi voz durante las tareas habladas y se conserve para ayudar a mejorar esta herramienta. Es aparte; puede dejarlo sin marcar y completar la evaluación igualmente.",
       "cookieNotice": "Esta página solo usa el almacenamiento esencial necesario para funcionar. Sin cookies de seguimiento ni publicidad.",
       "dismiss": "Aceptar"
     },
@@ -33,6 +35,7 @@
       "rights": "Vous pouvez retirer votre consentement à tout moment en contactant votre clinique. Ce retrait n'affectera pas les soins que vous recevez.",
       "requiredLabel": "Je consens à ce dépistage et au traitement de mes réponses pour mes soins.",
       "secondaryLabel": "Facultatif : j'autorise aussi l'utilisation de mes informations anonymisées pour améliorer et valider cet outil de dépistage. Vous pouvez ne pas cocher cette case et faire le dépistage quand même.",
+      "audioLabel": "Facultatif : j'autorise l'enregistrement de ma voix pendant les tâches orales et sa conservation pour aider à améliorer cet outil. C'est distinct ; vous pouvez ne pas cocher cette case et faire le dépistage quand même.",
       "cookieNotice": "Cette page n'utilise que le stockage essentiel au fonctionnement du dépistage. Aucun cookie de suivi ou de publicité.",
       "dismiss": "OK"
     },
@@ -44,6 +47,7 @@
       "rights": "Sie können Ihre Einwilligung jederzeit widerrufen, indem Sie Ihre Klinik kontaktieren. Ein Widerruf hat keine Auswirkungen auf Ihre Versorgung.",
       "requiredLabel": "Ich willige in dieses Screening und in die Verarbeitung meiner Antworten für meine Versorgung ein.",
       "secondaryLabel": "Optional — ich erlaube außerdem, dass meine anonymisierten Daten zur Verbesserung und Validierung dieses Screening-Tools genutzt werden. Sie können dies leer lassen und das Screening trotzdem abschließen.",
+      "audioLabel": "Optional — ich erlaube, dass meine Stimme während der gesprochenen Aufgaben aufgezeichnet und zur Verbesserung dieses Tools aufbewahrt wird. Das ist getrennt; Sie können dies leer lassen und das Screening trotzdem abschließen.",
       "cookieNotice": "Diese Seite verwendet nur den für das Screening notwendigen Speicher. Keine Tracking- oder Werbe-Cookies.",
       "dismiss": "OK"
     }

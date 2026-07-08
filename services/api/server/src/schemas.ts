@@ -187,6 +187,7 @@ export const screeningAnswersBodySchema = z.object({
     .object({
       accepted: z.boolean().optional(),
       secondaryUse: z.boolean().optional(),
+      audioRecording: z.boolean().optional(),
       version: z.string().max(40).optional(),
     })
     .optional(),

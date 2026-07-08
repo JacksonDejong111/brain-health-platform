@@ -55,7 +55,7 @@ const state = {
   trailDone: false,
   freeRecallStart: 0, // timestamp when the delayed free-recall step opened (for lookup-timing validity)
   encodeEndAt: 0, // timestamp when encoding finished (leaving immediate recall) — for the delay measure
-  consent: { accepted: false, secondaryUse: false },
+  consent: { accepted: false, secondaryUse: false, audioRecording: false },
   consentCopy: null, // versioned GDPR copy from the server (clinic = controller); PLACEHOLDER
 };
 
@@ -238,7 +238,9 @@ function render() {
       <p class="muted small">${esc(c.dataUse)}</p>
       <p class="muted small">${esc(c.rights)}</p>
       <label class="consent"><input type="checkbox" data-consent="required" ${state.consent.accepted ? "checked" : ""} /> <span>${esc(c.requiredLabel)}</span></label>
-      <label class="consent consent--opt"><input type="checkbox" data-consent="secondary" ${state.consent.secondaryUse ? "checked" : ""} /> <span>${esc(c.secondaryLabel)}</span></label>`;
+      <label class="consent consent--opt"><input type="checkbox" data-consent="secondary" ${state.consent.secondaryUse ? "checked" : ""} /> <span>${esc(c.secondaryLabel)}</span></label>`
+      // Audio opt-in only when the consent copy offers it AND this browser can actually record.
+      + (c.audioLabel && canRecordAudio() ? `<label class="consent consent--opt"><input type="checkbox" data-consent="audio" ${state.consent.audioRecording ? "checked" : ""} /> <span>${esc(c.audioLabel)}</span></label>` : "");
     $("nextBtn").disabled = !state.consent.accepted;
     return;
   }
@@ -526,6 +528,7 @@ function stopVoice() {
   voiceActive = false;
   if (activeRec) { const r = activeRec; activeRec = null; try { r.onend = null; r.stop(); } catch { /* ignore */ } }
   document.querySelectorAll(".micbtn--on").forEach((b) => b.classList.remove("micbtn--on"));
+  stopAndUploadAudio(); // end the parallel recording (if any) and upload it (no-op when none)
 }
 // The browser's speech service failed (Edge's online recognizer commonly returns "network"; or the mic
 // is blocked). Stop, don't loop, and swap the mic for a "please type" hint — voice is a best-effort assist.
@@ -599,7 +602,11 @@ function startVoice() {
   };
   activeRec = rec;
   voiceActive = true;
-  try { rec.start(); return true; } catch { stopVoice(); return false; }
+  try {
+    rec.start();
+    startAudioCapture(currentTaskLabel()); // consented, best-effort parallel audio recording for this task
+    return true;
+  } catch { stopVoice(); return false; }
 }
 // One small round mic icon (only where speech is supported).
 const voiceBtnHtml = () =>
@@ -623,6 +630,57 @@ const voicePromptHtml = () =>
           <span class="voicelead__txt">${esc(t("voicePrimary"))}</span>
           <span class="voicelead__or">${esc(t("voiceOrType"))}</span>
         </div>`;
+
+// ---- Consented audio capture (Priority 1). Records the patient's SPEECH during the spoken tasks and
+// uploads it for future speech analysis (we do NOT analyze it now). Gated on the explicit audio opt-in.
+// Web Speech API doesn't expose the audio, so we run a PARALLEL MediaRecorder — strictly best-effort: any
+// failure (mic denied, unsupported, contention with the recognizer) is swallowed and never affects the
+// transcript that actually feeds the deterministic scorer. Audio is health data behind the firewall. ----
+const canRecordAudio = () =>
+  typeof window !== "undefined" && typeof window.MediaRecorder !== "undefined" && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+let audioRec = null, audioStream = null, audioChunks = [], audioTask = null, audioWanted = false;
+const TASK_AUDIO_LABEL = { fwtFree: "free_recall", fwtCued: "cued_recall", fwtImmediate: "immediate_recall", fluency: "fluency" };
+const currentTaskLabel = () => TASK_AUDIO_LABEL[(STEPS[state.i] && STEPS[state.i].kind) || ""] || null;
+function releaseAudio() {
+  if (audioStream) { try { audioStream.getTracks().forEach((tr) => tr.stop()); } catch { /* ignore */ } audioStream = null; }
+  audioRec = null;
+}
+function startAudioCapture(task) {
+  if (audioWanted || !task || !canRecordAudio() || !state.consent.audioRecording) return;
+  audioWanted = true; audioTask = task; audioChunks = [];
+  navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
+    if (!audioWanted) { stream.getTracks().forEach((tr) => tr.stop()); return; } // stopped before the mic opened
+    audioStream = stream;
+    try {
+      const rec = new MediaRecorder(stream);
+      rec.ondataavailable = (e) => { if (e.data && e.data.size) audioChunks.push(e.data); };
+      rec.onstop = uploadAudio;
+      audioRec = rec;
+      rec.start();
+    } catch { audioWanted = false; releaseAudio(); }
+  }).catch(() => { audioWanted = false; }); // mic denied / in use -> silently skip; transcript still works
+}
+function stopAndUploadAudio() {
+  if (!audioWanted) return;
+  audioWanted = false;
+  if (audioRec && audioRec.state !== "inactive") { try { audioRec.stop(); return; } catch { /* fall through to manual upload */ } }
+  releaseAudio();
+  uploadAudio();
+}
+function uploadAudio() {
+  const chunks = audioChunks, task = audioTask;
+  audioChunks = []; audioTask = null;
+  releaseAudio();
+  if (!chunks.length || !task || !token) return;
+  const blob = new Blob(chunks, { type: (chunks[0] && chunks[0].type) || "audio/webm" });
+  if (blob.size < 800) return; // ignore an essentially-empty clip
+  // Best-effort, fire-and-forget: a failed upload must never affect the screening result.
+  try {
+    fetch(`/screening/${encodeURIComponent(token)}/audio?task=${encodeURIComponent(task)}`, {
+      method: "POST", headers: { "content-type": blob.type }, body: blob,
+    }).catch(() => {});
+  } catch { /* ignore */ }
+}
 
 // ---- Timed category fluency ----
 function renderFluency(body) {
@@ -870,9 +928,12 @@ $("stepBody").addEventListener("input", (e) => {
 $("stepBody").addEventListener("change", (e) => {
   const cb = e.target.closest("[data-consent]");
   if (!cb) return;
-  if (cb.getAttribute("data-consent") === "required") {
+  const which = cb.getAttribute("data-consent");
+  if (which === "required") {
     state.consent.accepted = cb.checked;
     $("nextBtn").disabled = !cb.checked; // can't proceed without explicit consent
+  } else if (which === "audio") {
+    state.consent.audioRecording = cb.checked;
   } else {
     state.consent.secondaryUse = cb.checked;
   }
@@ -930,6 +991,7 @@ function buildBody() {
     consent: {
       accepted: state.consent.accepted,
       secondaryUse: state.consent.secondaryUse,
+      audioRecording: state.consent.audioRecording,
       version: state.consentCopy ? state.consentCopy.version : undefined,
     },
     lang: getLang(),
