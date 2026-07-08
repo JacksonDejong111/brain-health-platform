@@ -5,6 +5,11 @@
   "byLang": {
     "en": {
       "title": "Before you begin",
+      "summary": [
+        "This is a short memory and thinking check, offered by your clinic as part of your care.",
+        "Your answers are private and are handled by your clinic.",
+        "It is a screening, not a diagnosis."
+      ],
       "intro": "This short screening is offered by your clinic as part of your care. Your clinic decides how your information is used and is responsible for it (the data controller); this tool processes your answers on the clinic's behalf.",
       "purpose": "Why: to screen and track cognitive wellness over time and help your care team decide next steps. This is screening, not a diagnosis.",
       "dataUse": "What is collected: your answers to these questions and the short memory and thinking tasks. Legal basis: your explicit consent to process health data. Keeping, viewing, correcting, or deleting your information is handled by your clinic.",
@@ -17,6 +22,11 @@
     },
     "es": {
       "title": "Antes de empezar",
+      "summary": [
+        "Esta es una breve comprobación de memoria y pensamiento, que le ofrece su clínica como parte de su atención.",
+        "Sus respuestas son privadas y las gestiona su clínica.",
+        "Es una evaluación, no un diagnóstico."
+      ],
       "intro": "Su clínica ofrece esta breve evaluación como parte de su atención. Su clínica decide cómo se usa su información y es responsable de ella (el responsable del tratamiento); esta herramienta procesa sus respuestas en nombre de la clínica.",
       "purpose": "Para qué: para evaluar y seguir el bienestar cognitivo a lo largo del tiempo y ayudar a su equipo de atención a decidir los siguientes pasos. Esto es una evaluación, no un diagnóstico.",
       "dataUse": "Qué se recoge: sus respuestas a estas preguntas y a las breves tareas de memoria y pensamiento. Base jurídica: su consentimiento explícito para tratar datos de salud. La conservación, el acceso, la corrección o la eliminación de su información las gestiona su clínica.",
@@ -29,6 +39,11 @@
     },
     "fr": {
       "title": "Avant de commencer",
+      "summary": [
+        "Il s'agit d'un court test de mémoire et de réflexion, proposé par votre clinique dans le cadre de vos soins.",
+        "Vos réponses sont privées et gérées par votre clinique.",
+        "C'est un dépistage, pas un diagnostic."
+      ],
       "intro": "Ce court dépistage vous est proposé par votre clinique dans le cadre de vos soins. Votre clinique décide de l'utilisation de vos informations et en est responsable (le responsable du traitement) ; cet outil traite vos réponses pour le compte de la clinique.",
       "purpose": "Pourquoi : dépister et suivre le bien-être cognitif dans le temps et aider votre équipe soignante à décider des étapes suivantes. Il s'agit d'un dépistage, pas d'un diagnostic.",
       "dataUse": "Ce qui est recueilli : vos réponses à ces questions et aux courtes tâches de mémoire et de réflexion. Base légale : votre consentement explicite au traitement de données de santé. La conservation, la consultation, la correction ou la suppression de vos informations relèvent de votre clinique.",
@@ -41,6 +56,11 @@
     },
     "de": {
       "title": "Bevor Sie beginnen",
+      "summary": [
+        "Dies ist eine kurze Gedächtnis- und Denkprüfung, die Ihre Klinik im Rahmen Ihrer Versorgung anbietet.",
+        "Ihre Antworten sind privat und werden von Ihrer Klinik verwaltet.",
+        "Es ist ein Screening, keine Diagnose."
+      ],
       "intro": "Dieses kurze Screening wird von Ihrer Klinik im Rahmen Ihrer Versorgung angeboten. Ihre Klinik entscheidet über die Nutzung Ihrer Daten und ist dafür verantwortlich (der Verantwortliche); dieses Tool verarbeitet Ihre Antworten im Auftrag der Klinik.",
       "purpose": "Wozu: das kognitive Wohlbefinden über die Zeit zu erfassen und Ihrem Behandlungsteam bei den nächsten Schritten zu helfen. Dies ist ein Screening, keine Diagnose.",
       "dataUse": "Was erfasst wird: Ihre Antworten auf diese Fragen und die kurzen Gedächtnis- und Denkaufgaben. Rechtsgrundlage: Ihre ausdrückliche Einwilligung zur Verarbeitung von Gesundheitsdaten. Aufbewahrung, Einsicht, Berichtigung oder Löschung Ihrer Daten übernimmt Ihre Klinik.",

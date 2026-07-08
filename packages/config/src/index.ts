@@ -166,12 +166,16 @@ export function getConsentCopy(version: string = "0.1.0"): ConsentCopyConfig {
  */
 export interface ClinicConsentLangCopy {
   title: string;
+  /** Plain-language summary lines shown up top (Priority 5); full legal text stays in `intro`.. below. */
+  summary?: string[];
   intro: string;
   purpose: string;
   dataUse: string;
   rights: string;
   requiredLabel: string;
   secondaryLabel: string;
+  /** Optional voice-recording opt-in (Priority 1); shown only when the browser can record. */
+  audioLabel?: string;
   cookieNotice: string;
   dismiss: string;
 }

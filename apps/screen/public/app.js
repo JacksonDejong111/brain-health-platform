@@ -234,6 +234,7 @@ function render() {
   // battery (stage 2) is added after the stage-1 gate; most people rule out and finish within stage 1.
   const sl = $("stepLabel");
   if (sl) sl.textContent = t("stepOf", { n: state.i + 1, total: flowLen });
+  updateListenBtn(); // keep the read-aloud button visible/labeled for the current step
   $("backBtn").hidden = !canGoBack();
   $("backBtn").textContent = t("back");
   $("nextBtn").textContent = nextLabel(step);
@@ -242,16 +243,31 @@ function render() {
   if (step.kind === "consent") {
     const c = state.consentCopy && state.consentCopy.byLang ? state.consentCopy.byLang[getLang()] || state.consentCopy.byLang.en : null;
     if (!c) { body.innerHTML = `<p class="lead">${esc(t("introLead"))}</p>`; $("nextBtn").disabled = false; return; }
-    body.innerHTML = `
-      <h1 class="h1">${esc(c.title)}</h1>
-      <p class="lead">${esc(c.intro)}</p>
-      <p class="muted">${esc(c.purpose)}</p>
-      <p class="muted small">${esc(c.dataUse)}</p>
-      <p class="muted small">${esc(c.rights)}</p>
-      <label class="consent"><input type="checkbox" data-consent="required" ${state.consent.accepted ? "checked" : ""} /> <span>${esc(c.requiredLabel)}</span></label>
+    // Plain-language summary up top (Priority 5); the full legal detail is KEPT but moved into an expander
+    // so the screen isn't a wall of text. Audio opt-in only when offered AND the browser can record.
+    const summaryLines = Array.isArray(c.summary) ? c.summary.filter(Boolean) : [];
+    const checkboxes = `<label class="consent"><input type="checkbox" data-consent="required" ${state.consent.accepted ? "checked" : ""} /> <span>${esc(c.requiredLabel)}</span></label>
       <label class="consent consent--opt"><input type="checkbox" data-consent="secondary" ${state.consent.secondaryUse ? "checked" : ""} /> <span>${esc(c.secondaryLabel)}</span></label>`
-      // Audio opt-in only when the consent copy offers it AND this browser can actually record.
       + (c.audioLabel && canRecordAudio() ? `<label class="consent consent--opt"><input type="checkbox" data-consent="audio" ${state.consent.audioRecording ? "checked" : ""} /> <span>${esc(c.audioLabel)}</span></label>` : "");
+    body.innerHTML = summaryLines.length
+      ? `<h1 class="h1">${esc(c.title)}</h1>
+        <ul class="csummary">${summaryLines.map((s) => `<li>${esc(s)}</li>`).join("")}</ul>
+        <details class="legal">
+          <summary class="legal__toggle">${esc(t("consentDetails"))}</summary>
+          <div class="legal__body">
+            <p class="muted">${esc(c.intro)}</p>
+            <p class="muted">${esc(c.purpose)}</p>
+            <p class="muted small">${esc(c.dataUse)}</p>
+            <p class="muted small">${esc(c.rights)}</p>
+          </div>
+        </details>
+        ${checkboxes}`
+      : `<h1 class="h1">${esc(c.title)}</h1>
+        <p class="lead">${esc(c.intro)}</p>
+        <p class="muted">${esc(c.purpose)}</p>
+        <p class="muted small">${esc(c.dataUse)}</p>
+        <p class="muted small">${esc(c.rights)}</p>
+        ${checkboxes}`;
     $("nextBtn").disabled = !state.consent.accepted;
     return;
   }
@@ -785,6 +801,57 @@ async function finishRecordTranscribe() {
   rtState = "idle"; updateRecordUI();
 }
 
+// ---- Read-aloud (Priority 6): text-to-speech for the current step's instructions + choices, for
+// low-vision / low-literacy / cognitively-impaired users. Uses the browser's speechSynthesis, which is
+// widely supported (Chrome, Edge, Safari, Firefox) — unlike speech RECOGNITION. Toggles play/stop; the
+// button hides itself where TTS isn't available. Never touches scoring — it's a reading aid only. ----
+const canReadAloud = () =>
+  typeof window !== "undefined" && "speechSynthesis" in window && typeof window.SpeechSynthesisUtterance !== "undefined";
+let readingAloud = false;
+function collectReadable() {
+  const body = $("stepBody");
+  if (!body) return "";
+  const parts = [];
+  body.querySelectorAll("h1, .lead, .csummary li, .muted, .gitem__q, .fld__l, .opt, .pair, .consent > span").forEach((el) => {
+    if (el.closest(".legal__body")) return; // skip the collapsed full-legal wall of text
+    const txt = (el.textContent || "").replace(/\s+/g, " ").trim();
+    if (txt) parts.push(txt);
+  });
+  return parts.join(". ");
+}
+function updateListenBtn() {
+  const btn = $("listenBtn");
+  if (!btn) return;
+  btn.hidden = !canReadAloud();
+  btn.classList.toggle("listenbtn--on", readingAloud);
+  const key = readingAloud ? "listenStop" : "listen";
+  btn.setAttribute("aria-label", t(key));
+  const lbl = $("listenLbl");
+  if (lbl) lbl.textContent = t(key);
+}
+function stopReadAloud() {
+  if (canReadAloud()) { try { window.speechSynthesis.cancel(); } catch { /* ignore */ } }
+  readingAloud = false;
+  updateListenBtn();
+}
+function readAloudToggle() {
+  if (!canReadAloud()) return;
+  if (readingAloud || window.speechSynthesis.speaking) { stopReadAloud(); return; }
+  const text = collectReadable();
+  if (!text) return;
+  const u = new window.SpeechSynthesisUtterance(text);
+  u.lang = VOICE_LANG[getLang()] || "en-US";
+  u.rate = 0.95; // a touch slower, easier to follow
+  u.onend = () => { readingAloud = false; updateListenBtn(); };
+  u.onerror = () => { readingAloud = false; updateListenBtn(); };
+  try {
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(u);
+    readingAloud = true;
+    updateListenBtn();
+  } catch { readingAloud = false; updateListenBtn(); }
+}
+
 // ---- Timed category fluency ----
 function renderFluency(body) {
   if (state.fluencyDone) {
@@ -1079,6 +1146,7 @@ function next() {
   if (navLock) return;
   navLock = true;
   setTimeout(() => { navLock = false; }, 300);
+  stopReadAloud(); // don't carry a read-aloud into the next step
   captureCurrent();
   const step = STEPS[state.i];
   if (step.kind === "fwtImmediate") state.encodeEndAt = Date.now(); // encoding confirmed -> the delay starts now
@@ -1099,6 +1167,7 @@ function next() {
 }
 function back() {
   if (!canGoBack()) return; // forward-only across the memory/timed tasks (keyboard-path guard)
+  stopReadAloud();
   captureCurrent();
   state.i--;
   render();
@@ -1106,6 +1175,7 @@ function back() {
 }
 $("nextBtn").addEventListener("click", next);
 $("backBtn").addEventListener("click", back);
+$("listenBtn").addEventListener("click", readAloudToggle);
 
 // The submission / stage-1-preview body: structured answers, the safety yes/no mapped to booleans,
 // and consent. Shared so the preview and the final submit score identical inputs.
