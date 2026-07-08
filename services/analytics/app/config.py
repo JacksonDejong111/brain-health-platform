@@ -11,8 +11,20 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-# services/analytics/app/config.py -> repo root is three parents up.
-_REPO_ROOT = Path(__file__).resolve().parents[3]
+def _find_repo_root() -> Path:
+    """Find the repo root (the dir containing packages/config/src) by walking UP from this file.
+    Robust to layout: in the monorepo it's a few parents up; in the transcription-only Docker image
+    (which ships just `app/`, not packages/config) it won't be found -> we fall back to the filesystem
+    root so IMPORT never crashes. The lazy loaders below only fail if actually CALLED, and the
+    /transcribe endpoint never calls them."""
+    here = Path(__file__).resolve()
+    for parent in here.parents:
+        if (parent / "packages" / "config" / "src").is_dir():
+            return parent
+    return here.parents[-1]
+
+
+_REPO_ROOT = _find_repo_root()
 _CONFIG_DIR = _REPO_ROOT / "packages" / "config" / "src"
 
 
