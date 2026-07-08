@@ -114,12 +114,21 @@ export interface QuestionnaireResult {
   preTestProb: number;
   postTestProb: number;
   testPositive: boolean;
-  /** Dubois FWT readout. */
+  /**
+   * Dubois FWT readout — FCSRT-style DISCRIMINATING features, not just "words correct" (Priority 2).
+   * Each is a separate derived value the clinician sees and that can feed the fusion model once
+   * calibrated LRs exist (folding them into the tier needs sign-off, like the other supplementary
+   * signals). Interpretation of each (which direction is AD-typical) is a calibration/clinical matter.
+   */
   memory: {
     encoding: number; // immediate cued recall correct (0-5) — was it learned?
-    freeRecall: number; // delayed free recall (0-5)
+    freeRecall: number; // delayed FREE recall (0-5), before any cue
     totalRecall: number; // delayed free + cued recovery (0-5) — drives the tier
-    cuedRecovery: number; // words missed freely but recovered by the category cue
+    cuedRecovery: number; // words missed freely but recovered by the category CUE (= the cued-recall count)
+    cueingBenefit: number; // cued minus free (= cuedRecovery); large benefit + poor free recall is the retrieval signature
+    cueingIndex: number | null; // ISC = cuedRecovery / (words missed freely); high = cue rescues, low = it doesn't. Null if nothing missed freely.
+    intrusions: number; // words produced (free or cued) that were NEVER on the list — a specific error type
+    recognitionMinusRecall: number | null; // recall-vs-recognition gap = recognition hits - totalRecall. Null if no recognition trial.
     max: number;
     pattern: "intact" | "retrieval" | "storage";
   };
@@ -730,6 +739,23 @@ export function scoreQuestionnaire(
   const pattern: "intact" | "retrieval" | "storage" =
     freeRecall >= FREE_RECALL_INTACT_AT_LEAST ? "intact" : totalRecall >= FREE_RECALL_INTACT_AT_LEAST ? "retrieval" : "storage";
 
+  // ---- FCSRT-style discriminating features (Priority 2). Derived from the same paradigm; each is a
+  // separate feature the clinician sees + a candidate fusion input (folding needs calibrated LRs). ----
+  const cueingBenefit = cuedRecovery; // "cued minus free"
+  // Index of Sensitivity to Cueing: of the words missed on free recall, the fraction the cue rescued.
+  // High -> a retrieval problem the cue fixes; low -> the cue doesn't help (more storage-like). Null when
+  // nothing was missed freely (the index is undefined then).
+  const missedFreely = target.length - freeRecall;
+  const cueingIndex = missedFreely > 0 ? Math.round((cuedRecovery / missedFreely) * 100) / 100 : null;
+  // Intrusions: words the patient produced (free OR cued recall) that were NEVER on the list — a specific
+  // error type, not just a low score. Counted once per distinct non-list word (matching uses the same
+  // config-driven fuzzy tolerance, so a mis-spelled list word is NOT flagged as an intrusion).
+  const isTargetWord = (w: string) => target.some((t) => fuzzyMatch(w, t));
+  const intrusionSet = new Set<string>();
+  for (const e of freeEntries) if (e && !isTargetWord(e)) intrusionSet.add(e);
+  for (const c of cued) if (c && !isTargetWord(c)) intrusionSet.add(c);
+  const intrusions = intrusionSet.size;
+
   // ---- Memory recognition trial (brief v3) ----
   // Targets = this form's words; distractors = the next form's words (semantically-matched foils).
   let recognition: NonNullable<QuestionnaireResult["domains"]["memory"]["recognition"]> | null = null;
@@ -745,6 +771,9 @@ export function scoreQuestionnaire(
   // recognition rescues -> retrieval (non-AD); recognition stays impaired -> storage (AD-specific).
   const fusionPattern: "storage" | "retrieval" | null =
     testPositive && recognition ? (recognition.preserved ? "retrieval" : "storage") : null;
+  // Recall-vs-recognition gap (Priority 2): words RECOGNIZED that weren't RECALLED (hits - totalRecall).
+  // Null when no recognition trial ran. Which direction is AD-typical is a calibration/sign-off matter.
+  const recognitionMinusRecall = recognition ? recognition.hits - totalRecall : null;
 
   const eduYears = typeof answers.educationYears === "number" ? answers.educationYears : null;
 
@@ -840,7 +869,7 @@ export function scoreQuestionnaire(
     preTestProb: post.preTestProb,
     postTestProb: post.postTestProb,
     testPositive,
-    memory: { encoding, freeRecall, totalRecall, cuedRecovery, max: target.length, pattern },
+    memory: { encoding, freeRecall, totalRecall, cuedRecovery, cueingBenefit, cueingIndex, intrusions, recognitionMinusRecall, max: target.length, pattern },
     fluency,
     mood: { phq2, positive: moodPositive },
     safety,

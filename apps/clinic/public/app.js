@@ -1343,7 +1343,15 @@ function analysisCards(s) {
   if (mem) {
     const patternKey = { intact: "memIntact", retrieval: "memRetrieval", storage: "memStorage" }[mem.pattern];
     const enc = typeof mem.encoding === "number" ? ` · ${esc(t("detMemEncoded", { n: mem.encoding }))}` : "";
-    tiles.push(`<div class="dstat"><div class="microlabel">${esc(t("detMemory"))}</div><div class="dstat__v"><span data-count="${mem.totalRecall}">0</span>/${mem.max}</div><div class="dstat__h">${esc(t(patternKey))} · ${esc(t("detMemFree", { n: mem.freeRecall }))}${enc}</div></div>`);
+    // FCSRT-style discriminating features (Priority 2) — a compact sub-line; guarded so pre-P2 screenings
+    // (without the new fields) still render.
+    const fparts = [];
+    if (typeof mem.cuedRecovery === "number") fparts.push(t("detMemCued", { n: mem.cuedRecovery }));
+    if (typeof mem.cueingIndex === "number") fparts.push(t("detMemCueIdx", { n: mem.cueingIndex }));
+    if (typeof mem.intrusions === "number") fparts.push(t("detMemIntr", { n: mem.intrusions }));
+    if (typeof mem.recognitionMinusRecall === "number") fparts.push(t("detMemRecogGap", { n: mem.recognitionMinusRecall }));
+    const fcsrt = fparts.length ? `<div class="dstat__h dstat__fcsrt">${esc(fparts.join(" · "))}</div>` : "";
+    tiles.push(`<div class="dstat"><div class="microlabel">${esc(t("detMemory"))}</div><div class="dstat__v"><span data-count="${mem.totalRecall}">0</span>/${mem.max}</div><div class="dstat__h">${esc(t(patternKey))} · ${esc(t("detMemFree", { n: mem.freeRecall }))}${enc}</div>${fcsrt}</div>`);
   } else if (r.recall) {
     // Backward compatibility with screenings scored before the Five-Word Test.
     tiles.push(`<div class="dstat"><div class="microlabel">${esc(t("detRecall"))}</div><div class="dstat__v"><span data-count="${r.recall.correct}">0</span>/${r.recall.total}</div><div class="dstat__h">${esc(t("detRecallHint"))}</div></div>`);

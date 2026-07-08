@@ -291,6 +291,7 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .dstat__v { font: 600 22px var(--mono); color: var(--text); margin-top: 9px; }
 .dstat__l { font: 600 13px var(--sans); color: var(--text); margin-top: 6px; }
 .dstat__h { font: 400 12px var(--sans); color: var(--text-faint); margin-top: 1px; }
+.dstat__fcsrt { margin-top: 3px; } /* FCSRT feature sub-line under the memory tile */
 
 /* Patient timeline page: trend sparklines + visit chips */
 .trends { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; }

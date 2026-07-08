@@ -656,4 +656,31 @@ describe("clinical product — register patient, screen by link, review analysis
     expect(noop.statusCode).toBe(200);
     expect(noop.json()).toMatchObject({ text: "" });
   });
+
+  it("computes FCSRT-style memory features: free/cued/cueing/intrusions/recognition gap (Priority 2)", async () => {
+    const h = clinician("clinician-001");
+    const reg = await app.inject({ method: "POST", url: "/clinic/screenings", headers: h, payload: { patientLabel: "FCSRT One", patientDob: "1945-01-01" } });
+    const { token, patientId } = reg.json();
+    const w = (await app.inject({ method: "GET", url: `/screening/${token}` })).json().words.en;
+    await app.inject({
+      method: "POST", url: `/screening/${token}`,
+      payload: {
+        educationYears: 12,
+        immediateCued: w, // encoded all 5
+        freeRecall: [w[0], w[1], "zzzzzz"], // 2 targets recalled freely + 1 intrusion (never on the list)
+        delayedCued: ["", "", w[2], "", ""], // the category cue rescues the 3rd word
+        recognition: [w[0], w[1], w[2], w[3]], // recognized 4 of the 5 targets
+        consent: { accepted: true }, lang: "en",
+      },
+    });
+    const detail = (await app.inject({ method: "GET", url: `/clinic/patients/${patientId}`, headers: h })).json();
+    const m = detail.screenings.find((s: { status: string }) => s.status === "completed").result.memory;
+    expect(m.freeRecall).toBe(2);
+    expect(m.totalRecall).toBe(3);
+    expect(m.cuedRecovery).toBe(1); // cued recall (words rescued by the cue)
+    expect(m.cueingBenefit).toBe(1); // cued minus free
+    expect(m.cueingIndex).toBeCloseTo(0.33, 2); // 1 of the 3 missed-freely words rescued
+    expect(m.intrusions).toBe(1); // "zzzzzz"
+    expect(m.recognitionMinusRecall).toBe(1); // recognized 4, recalled 3
+  });
 });
