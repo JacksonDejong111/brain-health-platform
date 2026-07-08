@@ -19,6 +19,12 @@ phase0 = [
     "numpy>=1.26",
     "scikit-learn>=1.4",
 ]
+# Self-hosted speech-to-text (Priority 1): faster-whisper for the in-house /transcribe endpoint.
+# Heavy (ctranslate2 + PyAV, which bundles ffmpeg), so it's opt-in; the deployed transcription service
+# installs it (see services/analytics/Dockerfile). Local dev + the rest of the service run without it.
+stt = [
+    "faster-whisper>=1.0",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

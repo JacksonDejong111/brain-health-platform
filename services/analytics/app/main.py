@@ -8,11 +8,13 @@ call; wrapping it in the job queue (pg-boss) is a later step.
 """
 from __future__ import annotations
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 
 from pydantic import BaseModel
 
 from . import detection, speech
+from .transcribe import transcribe_audio
 from .config import load_detection_config
 from .models import (
     BaselineRequest,
@@ -46,6 +48,21 @@ class SpeechResponse(BaseModel):
     lr_speech: float | None = None
     acoustic: bool = False
     validated: bool = False
+
+
+@app.post("/transcribe")
+async def transcribe(request: Request, lang: str = "en") -> JSONResponse:
+    """Self-hosted speech-to-text for cross-browser voice INPUT (Priority 1). Accepts a raw
+    audio clip (the browser's recording) as the request body and returns {"text": ...}. The
+    transcript is fed to the SAME deterministic scorer as typed text — STT is an input method,
+    never a decision-maker. Best-effort: on any error (model missing, decode failure) it returns
+    an empty transcript with 200 so the client falls back to typing rather than seeing an error."""
+    data = await request.body()
+    try:
+        text = transcribe_audio(data, language=lang)
+        return JSONResponse({"text": text})
+    except Exception as exc:  # noqa: BLE001 — never 500 the caller; voice is best-effort
+        return JSONResponse({"text": "", "error": str(exc)[:200]}, status_code=200)
 
 
 @app.post("/speech/analyze", response_model=SpeechResponse)

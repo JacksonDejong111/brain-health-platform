@@ -2042,6 +2042,37 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         }
       },
     );
+
+    // Cross-browser voice INPUT (Priority 1): transcribe a recorded clip via the SELF-HOSTED Whisper in
+    // the analytics service, for browsers whose Web Speech API doesn't work (Edge/Firefox). The transcript
+    // feeds the SAME deterministic scorer as typed text — STT is an input method, never a decision-maker.
+    // Best-effort: returns { text:"" } (never errors) if analytics isn't reachable, so the client falls
+    // back to typing. Optionally ALSO stores the clip (?store=1) when the audio-storage opt-in was given.
+    app.post<{ Params: { token: string }; Querystring: { task?: string; lang?: string; store?: string } }>(
+      "/screening/:token/transcribe",
+      { bodyLimit: 8 * 1024 * 1024 },
+      async (request, reply) => {
+        const row = await clinicStore.getByToken(request.params.token);
+        if (!row) return reply.code(404).send({ error: "not_found" });
+        const buf = request.body as Buffer | undefined;
+        if (!Buffer.isBuffer(buf) || buf.length === 0) return reply.code(400).send({ error: "no_audio" });
+        const contentType = String(request.headers["content-type"] || "audio/webm");
+        // Optionally keep the clip too (audio-storage opt-in) — same private bucket as /audio.
+        if (String(request.query.store) === "1") {
+          const cfg = { url: process.env.SUPABASE_URL, serviceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY, bucket: process.env.SCREENING_AUDIO_BUCKET };
+          if (audioStoreConfigured(cfg)) {
+            try { await uploadScreeningAudio(cfg, row.token, String(request.query.task || ""), contentType, buf, Date.now()); } catch { /* best-effort */ }
+          }
+        }
+        if (!speechAnalytics) return reply.code(200).send({ text: "" }); // transcription not wired
+        try {
+          const text = await speechAnalytics.transcribe(buf, contentType, String(request.query.lang || "en"));
+          return reply.code(200).send({ text });
+        } catch {
+          return reply.code(200).send({ text: "" }); // best-effort: client falls back to typing
+        }
+      },
+    );
   }
 
   if (clientDir) registerStaticClient(app, clientDir, "/app");

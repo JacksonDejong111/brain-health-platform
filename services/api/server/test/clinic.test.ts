@@ -632,4 +632,28 @@ describe("clinical product — register patient, screen by link, review analysis
     expect(ok.statusCode).toBe(200);
     expect(ok.json()).toMatchObject({ ok: true, stored: false });
   });
+
+  it("transcribes recorded audio via the analytics client (cross-browser voice); graceful no-op without it", async () => {
+    // A fresh app WITH a fake in-house transcription client, on the same db.
+    const fakeAnalytics = { analyze: async () => ({ qualityStatus: "valid" }), transcribe: async () => "apple table river" };
+    const app2 = buildApp({ store: new PgScreeningStore(db), db, clinicStore: new PgClinicRepo(db), speechAnalytics: fakeAnalytics });
+    try {
+      const reg = await app2.inject({ method: "POST", url: "/clinic/screenings", headers: clinician("clinician-001"), payload: { patientLabel: "Tx One", patientDob: "1950-01-01" } });
+      const { token } = reg.json();
+      // Unknown token -> 404.
+      expect((await app2.inject({ method: "POST", url: "/screening/nope/transcribe?lang=en", headers: { "content-type": "audio/webm" }, payload: Buffer.from("x") })).statusCode).toBe(404);
+      // Valid token -> the transcript from the (self-hosted) analytics client.
+      const tx = await app2.inject({ method: "POST", url: `/screening/${token}/transcribe?task=free_recall&lang=en`, headers: { "content-type": "audio/webm" }, payload: Buffer.from("fake-audio") });
+      expect(tx.statusCode).toBe(200);
+      expect(tx.json()).toMatchObject({ text: "apple table river" });
+    } finally {
+      await app2.close();
+    }
+
+    // On the shared app (no analytics wired) it's a graceful no-op that never errors the screening.
+    const reg = await app.inject({ method: "POST", url: "/clinic/screenings", headers: clinician("clinician-001"), payload: { patientLabel: "Tx Two", patientDob: "1950-01-01" } });
+    const noop = await app.inject({ method: "POST", url: `/screening/${reg.json().token}/transcribe?lang=en`, headers: { "content-type": "audio/webm" }, payload: Buffer.from("fake-audio") });
+    expect(noop.statusCode).toBe(200);
+    expect(noop.json()).toMatchObject({ text: "" });
+  });
 });

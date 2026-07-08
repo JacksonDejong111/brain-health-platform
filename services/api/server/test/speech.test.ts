@@ -16,6 +16,9 @@ const fakeSpeech: SpeechAnalyticsClient = {
   async analyze() {
     return { qualityStatus: "valid", speechPositive: true, lrSpeech: 3.0 };
   },
+  async transcribe() {
+    return "the quick brown fox";
+  },
 };
 
 const exampleA = {

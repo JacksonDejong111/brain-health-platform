@@ -616,20 +616,37 @@ const voiceBtnHtml = () =>
       ? `<div class="microw"><span class="michint">${esc(t("voiceUnavailable"))}</span></div>`
       : `<div class="microw"><button type="button" class="micbtn" data-voice aria-label="${esc(t("voiceSpeak"))}" title="${esc(t("voiceSpeak"))}"><svg viewBox="0 0 24 24" class="micbtn__ico" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0"/><path d="M12 17v4"/></svg></button></div>`;
 
-// PROMINENT voice-first control (Priority 1): voice is the PRIMARY input for the spoken tasks — a large
-// labelled mic up top with typing as the visible fallback below. Degrades gracefully: browsers without
-// speech recognition (or after it fails) just get a "type your answers" hint, and the typed input stays
-// fully usable. Reuses the .microw/.micbtn hooks so voiceFailed() swaps in the hint the same way.
-const voicePromptHtml = () =>
-  !voiceSupported()
-    ? `<p class="voicetype">${esc(t("voiceTypeHint"))}</p>`
-    : voiceUnavailable
-      ? `<div class="microw"><span class="michint">${esc(t("voiceUnavailable"))}</span></div>`
-      : `<div class="voicelead">
-          <div class="microw"><button type="button" class="micbtn micbtn--lg" data-voice aria-label="${esc(t("voiceSpeak"))}" title="${esc(t("voiceSpeak"))}"><svg viewBox="0 0 24 24" class="micbtn__ico" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0"/><path d="M12 17v4"/></svg></button></div>
-          <span class="voicelead__txt">${esc(t("voicePrimary"))}</span>
-          <span class="voicelead__or">${esc(t("voiceOrType"))}</span>
-        </div>`;
+// PROMINENT voice-first control (Priority 1). Three modes so voice works ACROSS browsers, not just Chrome:
+//   "speech"  — live Web Speech dictation (Chrome, iOS Safari): words appear as you talk.
+//   "record"  — record-and-transcribe (Edge, Firefox — where Web Speech is broken): tap to record, tap
+//               again, and the clip is transcribed by our OWN self-hosted Whisper -> text.
+//   "none"    — no mic at all -> just type.
+// The typed input below always stays usable, and any failure degrades to typing.
+const MIC_SVG = `<svg viewBox="0 0 24 24" class="micbtn__ico" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0"/><path d="M12 17v4"/></svg>`;
+function voiceMode() {
+  if (voiceSupported() && !voiceUnavailable) return "speech";
+  if (canRecordAudio() && !recordUnavailable) return "record";
+  return "none";
+}
+function rtStatusText() {
+  return rtState === "recording" ? t("voiceRecording") : rtState === "transcribing" ? t("voiceTranscribing") : t("voiceRecordHint");
+}
+function voicePromptHtml() {
+  const mode = voiceMode();
+  if (mode === "none") return `<p class="voicetype">${esc(t("voiceTypeHint"))}</p>`;
+  if (mode === "record") {
+    return `<div class="voicelead">
+      <div class="microw"><button type="button" class="micbtn micbtn--lg${rtState === "recording" ? " micbtn--on" : ""}" data-record aria-label="${esc(t("voiceRecord"))}" ${rtState === "transcribing" ? "disabled" : ""}>${MIC_SVG}</button></div>
+      <span class="voicelead__txt" id="rtStatus">${esc(rtStatusText())}</span>
+      <span class="voicelead__or">${esc(t("voiceOrType"))}</span>
+    </div>`;
+  }
+  return `<div class="voicelead">
+    <div class="microw"><button type="button" class="micbtn micbtn--lg" data-voice aria-label="${esc(t("voiceSpeak"))}" title="${esc(t("voiceSpeak"))}">${MIC_SVG}</button></div>
+    <span class="voicelead__txt">${esc(t("voicePrimary"))}</span>
+    <span class="voicelead__or">${esc(t("voiceOrType"))}</span>
+  </div>`;
+}
 
 // ---- Consented audio capture (Priority 1). Records the patient's SPEECH during the spoken tasks and
 // uploads it for future speech analysis (we do NOT analyze it now). Gated on the explicit audio opt-in.
@@ -639,6 +656,8 @@ const voicePromptHtml = () =>
 const canRecordAudio = () =>
   typeof window !== "undefined" && typeof window.MediaRecorder !== "undefined" && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
 let audioRec = null, audioStream = null, audioChunks = [], audioTask = null, audioWanted = false;
+// Record-and-transcribe fallback state (the "record" voice mode for Edge/Firefox).
+let rtRec = null, rtStream = null, rtChunks = [], rtState = "idle", recordUnavailable = false;
 const TASK_AUDIO_LABEL = { fwtFree: "free_recall", fwtCued: "cued_recall", fwtImmediate: "immediate_recall", fluency: "fluency" };
 const currentTaskLabel = () => TASK_AUDIO_LABEL[(STEPS[state.i] && STEPS[state.i].kind) || ""] || null;
 function releaseAudio() {
@@ -680,6 +699,66 @@ function uploadAudio() {
       method: "POST", headers: { "content-type": blob.type }, body: blob,
     }).catch(() => {});
   } catch { /* ignore */ }
+}
+
+// ---- Record-and-transcribe (the cross-browser voice fallback). Where Web Speech is broken (Edge) or
+// absent (Firefox), the patient taps to record, taps again, and the clip is transcribed by our OWN
+// self-hosted Whisper -> text into the field. The transcript feeds the SAME deterministic scorer as
+// typing, so it's just an input method. Best-effort: any failure drops back to typing. ----
+function releaseRt() {
+  if (rtStream) { try { rtStream.getTracks().forEach((tr) => tr.stop()); } catch { /* ignore */ } rtStream = null; }
+  rtRec = null;
+}
+function updateRecordUI() {
+  const btn = $("stepBody") && $("stepBody").querySelector("[data-record]");
+  if (btn) { btn.classList.toggle("micbtn--on", rtState === "recording"); btn.disabled = rtState === "transcribing"; }
+  const status = $("rtStatus");
+  if (status) status.textContent = rtStatusText();
+}
+function startRecordTranscribe() {
+  if (rtState !== "idle" || !canRecordAudio()) return;
+  navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
+    if (rtState !== "idle") { stream.getTracks().forEach((tr) => tr.stop()); return; }
+    rtStream = stream; rtChunks = [];
+    try {
+      const rec = new MediaRecorder(stream);
+      rec.ondataavailable = (e) => { if (e.data && e.data.size) rtChunks.push(e.data); };
+      rec.onstop = () => void finishRecordTranscribe();
+      rtRec = rec; rec.start();
+      rtState = "recording";
+      updateRecordUI();
+    } catch { releaseRt(); rtState = "idle"; updateRecordUI(); }
+  }).catch(() => { recordUnavailable = true; rtState = "idle"; render(); }); // mic denied -> fall back to typing
+}
+function stopRecordTranscribe() {
+  if (rtState !== "recording") return;
+  if (rtRec && rtRec.state !== "inactive") { try { rtRec.stop(); } catch { void finishRecordTranscribe(); } }
+  else void finishRecordTranscribe();
+}
+function cancelRecordTranscribe() {
+  if (rtState === "idle") return;
+  if (rtRec && rtRec.state !== "inactive") { try { rtRec.onstop = null; rtRec.stop(); } catch { /* ignore */ } }
+  releaseRt();
+  rtChunks = [];
+  rtState = "idle";
+}
+async function finishRecordTranscribe() {
+  const chunks = rtChunks; rtChunks = [];
+  releaseRt();
+  const field = activeField();
+  rtState = "transcribing"; updateRecordUI();
+  try {
+    const blob = new Blob(chunks, { type: (chunks[0] && chunks[0].type) || "audio/webm" });
+    if (blob.size >= 800 && token) {
+      const store = state.consent.audioRecording ? "1" : "0"; // also keep the clip if the storage opt-in was given
+      const url = `/screening/${encodeURIComponent(token)}/transcribe?task=${encodeURIComponent(currentTaskLabel() || "")}&lang=${encodeURIComponent(getLang())}&store=${store}`;
+      const res = await fetch(url, { method: "POST", headers: { "content-type": blob.type }, body: blob });
+      const j = res.ok ? await res.json().catch(() => ({})) : {};
+      const text = j && typeof j.text === "string" ? j.text : "";
+      if (text && field) insertVoiceText(field, text);
+    }
+  } catch { /* best-effort: fall back to typing */ }
+  rtState = "idle"; updateRecordUI();
 }
 
 // ---- Timed category fluency ----
@@ -795,6 +874,7 @@ function renderSpeed(body) {
 // Capture text inputs (number, the three FWT recall steps, fluency) before navigating or re-rendering.
 function captureCurrent() {
   stopVoice(); // never leave a live mic running across steps
+  cancelRecordTranscribe(); // discard any in-progress record-and-transcribe when leaving a step
   const step = STEPS[state.i];
   if (step.kind === "group") {
     // Grouped picks/toggles capture live; only the number sub-inputs need grabbing before we navigate.
@@ -874,6 +954,13 @@ $("stepBody").addEventListener("click", (e) => {
     if (startVoice()) vb.classList.add("micbtn--on");
     return;
   }
+  // Record-and-transcribe mode (Edge/Firefox): first tap records, second tap stops -> transcribe.
+  const rb = e.target.closest("[data-record]");
+  if (rb) {
+    if (rtState === "recording") stopRecordTranscribe();
+    else if (rtState === "idle") startRecordTranscribe();
+    return;
+  }
   const tn = e.target.closest("[data-trail]");
   if (tn && !state.trailDone) {
     handleTrailTap(tn.getAttribute("data-trail"));
@@ -911,7 +998,7 @@ $("stepBody").addEventListener("click", (e) => {
 // Voice: remember the last text field focused (so the mic targets it), and keep the mic button from
 // stealing the cursor from that field when it's tapped.
 $("stepBody").addEventListener("focusin", (e) => { if (isTextField(e.target)) lastField = e.target; });
-$("stepBody").addEventListener("pointerdown", (e) => { if (e.target.closest("[data-voice]")) e.preventDefault(); });
+$("stepBody").addEventListener("pointerdown", (e) => { if (e.target.closest("[data-voice],[data-record]")) e.preventDefault(); });
 
 // Live-capture a grouped number sub-input as it's typed, so a REQUIRED one (e.g. education) can enable
 // Continue without a re-render (a re-render would drop the caret mid-typing).
