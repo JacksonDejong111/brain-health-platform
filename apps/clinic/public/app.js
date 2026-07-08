@@ -1232,7 +1232,8 @@ async function ensureAd8Content() {
   if (ad8Content) return ad8Content;
   try {
     const res = await api("/instruments");
-    if (res.ok) { const j = await res.json(); ad8Content = j.ad8 || null; }
+    // GET /instruments returns { instruments: { ad8: {...}, ... } } — read the ad8 entry under that.
+    if (res.ok) { const j = await res.json(); ad8Content = (j.instruments && j.instruments.ad8) || null; }
   } catch { /* ignore */ }
   return ad8Content;
 }
