@@ -20,6 +20,7 @@ RUN python -c "import os;from faster_whisper import WhisperModel;WhisperModel(os
 
 COPY app ./app
 
-# Railway injects $PORT; bind it (default 8000 for local `docker run`).
+# Bind $PORT on :: (IPv6, dual-stack) — Railway PRIVATE networking is IPv6, so 0.0.0.0 alone
+# wouldn't be reachable from the API. `::` also accepts IPv4, so local `docker run` still works.
 ENV PORT=8000
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
+CMD ["sh", "-c", "uvicorn app.main:app --host :: --port ${PORT:-8000}"]

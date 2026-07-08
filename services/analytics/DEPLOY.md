@@ -15,20 +15,26 @@ deploy this directory as a **second Railway service**. Patient voice never leave
    - Lighter option: set env `WHISPER_MODEL=tiny` (~0.4 GB, less accurate). `base` is the default.
 4. Deploy. The first build downloads + bakes the model into the image (a few minutes).
 
-## 2. Point the API at it
+## 2. Point the API at it (private networking)
 
-On the **Node API** service, set:
+The transcription service has no auth of its own, so keep it **private** and reach it over Railway's
+internal network. Its private address is `<service-name>.railway.internal`.
 
-```
-ANALYTICS_URL = http://<analytics-service-name>.railway.internal:8000
-```
+1. **Name it clearly.** Rename this service to `analytics` (its private domain becomes
+   `analytics.railway.internal`) so it doesn't clash with the API service.
+2. **Pin the port.** On this service → **Variables**, add `PORT=8000`. The container binds `::` on that
+   port (IPv6, which Railway private networking requires; it also accepts IPv4).
+3. **Confirm the private domain** under this service → **Settings → Networking → Private Networking**.
+4. On the **Node API** service → **Variables**, set:
 
-- Use Railway **private networking** (`*.railway.internal`) so the transcription service is never exposed
-  publicly — it has no auth of its own; only the API should call it.
-- The port is the one the analytics service listens on (Railway's `$PORT`; the container defaults to 8000).
-  Check the analytics service's networking tab for the exact internal address/port.
+   ```
+   ANALYTICS_URL = http://analytics.railway.internal:8000
+   ```
 
-Redeploy the API. That's it — the screening's record-and-transcribe fallback now works in Edge/Firefox.
+5. **Redeploy the API.**
+
+That's it — the screening's record-and-transcribe fallback now works in Edge/Firefox. (No public domain is
+needed on the analytics service; leave it private.)
 
 ## Notes
 
