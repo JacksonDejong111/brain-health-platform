@@ -39,6 +39,7 @@ const state = {
   recognitionByLang: {}, // targets + distractors, shuffled per language (memory recognition trial)
   speedSpec: null, // { symbols, key, timeLimitSeconds } — SDMT-style processing-speed task
   trailSpec: null, // { width, height, a:{targets,order}, b:{targets,order} } — Trail Making Test layout
+  clockSpec: null, // { h, m } — clock-drawing target time (varies per screening)
   answers: {
     conditions: [],
     immediateCued: ["", "", "", "", ""],
@@ -365,7 +366,10 @@ function render() {
     return;
   }
   if (step.kind === "clock") {
-    body.innerHTML = head(step) + `<p class="lead">${esc(t("clockLead"))}</p>
+    // The target time varies per screening (anti-practice); the server sends it in the spec.
+    const ct = state.clockSpec && typeof state.clockSpec.h === "number" ? state.clockSpec : { h: 11, m: 10 };
+    const clockTimeStr = `${ct.h}:${String(ct.m).padStart(2, "0")}`;
+    body.innerHTML = head(step) + `<p class="lead">${esc(t("clockLead", { time: clockTimeStr }))}</p>
       <div class="clockwrap"><canvas id="clockCanvas" class="clockcanvas" width="300" height="300" role="img" aria-label="${esc(t("clockTitle"))}"></canvas></div>
       <button type="button" id="clockClear" class="opt opt--none">${esc(t("clockClear"))}</button>
       <p class="muted small">${esc(t("clockHint"))}</p>`;
@@ -1323,6 +1327,7 @@ async function init() {
     state.recognitionByLang = data.recognitionOptions && typeof data.recognitionOptions === "object" ? data.recognitionOptions : {};
     state.speedSpec = data.speed && typeof data.speed === "object" ? data.speed : null;
     state.trailSpec = data.trail && typeof data.trail === "object" ? data.trail : null;
+    state.clockSpec = data.clock && typeof data.clock === "object" ? data.clock : null;
     // Which rule-based safety items to render (self-harm off until sign-off); drop the gated-off steps.
     state.safetyItems = data.safetyItems && typeof data.safetyItems === "object" ? data.safetyItems : { acuteOnset: true, driving: true, selfHarm: false };
     STEPS = STEPS.filter((s) => !s.gated || state.safetyItems[s.gated]);

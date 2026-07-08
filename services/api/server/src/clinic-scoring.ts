@@ -227,6 +227,9 @@ export interface QuestionnaireResult {
        * deferred vision model; these stroke features are captured for it.
        */
       fusionOutcome: "pos" | "neg" | null;
+      /** The target time the patient was asked to draw (varies per session; captured for the future
+       *  vision-model scorer to grade the drawn hands against). */
+      targetTime?: { h: number; m: number };
     } | null;
     /** Processing speed (SDMT-style symbol matching). Null when not administered. */
     processingSpeed: {
@@ -451,6 +454,14 @@ export function trailSpecForToken(token: string): {
     a: { targets: trailLayout(orderA, (seed ^ 0x0a0a0a0a) >>> 0, width, height), order: orderA },
     b: { targets: trailLayout(orderB, (seed ^ 0x0b0b0b0b) >>> 0, width, height), order: orderB },
   };
+}
+
+/** The clock-drawing TARGET TIME for a screening — chosen from config by the token so the task VARIES
+ *  across sessions (anti-practice), and GET + scoring derive the same value with no extra storage. */
+export function clockTimeForToken(token: string): { h: number; m: number } {
+  const times = FWT.clock.target_times && FWT.clock.target_times.length ? FWT.clock.target_times : [[11, 10]];
+  const pick = times[((seedFor(token) ^ 0x0c10c10c) >>> 0) % times.length] ?? [11, 10];
+  return { h: pick[0] ?? 11, m: pick[1] ?? 10 };
 }
 
 /** Case- and accent-insensitive normalization so "rio" matches "río", "kuche" matches "Küche", etc. */
@@ -808,6 +819,7 @@ export function scoreQuestionnaire(
 
   // ---- Clock-drawing task (brief v3) ----
   const clockDomain = answers.clock ? scoreClock(answers.clock) : null;
+  if (clockDomain) clockDomain.targetTime = clockTimeForToken(token); // the (varied) time asked for — captured for the future scorer
   const clockOutcome = clockDomain?.fusionOutcome ?? undefined;
 
   // ---- Processing-speed task (SDMT-style): the vascular/subcortical/mixed detector a memory test can't

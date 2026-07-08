@@ -46,7 +46,7 @@ import type {
 } from "@dp/contracts";
 import type { SpeechAnalyticsClient } from "./speech-client.js";
 import { type DbClient, type JobQueue, type PgClinicRepo, type PgDataSubjectRepo, type TxClient, withPrincipal } from "@dp/db";
-import { fwtSpecForToken, speedSpecForToken, trailSpecForToken, scoreQuestionnaire, type QuestionnaireAnswers } from "./clinic-scoring.js";
+import { clockTimeForToken, fwtSpecForToken, speedSpecForToken, trailSpecForToken, scoreQuestionnaire, type QuestionnaireAnswers } from "./clinic-scoring.js";
 import { computeCalibrationStatus } from "./calibration-status.js";
 import { audioStoreConfigured, uploadScreeningAudio } from "./audio-store.js";
 import {
@@ -1938,6 +1938,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         speed: speedSpecForToken(row.token),
         // Trail Making Test (executive / set-shifting): seeded target positions for TMT-A + TMT-B.
         trail: trailSpecForToken(row.token),
+        // Clock-drawing target time (varies per screening; the ENGINE re-derives the same value at scoring).
+        clock: clockTimeForToken(row.token),
         // Which rule-based safety items the form may render live (self-harm gated off until sign-off).
         safetyItems: { acuteOnset: fs.acute_onset_item_enabled, driving: fs.driving_item_enabled, selfHarm: fs.self_harm_item_enabled },
         // GDPR consent copy the patient must accept before the questionnaire (versioned; clinic = controller).

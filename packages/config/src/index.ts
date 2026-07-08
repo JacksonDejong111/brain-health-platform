@@ -416,7 +416,7 @@ export interface FwtConfig {
     _note?: string;
   };
   recognition: { intact_at_least: number; max_false_alarms: number; _note?: string };
-  clock: { min_points: number; min_coverage: number; hesitation_gap_ms: number; _note?: string };
+  clock: { min_points: number; min_coverage: number; hesitation_gap_ms: number; target_times: number[][]; _note?: string };
   fuzzy_match: { exact_max_len: number; long_min_len: number; tol_default: number; tol_long: number; _note?: string };
   fluency: {
     sd: number;

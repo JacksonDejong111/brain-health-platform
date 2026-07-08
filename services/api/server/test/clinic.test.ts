@@ -712,4 +712,29 @@ describe("clinical product — register patient, screen by link, review analysis
     expect(lat.recognition.elapsedMs).toBe(6000);
     expect(lat.bogus).toBeUndefined(); // only the known recall/recognition tasks are kept
   });
+
+  it("varies the clock target time per screening and stores it for the scorer (randomization)", async () => {
+    const h = clinician("clinician-001");
+    const reg = await app.inject({ method: "POST", url: "/clinic/screenings", headers: h, payload: { patientLabel: "Clock One", patientDob: "1945-01-01" } });
+    const { token, patientId } = reg.json();
+    const spec = (await app.inject({ method: "GET", url: `/screening/${token}` })).json();
+    // The spec sends a concrete target time (chosen from config, seeded by the token).
+    expect(spec.clock.h).toBeGreaterThanOrEqual(1);
+    expect(spec.clock.h).toBeLessThanOrEqual(12);
+    expect(spec.clock.m).toBeGreaterThanOrEqual(0);
+    expect(spec.clock.m).toBeLessThanOrEqual(59);
+    // Submit a clock drawing -> the scored result stores the SAME time the patient was shown.
+    const words = spec.words.en;
+    await app.inject({
+      method: "POST", url: `/screening/${token}`,
+      payload: {
+        educationYears: 12, immediateCued: words, freeRecall: words, delayedCued: ["", "", "", "", ""],
+        clock: { strokes: [[{ x: 10, y: 10, t: 0 }, { x: 260, y: 240, t: 120 }]], width: 300, height: 300, elapsedMs: 9000 },
+        consent: { accepted: true }, lang: "en",
+      },
+    });
+    const vis = (await app.inject({ method: "GET", url: `/clinic/patients/${patientId}`, headers: h })).json()
+      .screenings.find((s: { status: string }) => s.status === "completed").result.domains.visuospatial;
+    expect(vis.targetTime).toEqual(spec.clock); // stored = the (varied) time shown, for the deferred vision-model scorer
+  });
 });

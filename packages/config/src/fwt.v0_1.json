@@ -14,10 +14,11 @@
     "max_false_alarms": 1
   },
   "clock": {
-    "_note": "Placeholder attempt/degeneracy heuristic ONLY (real clock scoring is a deferred vision model). Fewer than `min_points` captured points = not attempted (missing, not a low score). Bounding-box ink coverage below `min_coverage` of the canvas = degenerate. A gap > `hesitation_gap_ms` between consecutive points within one stroke counts as a hesitation.",
+    "_note": "Placeholder attempt/degeneracy heuristic ONLY (real clock scoring is a deferred vision model). Fewer than `min_points` captured points = not attempted (missing, not a low score). Bounding-box ink coverage below `min_coverage` of the canvas = degenerate. A gap > `hesitation_gap_ms` between consecutive points within one stroke counts as a hesitation. `target_times` [hour, minute] is the time the patient is asked to draw; ONE is chosen per screening (seeded by the token) so the task VARIES across sessions (anti-practice) — classic clock-drawing times that pull for stimulus-bound errors. Captured on the result for the deferred vision-model scorer.",
     "min_points": 12,
     "min_coverage": 0.06,
-    "hesitation_gap_ms": 1500
+    "hesitation_gap_ms": 1500,
+    "target_times": [[11, 10], [8, 20], [4, 45], [1, 50], [9, 15], [3, 40]]
   },
   "fuzzy_match": {
     "_note": "Typo-tolerant recall matching so a remembered-but-misspelled word isn't scored as a memory failure. Words at or below `exact_max_len` letters require an exact match (fuzzy-matching 2-3 letter words is unsafe). Otherwise allow `tol_default` edits, or `tol_long` for words at or above `long_min_len` letters.",
