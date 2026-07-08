@@ -71,38 +71,54 @@ let clockState = { strokes: [], drawing: false, cur: null, t0: null };
 // demanding tasks most people skip — processing speed, trail, clock). Steps tagged `stage: 2` are the
 // stage-2 battery; everything else is the stage-1 core. Order is a MEASUREMENT choice, not cosmetic:
 // the encode->recall gap must stay filled with interference, so the delay tasks live between them.
+// Related questions share a screen (kind:"group") so the flow is shorter without dropping any signal —
+// the engine sees the exact same keys. Grouped controls do NOT auto-advance; the user answers all of a
+// screen's questions, then taps Continue (gated until the required ones are answered).
 let STEPS = [
   { kind: "consent" },
-  { kind: "intro" },
-  // Warm-up: two easy, stable facts before the memory demand (eases an older person in; also normed on).
-  { kind: "single", key: "sex", titleKey: "sexTitle", options: [{ v: "F", k: "sexF" }, { v: "M", k: "sexM" }, { v: "other", k: "sexOther" }] },
-  { kind: "number", key: "educationYears", titleKey: "eduTitle", helpKey: "eduHelp", min: 0, max: 30 },
+  // Warm-up: two easy, stable facts on one screen (eases an older person in; also normed on).
+  { kind: "group", titleKey: "aboutYouTitle", items: [
+    { kind: "single", key: "sex", titleKey: "sexTitle", options: [{ v: "F", k: "sexF" }, { v: "M", k: "sexM" }, { v: "other", k: "sexOther" }] },
+    { kind: "number", key: "educationYears", titleKey: "eduTitle", helpKey: "eduHelp", min: 0, max: 30 },
+  ] },
   // Memory: encode 5 words with category cues, then confirm they were learned (immediate cued recall).
   { kind: "fwtEncode" },
   { kind: "fwtImmediate", titleKey: "fwtImmediateTitle" },
-  // Delay window — quick risk/safety/mood questions fill the gap before delayed recall. Mood + sudden
-  // onset are surfaced HERE so distress / an acute change is captured early, before fatigue.
-  { kind: "single", key: "memoryConcern", titleKey: "memTitle", options: [{ v: "none", k: "memNone" }, { v: "mild", k: "memMild" }, { v: "definite", k: "memDefinite" }] },
-  { kind: "single", key: "familyHistory", titleKey: "famTitle", options: [{ v: "yes", k: "famYes" }, { v: "no", k: "famNo" }] },
+  // Delay window — quick risk/safety/mood questions fill the gap before delayed recall (the encode->recall
+  // gap must stay filled with interference, so these live between the two).
+  { kind: "group", titleKey: "historyTitle", items: [
+    { kind: "single", key: "memoryConcern", titleKey: "memTitle", options: [{ v: "none", k: "memNone" }, { v: "mild", k: "memMild" }, { v: "definite", k: "memDefinite" }] },
+    { kind: "single", key: "familyHistory", titleKey: "famTitle", options: [{ v: "yes", k: "famYes" }, { v: "no", k: "famNo" }] },
+  ] },
   { kind: "single", key: "functionalDifficulty", titleKey: "funcTitle", options: [{ v: "none", k: "funcNone" }, { v: "one", k: "funcOne" }, { v: "multi", k: "funcMulti" }] },
-  { kind: "scale", key: "phq2LittleInterest", titleKey: "phqInterest" },
-  { kind: "scale", key: "phq2Down", titleKey: "phqDown" },
-  // Rule-based safety items (deterministic; wording PLACEHOLDER pending clinical sign-off). Each is gated
-  // by a server config flag (state.safetyItems) so an item can be withheld without a code change.
-  { kind: "single", key: "acuteOnset", titleKey: "onsetTitle", helpKey: "onsetHelp", gated: "acuteOnset", options: [{ v: "no", k: "sNo" }, { v: "yes", k: "sYes" }] },
-  { kind: "single", key: "operatingConcern", titleKey: "drivingTitle", helpKey: "drivingHelp", gated: "driving", options: [{ v: "no", k: "sNo" }, { v: "yes", k: "sYes" }] },
-  { kind: "multi", key: "conditions", titleKey: "condTitle", helpKey: "condHelp", options: [{ v: "hypertension", k: "condHtn" }, { v: "diabetes", k: "condDm" }] },
-  { kind: "single", key: "hearing", titleKey: "hearTitle", options: [{ v: "ok", k: "hearOk" }, { v: "untreated", k: "hearBad" }] },
+  { kind: "group", titleKey: "moodTitle", items: [
+    { kind: "scale", key: "phq2LittleInterest", titleKey: "phqInterest" },
+    { kind: "scale", key: "phq2Down", titleKey: "phqDown" },
+  ] },
+  // Rule-based safety items (deterministic; wording PLACEHOLDER pending clinical sign-off). Each item is
+  // gated by a server config flag (state.safetyItems); the group filter drops a gated-off item, and the
+  // whole group if it empties (so this is code-free to withhold, same as before).
+  { kind: "group", titleKey: "safetyTitle", items: [
+    { kind: "single", key: "acuteOnset", titleKey: "onsetTitle", helpKey: "onsetHelp", gated: "acuteOnset", options: [{ v: "no", k: "sNo" }, { v: "yes", k: "sYes" }] },
+    { kind: "single", key: "operatingConcern", titleKey: "drivingTitle", helpKey: "drivingHelp", gated: "driving", options: [{ v: "no", k: "sNo" }, { v: "yes", k: "sYes" }] },
+  ] },
+  { kind: "group", titleKey: "healthTitle", items: [
+    { kind: "multi", key: "conditions", titleKey: "condTitle", helpKey: "condHelp", options: [{ v: "hypertension", k: "condHtn" }, { v: "diabetes", k: "condDm" }] },
+    { kind: "single", key: "hearing", titleKey: "hearTitle", options: [{ v: "ok", k: "hearOk" }, { v: "untreated", k: "hearBad" }] },
+  ] },
   // Self-harm screen — GATED OFF until crisis-specialist sign-off (server flag self_harm_item_enabled).
+  // Kept standalone (it's off, so filtered out); its sensitivity warrants its own screen if ever enabled.
   { kind: "single", key: "selfHarm", titleKey: "selfHarmTitle", helpKey: "selfHarmHelp", gated: "selfHarm", options: [{ v: "no", k: "sNo" }, { v: "yes", k: "sYes" }] },
   // Verbal fluency: fills the delay AND provides a non-memory (semantic/executive) signal in the core.
   { kind: "fluency", titleKey: "fluencyTitle" },
   // Delayed recall — the load-bearing memory signal.
   { kind: "fwtFree", titleKey: "fwtFreeTitle" },
   { kind: "fwtCued", titleKey: "fwtCuedTitle" },
-  { kind: "fwtRecognition", titleKey: "recognitionTitle" },
   // ---- Stage-1 core ends here. If it isn't a clear rule-out, the fuller battery (stage 2) follows. ----
   { kind: "stage2intro", stage: 2 },
+  // Recognition only adds information when recall was WEAK (it's a storage-vs-retrieval feature used only
+  // when recall is positive), so it's deferred to stage 2 — the clear rule-outs it wouldn't change skip it.
+  { kind: "fwtRecognition", titleKey: "recognitionTitle", stage: 2 },
   { kind: "speed", titleKey: "speedTitle", stage: 2 },
   { kind: "trail", titleKey: "trailTitle", stage: 2 },
   { kind: "clock", titleKey: "clockTitle", stage: 2 },
@@ -114,6 +130,43 @@ const SCALE = [{ v: 0, k: "scale0" }, { v: 1, k: "scale1" }, { v: 2, k: "scale2"
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const head = (step) => `<h1 class="h1">${esc(t(step.titleKey))}</h1>${step.helpKey ? `<p class="muted">${esc(t(step.helpKey))}</p>` : ""}`;
+
+// A grouped screen renders several sub-questions. Each control carries data-gkey so the SHARED click
+// handlers write to the right answer key without auto-advancing (unlike a standalone single/scale, which
+// advances on tap). Continue is gated (in render) until the required sub-answers are given.
+function groupItemHtml(item) {
+  const g = esc(item.key);
+  const label = `<div class="gitem__q">${esc(t(item.titleKey))}</div>${item.helpKey ? `<p class="muted small">${esc(t(item.helpKey))}</p>` : ""}`;
+  let control = "";
+  if (item.kind === "single") {
+    const cur = state.answers[item.key];
+    control = `<div class="opts" role="radiogroup" aria-label="${esc(t(item.titleKey))}">${item.options
+      .map((o) => `<button type="button" role="radio" aria-checked="${cur === o.v}" class="opt ${cur === o.v ? "opt--on" : ""}" data-pick="${esc(o.v)}" data-gkey="${g}">${esc(t(o.k))}</button>`)
+      .join("")}</div>`;
+  } else if (item.kind === "scale") {
+    const cur = state.answers[item.key];
+    control = `<div class="opts" role="radiogroup" aria-label="${esc(t(item.titleKey))}">${SCALE
+      .map((o) => `<button type="button" role="radio" aria-checked="${cur === o.v}" class="opt ${cur === o.v ? "opt--on" : ""}" data-pick="${o.v}" data-gkey="${g}">${esc(t(o.k))}</button>`)
+      .join("")}</div>`;
+  } else if (item.kind === "multi") {
+    const cur = state.answers[item.key] || [];
+    control = `<div class="opts" role="group" aria-label="${esc(t(item.titleKey))}">${item.options
+      .map((o) => `<button type="button" aria-pressed="${cur.includes(o.v)}" class="opt ${cur.includes(o.v) ? "opt--on" : ""}" data-toggle="${esc(o.v)}" data-gkey="${g}">${esc(t(o.k))}</button>`)
+      .join("")}</div><button type="button" aria-pressed="${cur.length === 0}" class="opt opt--none ${cur.length === 0 ? "opt--on" : ""}" data-none="1" data-gkey="${g}">${esc(t("none"))}</button>`;
+  } else if (item.kind === "number") {
+    control = `<input class="bigInput" type="number" inputmode="numeric" min="${item.min}" max="${item.max}" data-gnum="${g}" value="${state.answers[item.key] ?? ""}" />`;
+  }
+  return `<div class="gitem">${label}${control}</div>`;
+}
+// Required sub-answers = single/scale (these were mandatory via auto-advance when standalone). Number and
+// multi stay optional (they have sensible defaults: null / none).
+function groupComplete(step) {
+  return (step.items || []).every((it) => {
+    if (it.kind === "single") { const v = state.answers[it.key]; return v !== undefined && v !== null && v !== ""; }
+    if (it.kind === "scale") return typeof state.answers[it.key] === "number";
+    return true;
+  });
+}
 const wordsFor = (map) => map[getLang()] || map.en || [];
 const cats = () => wordsFor(state.catsByLang);
 
@@ -141,7 +194,6 @@ function stopSpeedTimer() {
 }
 
 function nextLabel(step) {
-  if (step.kind === "intro") return t("begin");
   if (step.kind === "fwtEncode") return t("gotThem");
   if (state.i === STEPS.length - 1) return t("submit"); // the last step submits
   return t("continue");
@@ -175,13 +227,6 @@ function render() {
       <label class="consent"><input type="checkbox" data-consent="required" ${state.consent.accepted ? "checked" : ""} /> <span>${esc(c.requiredLabel)}</span></label>
       <label class="consent consent--opt"><input type="checkbox" data-consent="secondary" ${state.consent.secondaryUse ? "checked" : ""} /> <span>${esc(c.secondaryLabel)}</span></label>`;
     $("nextBtn").disabled = !state.consent.accepted;
-    return;
-  }
-  if (step.kind === "intro") {
-    body.innerHTML = `
-      <h1 class="h1">${t("hello")}${state.label ? ", " + esc(state.label) : ""}</h1>
-      <p class="lead">${esc(t("introLead"))}</p>
-      <ul class="ticks"><li>${esc(t("tick1"))}</li><li>${esc(t("tick2"))}</li><li>${esc(t("tick3"))}</li></ul>`;
     return;
   }
   if (step.kind === "stage2intro") {
@@ -229,6 +274,11 @@ function render() {
   }
   if (step.kind === "number") {
     body.innerHTML = head(step) + `<input id="numInput" class="bigInput" type="number" inputmode="numeric" min="${step.min}" max="${step.max}" value="${state.answers[step.key] ?? ""}" />`;
+    return;
+  }
+  if (step.kind === "group") {
+    body.innerHTML = head(step) + step.items.map(groupItemHtml).join("");
+    $("nextBtn").disabled = !groupComplete(step); // can't continue until the required sub-answers are given
     return;
   }
   if (step.kind === "fluency") {
@@ -650,6 +700,15 @@ function renderSpeed(body) {
 function captureCurrent() {
   stopVoice(); // never leave a live mic running across steps
   const step = STEPS[state.i];
+  if (step.kind === "group") {
+    // Grouped picks/toggles capture live; only the number sub-inputs need grabbing before we navigate.
+    for (const it of step.items || []) {
+      if (it.kind === "number") {
+        const el = document.querySelector(`[data-gnum="${it.key}"]`);
+        if (el) state.answers[it.key] = el.value === "" ? undefined : Number(el.value);
+      }
+    }
+  }
   if (step.kind === "number") {
     const el = $("numInput");
     if (el) state.answers[step.key] = el.value === "" ? undefined : Number(el.value);
@@ -685,8 +744,16 @@ $("stepBody").addEventListener("click", (e) => {
   const pick = e.target.closest("[data-pick]");
   if (pick) {
     const raw = pick.getAttribute("data-pick");
-    state.answers[step.key] = step.kind === "scale" ? Number(raw) : raw;
-    next();
+    const gkey = pick.getAttribute("data-gkey"); // set iff this control is inside a grouped screen
+    if (gkey) {
+      const item = (step.items || []).find((it) => it.key === gkey);
+      state.answers[gkey] = item && item.kind === "scale" ? Number(raw) : raw;
+      captureCurrent(); // preserve a typed number sub-input (e.g. education) before the re-render wipes it
+      render(); // re-highlight + re-evaluate whether Continue can enable; do NOT auto-advance
+    } else {
+      state.answers[step.key] = step.kind === "scale" ? Number(raw) : raw;
+      next(); // a standalone single/scale advances on tap
+    }
     return;
   }
   const recog = e.target.closest("[data-recog]");
@@ -727,16 +794,19 @@ $("stepBody").addEventListener("click", (e) => {
   }
   const toggle = e.target.closest("[data-toggle]");
   if (toggle) {
+    const key = toggle.getAttribute("data-gkey") || step.key;
     const v = toggle.getAttribute("data-toggle");
-    const arr = new Set(state.answers[step.key] || []);
+    const arr = new Set(state.answers[key] || []);
     arr.has(v) ? arr.delete(v) : arr.add(v);
-    state.answers[step.key] = [...arr];
-    saveProgress();
+    state.answers[key] = [...arr];
+    captureCurrent();
     render();
     return;
   }
-  if (e.target.closest("[data-none]")) {
-    state.answers[step.key] = [];
+  const noneBtn = e.target.closest("[data-none]");
+  if (noneBtn) {
+    state.answers[noneBtn.getAttribute("data-gkey") || step.key] = [];
+    captureCurrent();
     render();
   }
 });
@@ -948,6 +1018,11 @@ async function init() {
     // Which rule-based safety items to render (self-harm off until sign-off); drop the gated-off steps.
     state.safetyItems = data.safetyItems && typeof data.safetyItems === "object" ? data.safetyItems : { acuteOnset: true, driving: true, selfHarm: false };
     STEPS = STEPS.filter((s) => !s.gated || state.safetyItems[s.gated]);
+    // Same gating for items INSIDE a grouped screen (e.g. the safety group); drop a group that empties.
+    for (const s of STEPS) {
+      if (s.kind === "group" && Array.isArray(s.items)) s.items = s.items.filter((it) => !it.gated || state.safetyItems[it.gated]);
+    }
+    STEPS = STEPS.filter((s) => s.kind !== "group" || (Array.isArray(s.items) && s.items.length > 0));
     state.label = data.patientLabel;
     state.consentCopy = data.consent || null;
     // Resume from any saved progress for this token (survives a tab close mid-questionnaire).
