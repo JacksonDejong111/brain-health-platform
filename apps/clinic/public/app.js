@@ -1280,7 +1280,7 @@ function workupFormHtml(pid, w) {
     <div class="microlabel" style="margin-top:14px">${esc(t("wkImagingSec"))}</div>
     <div class="wkimg"><select id="wkImgType" class="wksel">${["", "MRI", "CT", "PET"].map(typeOpt).join("")}</select><input id="wkImgNote" class="wkinput" placeholder="${esc(t("wkImgNotePh"))}" value="${esc(img.note || "")}" maxlength="500" /></div>
     <div class="microlabel" style="margin-top:14px">${esc(t("wkOutcome"))}</div>
-    <select id="wkOutcome" class="wksel">${["", "no_impairment", "mci", "dementia", "reversible", "pending"].map(outOpt).join("")}</select>
+    <select id="wkOutcome" class="wksel" style="margin-top:8px">${["", "no_impairment", "mci", "dementia", "reversible", "pending"].map(outOpt).join("")}</select>
     <div class="disclose__foot" style="margin-top:12px"><span id="wkMsg" class="msg"></span><button class="btn btn--primary btn--sm" data-workup-save="${esc(pid)}" type="button">${esc(t("wkSave"))}</button></div>`;
 }
 // Both are `.disclose` cards (same expand/collapse chevron as the Q&A + "how we read this" cards): the
