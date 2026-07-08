@@ -261,7 +261,7 @@ function render() {
     return;
   }
   if (step.kind === "fwtImmediate") {
-    body.innerHTML = head(step) + `<p class="lead">${esc(t("fwtImmediateLead"))}</p><div class="recall">${cuedFields("immediate", state.answers.immediateCued)}</div>${voiceBtnHtml()}`;
+    body.innerHTML = head(step) + `<p class="lead">${esc(t("fwtImmediateLead"))}</p>${voicePromptHtml()}<div class="recall">${cuedFields("immediate", state.answers.immediateCued)}</div>`;
     return;
   }
   if (step.kind === "single") {
@@ -308,15 +308,20 @@ function render() {
   }
   if (step.kind === "fwtFree") {
     if (!state.freeRecallStart) state.freeRecallStart = Date.now(); // start the lookup-timing clock
-    const w = state.answers.freeRecall;
-    const inputs = [0, 1, 2, 3, 4]
-      .map((i) => `<input class="bigInput" data-free="${i}" aria-label="${esc(t("recallN", { n: i + 1 }))}" placeholder="${esc(t("recallN", { n: i + 1 }))}" value="${esc(w[i] || "")}" autocomplete="off" />`)
-      .join("");
-    body.innerHTML = head(step) + `<p class="lead">${esc(t("fwtFreeLead"))}</p><div class="recall">${inputs}<p class="muted small">${esc(t("fwtFreeHint"))}</p></div>${voiceBtnHtml()}`;
+    // Free recall is order-INDEPENDENT, so a single "say them all" box is far better for voice than five
+    // boxes you'd have to tap between (and it naturally captures extra words = intrusions, for Priority 2).
+    // Scoring is unchanged: it already consumes an array of words and matches them against the targets.
+    const cur = (state.answers.freeRecall || []).filter(Boolean).join(", ");
+    body.innerHTML = head(step) + `<p class="lead">${esc(t("fwtFreeLead"))}</p>
+      ${voicePromptHtml()}
+      <textarea id="freeBox" class="bigArea" aria-label="${esc(t("fwtFreeTitle"))}" placeholder="${esc(t("fwtFreePlaceholder"))}" autocomplete="off">${esc(cur)}</textarea>
+      <p class="muted small">${esc(t("fwtFreeHint"))}</p>`;
+    const box = $("freeBox");
+    if (box) box.addEventListener("input", () => { state.answers.freeRecall = parseFluency(box.value); });
     return;
   }
   if (step.kind === "fwtCued") {
-    body.innerHTML = head(step) + `<p class="lead">${esc(t("fwtCuedLead"))}</p><div class="recall">${cuedFields("cued", state.answers.delayedCued)}</div><p class="muted small">${esc(t("fwtCuedHint"))}</p>${voiceBtnHtml()}`;
+    body.innerHTML = head(step) + `<p class="lead">${esc(t("fwtCuedLead"))}</p>${voicePromptHtml()}<div class="recall">${cuedFields("cued", state.answers.delayedCued)}</div><p class="muted small">${esc(t("fwtCuedHint"))}</p>`;
     return;
   }
   if (step.kind === "fwtRecognition") {
@@ -558,7 +563,9 @@ function insertVoiceText(field, raw) {
   if (!field) return;
   const cleaned = String(raw).trim().replace(/[.,;:!?\s]+$/g, "").trim();
   if (!cleaned) return;
-  if (field.id === "fluencyBox") {
+  // The word-list boxes (fluency + free recall) collect a comma-separated stream, so put a comma after
+  // each spoken word; the category-cue fields take a single word at the cursor.
+  if (field.id === "fluencyBox" || field.id === "freeBox") {
     const items = cleaned.split(/[\s,]+/).filter(Boolean);
     if (items.length) insertAtCursor(field, items.join(", ") + ", ");
   } else {
@@ -602,6 +609,21 @@ const voiceBtnHtml = () =>
       ? `<div class="microw"><span class="michint">${esc(t("voiceUnavailable"))}</span></div>`
       : `<div class="microw"><button type="button" class="micbtn" data-voice aria-label="${esc(t("voiceSpeak"))}" title="${esc(t("voiceSpeak"))}"><svg viewBox="0 0 24 24" class="micbtn__ico" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0"/><path d="M12 17v4"/></svg></button></div>`;
 
+// PROMINENT voice-first control (Priority 1): voice is the PRIMARY input for the spoken tasks — a large
+// labelled mic up top with typing as the visible fallback below. Degrades gracefully: browsers without
+// speech recognition (or after it fails) just get a "type your answers" hint, and the typed input stays
+// fully usable. Reuses the .microw/.micbtn hooks so voiceFailed() swaps in the hint the same way.
+const voicePromptHtml = () =>
+  !voiceSupported()
+    ? `<p class="voicetype">${esc(t("voiceTypeHint"))}</p>`
+    : voiceUnavailable
+      ? `<div class="microw"><span class="michint">${esc(t("voiceUnavailable"))}</span></div>`
+      : `<div class="voicelead">
+          <div class="microw"><button type="button" class="micbtn micbtn--lg" data-voice aria-label="${esc(t("voiceSpeak"))}" title="${esc(t("voiceSpeak"))}"><svg viewBox="0 0 24 24" class="micbtn__ico" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0"/><path d="M12 17v4"/></svg></button></div>
+          <span class="voicelead__txt">${esc(t("voicePrimary"))}</span>
+          <span class="voicelead__or">${esc(t("voiceOrType"))}</span>
+        </div>`;
+
 // ---- Timed category fluency ----
 function renderFluency(body) {
   if (state.fluencyDone) {
@@ -615,8 +637,8 @@ function renderFluency(body) {
   body.innerHTML = `<h1 class="h1">${esc(t("fluencyTitle"))}</h1>
     <p class="lead">${esc(t("fluencyLead"))}</p>
     <div class="timer" role="timer" aria-live="polite" aria-atomic="true"><span id="timerNum" class="timer__num">${FLUENCY_SECONDS}</span> <span class="timer__lbl">${esc(t("fluencySecondsLbl"))}</span></div>
+    ${voicePromptHtml()}
     <textarea id="fluencyBox" class="bigArea" aria-label="${esc(t("fluencyTitle"))}" placeholder="${esc(t("fluencyPlaceholder"))}" autocomplete="off"></textarea>
-    ${voiceBtnHtml()}
     <p class="muted small" id="fluencyCount" aria-live="polite">${esc(t("fluencyCount", { n: 0 }))}</p>`;
   const box = $("fluencyBox");
   box.focus();
@@ -735,7 +757,8 @@ function captureCurrent() {
   });
   if (step.kind === "fwtImmediate") state.answers.immediateCued = grab("immediate");
   if (step.kind === "fwtFree") {
-    state.answers.freeRecall = grab("free");
+    const box = $("freeBox");
+    if (box) state.answers.freeRecall = parseFluency(box.value); // single say-them-all box -> word array
     // Record how long the delayed free recall took (lookup-timing validity, unsupervised setting).
     if (state.freeRecallStart) state.answers.freeRecallElapsedMs = Date.now() - state.freeRecallStart;
     // The encode->recall delay: if implausibly short, the "delayed" recall isn't really delayed. Captured
