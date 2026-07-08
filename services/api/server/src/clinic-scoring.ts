@@ -104,6 +104,9 @@ export interface QuestionnaireAnswers {
   /** Encode->delayed-recall gap (ms). An implausibly short delay means the "delayed" recall isn't truly
    *  delayed — a validity flag, not a low score. Removes the old patient-paced-delay confound. */
   delayMs?: number;
+  /** Response latencies per recall/recognition task (Priority 3): captured client-side as time-on-task +
+   *  time-to-first-response. Keyed immediate/free/cued/recognition. Stored as a process feature. */
+  latencies?: Record<string, { elapsedMs?: number; firstResponseMs?: number | null }>;
   /** Language the patient took the questionnaire in (en/es/fr/de) — selects the word set to score against. */
   lang?: string;
 }
@@ -262,6 +265,14 @@ export interface QuestionnaireResult {
   };
   /** The independent signals actually fused into the post-test update (the domain scores feeding the model). */
   fusionSignals: FusionSignal[];
+  /**
+   * Process, not just answer (Priority 3): per-task response latencies (time-on-task + time-to-first-
+   * response) for the recall/recognition tasks. A structured process feature stored on the (firewalled)
+   * result. Supplementary — a candidate fusion input once calibrated (slower = generally worse). The
+   * Trail Making completion-time/error features and clock stroke dynamics live in `domains` (executive /
+   * visuospatial); those already capture the "how", so this fills the remaining recall/recognition gap.
+   */
+  latencies: Record<string, { elapsedMs: number | null; firstResponseMs: number | null }>;
   trace: ScreeningTrace;
 }
 
@@ -697,6 +708,24 @@ function scoreTrailMaking(
   };
 }
 
+const LAT_TASKS = ["immediate", "free", "cued", "recognition"] as const;
+/** Sanitize the client-captured per-task latencies (Priority 3) into a fixed, bounded shape. Untrusted
+ *  client timing, so clamp to a sane range and drop anything non-numeric. */
+function sanitizeLatencies(
+  raw: QuestionnaireAnswers["latencies"],
+): Record<string, { elapsedMs: number | null; firstResponseMs: number | null }> {
+  const ms = (v: unknown): number | null =>
+    typeof v === "number" && isFinite(v) && v >= 0 ? Math.min(3_600_000, Math.round(v)) : null;
+  const out: Record<string, { elapsedMs: number | null; firstResponseMs: number | null }> = {};
+  if (raw && typeof raw === "object") {
+    for (const k of LAT_TASKS) {
+      const v = raw[k];
+      if (v && typeof v === "object") out[k] = { elapsedMs: ms(v.elapsedMs), firstResponseMs: ms(v.firstResponseMs) };
+    }
+  }
+  return out;
+}
+
 /**
  * Score the questionnaire for a screening. The FWT target words are derived from the token (so they
  * match exactly what the patient was shown), in the patient's language.
@@ -885,6 +914,7 @@ export function scoreQuestionnaire(
       coherentProfile,
     },
     fusionSignals: post.signals,
+    latencies: sanitizeLatencies(answers.latencies),
     trace,
   };
 }

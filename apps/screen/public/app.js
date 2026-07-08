@@ -47,6 +47,7 @@ const state = {
     recognition: [], // words the patient recognizes from the mixed list
     fluencyAnimals: [],
     speed: { responses: [], elapsedMs: 0 }, // processing-speed task responses (engine scores them)
+    latencies: {}, // per-task response timing (Priority 3): { immediate|free|cued|recognition: { elapsedMs, firstResponseMs } }
   },
   i: 0,
   stage: 1, // 1 = stage-1 core (everyone); 2 = the fuller battery (only if stage 1 isn't a clear rule-out)
@@ -55,6 +56,7 @@ const state = {
   trailDone: false,
   freeRecallStart: 0, // timestamp when the delayed free-recall step opened (for lookup-timing validity)
   encodeEndAt: 0, // timestamp when encoding finished (leaving immediate recall) — for the delay measure
+  timing: {}, // per-task { shownAt, firstAt } for the response-latency capture (Priority 3)
   consent: { accepted: false, secondaryUse: false, audioRecording: false },
   consentCopy: null, // versioned GDPR copy from the server (clinic = controller); PLACEHOLDER
 };
@@ -212,8 +214,16 @@ function canGoBack() {
   return !(prev && TASK_KINDS.has(prev.kind));
 }
 
+// Response-latency capture (Priority 3): note when a recall/recognition task is first SHOWN and when the
+// first response arrives, so captureCurrent can store time-on-task + time-to-first-response.
+const TIMED_STEPS = new Set(["fwtImmediate", "fwtFree", "fwtCued", "fwtRecognition"]);
+const LAT_KEY = { fwtImmediate: "immediate", fwtFree: "free", fwtCued: "cued", fwtRecognition: "recognition" };
+function markShown(kind) { if (TIMED_STEPS.has(kind) && !state.timing[kind]) state.timing[kind] = { shownAt: Date.now(), firstAt: 0 }; }
+function markFirstResponse(kind) { const tk = state.timing[kind]; if (tk && !tk.firstAt) tk.firstAt = Date.now(); }
+
 function render() {
   const step = STEPS[state.i];
+  markShown(step.kind); // start the latency clock the first time this recall/recognition task is shown
   const body = $("stepBody");
   if (step.kind !== "fluency") stopFluencyTimer();
   if (step.kind !== "speed") stopSpeedTimer();
@@ -319,7 +329,7 @@ function render() {
       <textarea id="freeBox" class="bigArea" aria-label="${esc(t("fwtFreeTitle"))}" placeholder="${esc(t("fwtFreePlaceholder"))}" autocomplete="off">${esc(cur)}</textarea>
       <p class="muted small">${esc(t("fwtFreeHint"))}</p>`;
     const box = $("freeBox");
-    if (box) box.addEventListener("input", () => { state.answers.freeRecall = parseFluency(box.value); });
+    if (box) box.addEventListener("input", () => { state.answers.freeRecall = parseFluency(box.value); markFirstResponse("fwtFree"); });
     return;
   }
   if (step.kind === "fwtCued") {
@@ -926,6 +936,13 @@ function captureCurrent() {
     const box = $("fluencyBox");
     if (box) state.answers.fluencyAnimals = parseFluency(box.value);
   }
+  // Response-latency capture (Priority 3): time-on-task + time-to-first-response for a recall/recognition step.
+  const lk = LAT_KEY[step.kind];
+  const tk = state.timing[step.kind];
+  if (lk && tk) {
+    state.answers.latencies = state.answers.latencies || {};
+    state.answers.latencies[lk] = { elapsedMs: Date.now() - tk.shownAt, firstResponseMs: tk.firstAt ? tk.firstAt - tk.shownAt : null };
+  }
   saveProgress();
 }
 
@@ -948,6 +965,7 @@ $("stepBody").addEventListener("click", (e) => {
   }
   const recog = e.target.closest("[data-recog]");
   if (recog) {
+    markFirstResponse("fwtRecognition");
     const w = recog.getAttribute("data-recog");
     const set = new Set(state.answers.recognition || []);
     set.has(w) ? set.delete(w) : set.add(w);
@@ -1017,11 +1035,19 @@ $("stepBody").addEventListener("pointerdown", (e) => { if (e.target.closest("[da
 // Continue without a re-render (a re-render would drop the caret mid-typing).
 $("stepBody").addEventListener("input", (e) => {
   const gnum = e.target.closest("[data-gnum]");
-  if (!gnum) return;
-  const step = STEPS[state.i];
-  state.answers[gnum.getAttribute("data-gnum")] = gnum.value === "" ? undefined : Number(gnum.value);
-  if (step.kind === "group") $("nextBtn").disabled = !groupComplete(step);
-  saveProgress();
+  if (gnum) {
+    const step = STEPS[state.i];
+    state.answers[gnum.getAttribute("data-gnum")] = gnum.value === "" ? undefined : Number(gnum.value);
+    if (step.kind === "group") $("nextBtn").disabled = !groupComplete(step);
+    saveProgress();
+    return;
+  }
+  // Immediate / cued recall fields: live-capture the value (so a re-render doesn't drop it) and mark the
+  // first-response latency (Priority 3).
+  const imm = e.target.closest("[data-immediate]");
+  if (imm) { state.answers.immediateCued[Number(imm.getAttribute("data-immediate"))] = imm.value.trim(); markFirstResponse("fwtImmediate"); return; }
+  const cud = e.target.closest("[data-cued]");
+  if (cud) { state.answers.delayedCued[Number(cud.getAttribute("data-cued"))] = cud.value.trim(); markFirstResponse("fwtCued"); return; }
 });
 
 // GDPR consent checkboxes (required + optional secondary use).

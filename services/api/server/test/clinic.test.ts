@@ -683,4 +683,33 @@ describe("clinical product — register patient, screen by link, review analysis
     expect(m.intrusions).toBe(1); // "zzzzzz"
     expect(m.recognitionMinusRecall).toBe(1); // recognized 4, recalled 3
   });
+
+  it("captures + stores per-task response latencies (process features, Priority 3)", async () => {
+    const h = clinician("clinician-001");
+    const reg = await app.inject({ method: "POST", url: "/clinic/screenings", headers: h, payload: { patientLabel: "Latency One", patientDob: "1945-01-01" } });
+    const { token, patientId } = reg.json();
+    const w = (await app.inject({ method: "GET", url: `/screening/${token}` })).json().words.en;
+    await app.inject({
+      method: "POST", url: `/screening/${token}`,
+      payload: {
+        educationYears: 12, immediateCued: w, freeRecall: w, delayedCued: ["", "", "", "", ""],
+        recognition: [w[0], w[1]],
+        latencies: {
+          immediate: { elapsedMs: 8000, firstResponseMs: 900 },
+          free: { elapsedMs: 12000, firstResponseMs: 2500 },
+          cued: { elapsedMs: 3000, firstResponseMs: null }, // never responded before leaving
+          recognition: { elapsedMs: 6000, firstResponseMs: 1500 },
+          bogus: { elapsedMs: 999 }, // unknown key -> dropped by the sanitizer
+        },
+        consent: { accepted: true }, lang: "en",
+      },
+    });
+    const lat = (await app.inject({ method: "GET", url: `/clinic/patients/${patientId}`, headers: h })).json()
+      .screenings.find((s: { status: string }) => s.status === "completed").result.latencies;
+    expect(lat.free).toEqual({ elapsedMs: 12000, firstResponseMs: 2500 });
+    expect(lat.cued).toEqual({ elapsedMs: 3000, firstResponseMs: null });
+    expect(lat.immediate.firstResponseMs).toBe(900);
+    expect(lat.recognition.elapsedMs).toBe(6000);
+    expect(lat.bogus).toBeUndefined(); // only the known recall/recognition tasks are kept
+  });
 });

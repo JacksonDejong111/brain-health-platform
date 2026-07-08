@@ -182,6 +182,16 @@ export const screeningAnswersBodySchema = z.object({
   fluencyAnimals: z.array(z.string().max(50)).max(200).optional(),
   freeRecallElapsedMs: z.number().nonnegative().max(3_600_000).optional(),
   delayMs: z.number().nonnegative().max(3_600_000).optional(),
+  // Response latencies per recall/recognition task (Priority 3): time-on-task + time-to-first-response.
+  latencies: z
+    .record(
+      z.string().max(20),
+      z.object({
+        elapsedMs: z.number().nonnegative().max(3_600_000).optional(),
+        firstResponseMs: z.number().nonnegative().max(3_600_000).nullable().optional(),
+      }),
+    )
+    .optional(),
   lang: z.string().max(5).optional(),
   consent: z
     .object({
