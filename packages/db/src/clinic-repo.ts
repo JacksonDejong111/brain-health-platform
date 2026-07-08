@@ -427,6 +427,25 @@ export class PgClinicRepo {
     return rows.length > 0;
   }
 
+  /**
+   * Backend CALIBRATION-job read (the calibration loop). Returns every completed screening that carries
+   * a LABELED workup outcome, as `{ result, outcome }`. Runs on the SERVICE connection and is
+   * deliberately cross-org — like the audit log and `calibration_samples`, calibration is trusted
+   * backend work, NOT a principal-scoped route; there is no HTTP surface for it. Only labeled outcomes
+   * are returned ('pending' / absent / empty are excluded); the caller maps ONLY the per-signal
+   * outcomes + the label into `calibration_samples` (de-identified — no patient/org id, no free text).
+   */
+  async listWorkupOutcomesForCalibration(): Promise<Array<{ result: unknown; outcome: string }>> {
+    const { rows } = await this.db.query<{ result: unknown; outcome: string }>(
+      `select result, result->'workup'->>'outcome' as outcome
+         from clinic_screenings
+        where status = 'completed'
+          and result->'workup'->>'outcome' is not null
+          and result->'workup'->>'outcome' not in ('', 'pending')`,
+    );
+    return rows;
+  }
+
   /** Retention: delete completed screenings older than `before` in an org. Returns how many. */
   async purgeOldScreenings(orgId: string, before: string): Promise<number> {
     const { rows } = await this.db.query<{ id: string }>(

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { createPgliteClient, migrate, PgClinicRepo, PgScreeningStore, type DbClient } from "@dp/db";
+import { createPgliteClient, migrate, PgCalibrationRepo, PgClinicRepo, PgScreeningStore, type DbClient } from "@dp/db";
 import { buildApp } from "../src/index.js";
+import { refreshProspectiveCalibration } from "../src/calibration-refresh.js";
 
 /**
  * Clinical product flow: a clinician registers a patient and gets a token link; the patient
@@ -558,5 +559,46 @@ describe("clinical product — register patient, screen by link, review analysis
     expect((await app.inject({ method: "POST", url: `/clinic/patients/${patientId}/workup`, headers: h, payload: { outcome: "made_up" } })).json().workup.outcome).toBe("");
     const wrong = await app.inject({ method: "POST", url: `/clinic/patients/${patientId}/workup`, headers: clinician("clinician-002"), payload: { outcome: "pending" } });
     expect([404, 409]).toContain(wrong.statusCode);
+  });
+
+  it("calibration loop: labeled workup outcomes materialize as de-identified samples and fit (idempotent on edit)", async () => {
+    const h = clinician("clinician-001");
+    // Complete a screening; `recallOk=false` makes the memory test positive (a case-like signal).
+    const complete = async (label: string, dob: string, recallOk: boolean) => {
+      const reg = await app.inject({ method: "POST", url: "/clinic/screenings", headers: h, payload: { patientLabel: label, patientDob: dob } });
+      const { token, patientId } = reg.json();
+      const words = (await app.inject({ method: "GET", url: `/screening/${token}` })).json().words.en;
+      await app.inject({
+        method: "POST", url: `/screening/${token}`,
+        payload: { educationYears: 12, immediateCued: words, freeRecall: recallOk ? words : ["", "", "", "", ""], delayedCued: ["", "", "", "", ""], consent: { accepted: true }, lang: "en" },
+      });
+      return patientId as string;
+    };
+    const caseId = await complete("Cal Case", "1940-02-02", false); // recall fails -> cognitive pos
+    const ctrlId = await complete("Cal Ctrl", "1965-03-03", true); // recalls all -> cognitive neg
+    await app.inject({ method: "POST", url: `/clinic/patients/${caseId}/workup`, headers: h, payload: { outcome: "mci" } });
+    await app.inject({ method: "POST", url: `/clinic/patients/${ctrlId}/workup`, headers: h, payload: { outcome: "no_impairment" } });
+
+    const calib = new PgCalibrationRepo(db);
+    const clinic = new PgClinicRepo(db);
+    const first = await refreshProspectiveCalibration(clinic, calib);
+    expect(first.scanned).toBe(2);
+    expect(first.materialized).toBe(2);
+    expect(await calib.count()).toBe(2);
+    expect(first.report.cases).toBe(1); // one mci case, one non-case
+    expect(first.report.perSignal.cognitive).toBeDefined();
+
+    // Editing an outcome and re-running must NOT duplicate — the prospective set is re-derived, not appended.
+    await app.inject({ method: "POST", url: `/clinic/patients/${ctrlId}/workup`, headers: h, payload: { outcome: "mci" } });
+    const second = await refreshProspectiveCalibration(clinic, calib);
+    expect(second.materialized).toBe(2);
+    expect(await calib.count()).toBe(2); // replaced, not appended
+    expect(second.report.cases).toBe(2); // the control's label flipped to a case
+
+    // A 'pending' outcome carries no reference label -> excluded from the set entirely.
+    await app.inject({ method: "POST", url: `/clinic/patients/${ctrlId}/workup`, headers: h, payload: { outcome: "pending" } });
+    const third = await refreshProspectiveCalibration(clinic, calib);
+    expect(third.scanned).toBe(1);
+    expect(await calib.count()).toBe(1);
   });
 });
