@@ -678,6 +678,16 @@ button.cal__cell:not(.cal__cell--today):not(.cal__cell--sel):hover { background:
 .wksel:focus { outline: none; border-color: var(--primary); }
 .wksel option { color: var(--text); background: var(--surface); }
 
+/* Calibration status (read-only report card) */
+.calib__count { margin-top: 10px; display: flex; align-items: baseline; gap: 8px; }
+.calib__n { font-size: 26px; font-weight: 700; color: var(--ink); }
+.calib { width: 100%; border-collapse: collapse; margin-top: 12px; font: 500 13px var(--sans); }
+.calib th { text-align: left; font: 600 11px var(--sans); text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); padding: 0 10px 6px 0; border-bottom: 1px solid var(--border); }
+.calib td { padding: 8px 10px 8px 0; border-bottom: 1px solid var(--row-divider); color: var(--text); white-space: nowrap; }
+.calib td:first-child, .calib th:first-child { font-weight: 600; white-space: normal; }
+.calib__sep { color: var(--text-faint); margin: 0 5px; }
+.calib__disc { color: var(--text-muted); font-size: 12px; }
+
 /* (D) Confident rule-out (stable) banner */
 .stable { display: flex; gap: 12px; align-items: flex-start; border-left: 3px solid var(--risk-low); }
 .stable__ico { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--chip-done-bg); color: var(--risk-low); font-weight: 700; flex: none; }

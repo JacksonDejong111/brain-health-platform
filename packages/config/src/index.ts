@@ -23,6 +23,9 @@ export interface GovernanceConfig {
   status: string;
   note?: string;
   MIN_AGGREGATE_CELL: number;
+  /** Minimum labeled outcomes before the in-app calibration view shows candidate LRs (below it, only a
+   *  running count is shown) — a privacy floor + a "don't show meaningless fits" floor. PLACEHOLDER. */
+  CALIBRATION_MIN_DISPLAY_N: number;
   /** Retention period (days) for completed clinical screenings before they're eligible for purge. */
   CLINIC_RETENTION_DAYS: number;
   /** Retention window (days) for employee chat-transcript content before it's eligible for purge. */

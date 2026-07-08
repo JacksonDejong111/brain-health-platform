@@ -47,6 +47,7 @@ import type {
 import type { SpeechAnalyticsClient } from "./speech-client.js";
 import { type DbClient, type JobQueue, type PgClinicRepo, type PgDataSubjectRepo, type TxClient, withPrincipal } from "@dp/db";
 import { fwtSpecForToken, speedSpecForToken, trailSpecForToken, scoreQuestionnaire, type QuestionnaireAnswers } from "./clinic-scoring.js";
+import { computeCalibrationStatus } from "./calibration-status.js";
 import {
   chatBodySchema,
   cognitiveBodySchema,
@@ -1557,6 +1558,17 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       if (!ok) return reply.code(409).send({ error: "no_completed_screening" });
       await auditStore?.record({ actor: principal.clinicianId, action: "clinical_workup", entity: "clinic_screenings", entityId: request.params.id, detail: { outcome } });
       return reply.code(200).send({ ok: true, workup });
+    });
+
+    // Read-only CALIBRATION STATUS (the in-app "watch it firm up" view). DERIVE-ON-READ from the current
+    // workup outcomes — automatically up to date after every save, no CLI. Returns aggregate,
+    // de-identified stats ONLY (counts + fitted LRs + warnings), so it's safe for any authenticated
+    // clinician even though the pool is platform-wide; below the display floor only the running count
+    // shows. This NEVER applies anything to the live engine — it's a candidate for review (constraint 9).
+    app.get("/clinic/calibration", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "clinician" || !principal.clinicianId) return reply.code(401).send({ error: "unauthenticated" });
+      return reply.code(200).send(await computeCalibrationStatus(clinicStore));
     });
 
     // Org self-management (firewall-safe: name + membership + AGGREGATE counts — no PHI). Scoped to the

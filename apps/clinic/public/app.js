@@ -684,9 +684,44 @@ function renderReports(animate = false) {
   const rate = total ? done.length / total : 0;
   $("list").innerHTML = statsHtml()
     + `<div class="ovgrid">${completionCard(rate, done.length, total)}${donutCard()}</div>`
-    + `<div class="ovgrid" style="margin-top:16px">${trendCard(done)}${memPatternCard(done)}</div>`;
+    + `<div class="ovgrid" style="margin-top:16px">${trendCard(done)}${memPatternCard(done)}</div>`
+    + `<div id="calibCard" style="margin-top:16px"></div>`;
   settle($("list"), animate);
   wireTrend();
+  loadCalibration();
+}
+
+// ---- Calibration status (read-only). Shows how the accumulating recorded outcomes are tracking each
+// screening signal, as CANDIDATE likelihood ratios next to the values the engine currently uses. It is
+// derived live on the server from the recorded outcomes (automatic — no command), and is a candidate
+// for review ONLY: nothing here is applied to the risk estimate (that stays a separate clinical sign-off).
+const fmtLr = (x) => (typeof x === "number" ? x.toFixed(2) : "—");
+function lrPair(pos, neg) {
+  return `<span class="mono">${fmtLr(pos)}</span><span class="calib__sep">/</span><span class="mono">${fmtLr(neg)}</span>`;
+}
+function calibrationCardHtml(d) {
+  const head = `<div class="section">${esc(t("calibTitle"))}</div><p class="sub" style="margin-top:6px">${esc(t("calibSub"))}</p>`;
+  if (!d) return `<div class="card">${head}<p class="muted small" style="margin-top:10px">${esc(t("calibUnavailable"))}</p></div>`;
+  const count = `<div class="calib__count"><span class="mono calib__n">${d.n}</span> <span class="muted small">${esc(t("calibOutcomes"))}</span></div>`;
+  let body;
+  if (!d.ready) {
+    body = `<p class="muted small" style="margin-top:6px">${esc(t("calibCollecting", { n: d.minDisplayN }))}</p>`;
+  } else {
+    const label = (k) => t("calibSig" + k.charAt(0).toUpperCase() + k.slice(1));
+    const rows = (d.signals || []).map((s) => {
+      const cur = s.current ? lrPair(s.current.lrPos, s.current.lrNeg) : `<span class="muted small">${esc(t("calibPrior"))}</span>`;
+      return `<tr><td>${esc(label(s.key))}</td><td>${lrPair(s.candidate.lrPos, s.candidate.lrNeg)}</td><td>${cur}</td></tr>`;
+    }).join("");
+    body = `<table class="calib"><thead><tr><th>${esc(t("calibHSignal"))}</th><th>${esc(t("calibHCand"))}</th><th>${esc(t("calibHCur"))}</th></tr></thead><tbody>${rows}</tbody></table>`;
+  }
+  return `<div class="card">${head}${count}${body}<p class="sub calib__disc" style="margin-top:12px">${esc(t("calibDisclaimer"))}</p></div>`;
+}
+async function loadCalibration() {
+  const box = $("calibCard");
+  if (!box) return;
+  let d = null;
+  try { const res = await api("/clinic/calibration"); if (res.ok) d = await res.json(); } catch { /* ignore */ }
+  if ($("calibCard")) $("calibCard").innerHTML = calibrationCardHtml(d);
 }
 
 // ---- Clinician profile: identity (name/credentials/license) persisted SERVER-SIDE per clinician,

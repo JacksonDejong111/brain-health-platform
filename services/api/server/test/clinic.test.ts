@@ -600,5 +600,17 @@ describe("clinical product — register patient, screen by link, review analysis
     const third = await refreshProspectiveCalibration(clinic, calib);
     expect(third.scanned).toBe(1);
     expect(await calib.count()).toBe(1);
+
+    // The in-app calibration view derives the same status LIVE from the recorded outcomes (no CLI):
+    // aggregate only, and below the display floor (1 labeled outcome) it stays in the collecting state.
+    const view = await app.inject({ method: "GET", url: "/clinic/calibration", headers: h });
+    expect(view.statusCode).toBe(200);
+    const cs = view.json();
+    expect(cs.n).toBe(1);
+    expect(cs.ready).toBe(false);
+    expect(cs.signals).toEqual([]);
+    expect(typeof cs.minDisplayN).toBe("number");
+    // Aggregate/de-identified endpoint, but still clinician-gated.
+    expect((await app.inject({ method: "GET", url: "/clinic/calibration" })).statusCode).toBe(401);
   });
 });
