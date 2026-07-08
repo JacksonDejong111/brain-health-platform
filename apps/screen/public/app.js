@@ -229,10 +229,11 @@ function render() {
   if (step.kind !== "speed") stopSpeedTimer();
   const flowLen = state.stage === 2 ? STEPS.length : stage2Start();
   $("bar").style.width = `${Math.round((state.i / flowLen) * 100)}%`;
-  // Plain "Step X of Y" counter (easier for an older person than a bare bar). The optional stage-2 tasks
-  // read "just a few more" rather than a shifting total, since not everyone gets them.
+  // Plain "Step X of Y" throughout — a concrete count is far less anxiety-provoking than a vague "just a
+  // few more" for this population, and it stays consistent with the bar. Y updates LIVE if the fuller
+  // battery (stage 2) is added after the stage-1 gate; most people rule out and finish within stage 1.
   const sl = $("stepLabel");
-  if (sl) sl.textContent = state.stage === 2 ? t("stepMore") : t("stepOf", { n: state.i + 1, total: stage2Start() });
+  if (sl) sl.textContent = t("stepOf", { n: state.i + 1, total: flowLen });
   $("backBtn").hidden = !canGoBack();
   $("backBtn").textContent = t("back");
   $("nextBtn").textContent = nextLabel(step);
