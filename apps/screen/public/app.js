@@ -508,7 +508,11 @@ function handleTrailTap(id) {
 // button simply doesn't appear where recognition is unsupported. Needs https (Railway) + mic permission. ----
 const SpeechRec = (typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition)) || null;
 const VOICE_LANG = { en: "en-US", es: "es-ES", fr: "fr-FR", de: "de-DE" };
-const voiceSupported = () => !!SpeechRec;
+// Edge EXPOSES webkitSpeechRecognition (it's Chromium) but its speech backend returns "network" — it's
+// broken by design. So treat Edge as "no live speech" and jump straight to record-and-transcribe (Whisper),
+// instead of making the user wait ~3s for it to fail. Matches Edg / Edge / EdgA / EdgiOS.
+const IS_EDGE = typeof navigator !== "undefined" && /\bedg/i.test(navigator.userAgent || "");
+const voiceSupported = () => !!SpeechRec && !IS_EDGE;
 const isTextField = (el) => !!el && (el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && !["checkbox", "radio", "button"].includes(el.type)));
 let lastField = null; // last text field focused, so the mic can target it even after the button is tapped
 let activeRec = null;
@@ -535,6 +539,10 @@ function stopVoice() {
 function voiceFailed() {
   voiceUnavailable = true;
   stopVoice();
+  // Prefer switching to record-and-transcribe (Whisper) over forcing typing, when the browser can record.
+  // Skip the fluency step — a re-render would reset its countdown — and there just show the type hint.
+  const step = STEPS[state.i];
+  if (canRecordAudio() && step && step.kind !== "fluency") { render(); return; }
   document.querySelectorAll(".microw").forEach((w) => {
     const b = w.querySelector(".micbtn");
     if (b) { b.disabled = true; b.classList.remove("micbtn--on"); }
@@ -545,6 +553,8 @@ function voiceFailed() {
       w.appendChild(h);
     }
   });
+  // Don't leave the "tap the mic / or type" prompt contradicting the "please type" hint.
+  document.querySelectorAll(".voicelead__txt, .voicelead__or").forEach((el) => { el.style.display = "none"; });
 }
 // Insert recognized text at the field's cursor (dictation-style), space-padded; then fire `input` so any
 // listener (the fluency counter) + the captured state stay in sync.
