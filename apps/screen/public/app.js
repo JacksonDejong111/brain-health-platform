@@ -79,7 +79,7 @@ let STEPS = [
   // Warm-up: two easy, stable facts on one screen (eases an older person in; also normed on).
   { kind: "group", titleKey: "aboutYouTitle", items: [
     { kind: "single", key: "sex", titleKey: "sexTitle", options: [{ v: "F", k: "sexF" }, { v: "M", k: "sexM" }, { v: "other", k: "sexOther" }] },
-    { kind: "number", key: "educationYears", titleKey: "eduTitle", helpKey: "eduHelp", min: 0, max: 30 },
+    { kind: "number", key: "educationYears", titleKey: "eduTitle", helpKey: "eduHelp", min: 0, max: 30, required: true },
   ] },
   // Memory: encode 5 words with category cues, then confirm they were learned (immediate cued recall).
   { kind: "fwtEncode" },
@@ -164,6 +164,7 @@ function groupComplete(step) {
   return (step.items || []).every((it) => {
     if (it.kind === "single") { const v = state.answers[it.key]; return v !== undefined && v !== null && v !== ""; }
     if (it.kind === "scale") return typeof state.answers[it.key] === "number";
+    if (it.kind === "number" && it.required) return typeof state.answers[it.key] === "number" && !Number.isNaN(state.answers[it.key]);
     return true;
   });
 }
@@ -199,6 +200,18 @@ function nextLabel(step) {
   return t("continue");
 }
 
+// The memory + timed tasks are forward-only for VALIDITY: you must not be able to go back and re-study
+// the encoded words, or re-enter/redo a timed task. So Back is blocked on a task step (can't leave one
+// backward) and when the previous step is a task (can't step back INTO one — e.g. across the encode->delay
+// boundary). The plain questionnaire questions before/after remain freely correctable.
+const TASK_KINDS = new Set(["fwtEncode", "fwtImmediate", "fwtFree", "fwtCued", "fwtRecognition", "fluency", "speed", "trail", "clock"]);
+function canGoBack() {
+  if (state.i <= 0) return false;
+  if (TASK_KINDS.has(STEPS[state.i].kind)) return false;
+  const prev = STEPS[state.i - 1];
+  return !(prev && TASK_KINDS.has(prev.kind));
+}
+
 function render() {
   const step = STEPS[state.i];
   const body = $("stepBody");
@@ -210,7 +223,7 @@ function render() {
   // read "just a few more" rather than a shifting total, since not everyone gets them.
   const sl = $("stepLabel");
   if (sl) sl.textContent = state.stage === 2 ? t("stepMore") : t("stepOf", { n: state.i + 1, total: stage2Start() });
-  $("backBtn").hidden = state.i === 0;
+  $("backBtn").hidden = !canGoBack();
   $("backBtn").textContent = t("back");
   $("nextBtn").textContent = nextLabel(step);
   $("nextBtn").disabled = false;
@@ -453,7 +466,10 @@ function renderTrail(body) {
   const nodes = rspec.targets
     .map((tg) => {
       const idx = order.indexOf(tg.id);
-      const cls = idx < reached ? " trailnode--done" : idx === reached ? " trailnode--next" : "";
+      // Mark completed nodes, and give ONLY the very first node a "start here" ring (before any tap).
+      // We deliberately do NOT highlight the next-expected node as you go: finding the next number is the
+      // executive/visual-search demand the Trail Making Test measures — highlighting it would erase it.
+      const cls = idx < reached ? " trailnode--done" : reached === 0 && idx === 0 ? " trailnode--next" : "";
       // Percentage positions (not px) so the board scales to any phone/tablet width without clipping.
       return `<button type="button" class="trailnode${cls}" data-trail="${esc(tg.id)}" style="left:${((tg.x / spec.width) * 100).toFixed(2)}%;top:${((tg.y / spec.height) * 100).toFixed(2)}%">${esc(tg.id)}</button>`;
     })
@@ -816,6 +832,17 @@ $("stepBody").addEventListener("click", (e) => {
 $("stepBody").addEventListener("focusin", (e) => { if (isTextField(e.target)) lastField = e.target; });
 $("stepBody").addEventListener("pointerdown", (e) => { if (e.target.closest("[data-voice]")) e.preventDefault(); });
 
+// Live-capture a grouped number sub-input as it's typed, so a REQUIRED one (e.g. education) can enable
+// Continue without a re-render (a re-render would drop the caret mid-typing).
+$("stepBody").addEventListener("input", (e) => {
+  const gnum = e.target.closest("[data-gnum]");
+  if (!gnum) return;
+  const step = STEPS[state.i];
+  state.answers[gnum.getAttribute("data-gnum")] = gnum.value === "" ? undefined : Number(gnum.value);
+  if (step.kind === "group") $("nextBtn").disabled = !groupComplete(step);
+  saveProgress();
+});
+
 // GDPR consent checkboxes (required + optional secondary use).
 $("stepBody").addEventListener("change", (e) => {
   const cb = e.target.closest("[data-consent]");
@@ -860,12 +887,11 @@ function next() {
   }
 }
 function back() {
+  if (!canGoBack()) return; // forward-only across the memory/timed tasks (keyboard-path guard)
   captureCurrent();
-  if (state.i > 0) {
-    state.i--;
-    render();
-    focusHeading();
-  }
+  state.i--;
+  render();
+  focusHeading();
 }
 $("nextBtn").addEventListener("click", next);
 $("backBtn").addEventListener("click", back);
