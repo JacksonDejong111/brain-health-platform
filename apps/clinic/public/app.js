@@ -911,6 +911,14 @@ async function showPatient(id) {
     selectedVisitId = completed.length ? completed[completed.length - 1].id : null;
     renderPatient();
     animateDetail();
+    // The AD8 items populate the (collapsed) informant form inline. Load them WITHOUT blocking the
+    // patient render — on first view they may not be cached yet, so fetch and re-render once when they
+    // arrive, only if we're still on this patient (best-effort; the form shows an "unavailable" note otherwise).
+    if (!ad8Content) {
+      ensureAd8Content().then((c) => {
+        if (c && !detail.hidden && currentPatient && currentPatient.id === id) renderPatient();
+      });
+    }
   } catch (err) {
     if (err && (err.message === "auth_required" || err.message === "session_expired")) return;
     body.innerHTML = emptyCard(t("errReachTitle"), esc(t("errReachBody")));
@@ -1193,15 +1201,13 @@ async function ensureAd8Content() {
   } catch { /* ignore */ }
   return ad8Content;
 }
-function renderAd8Form(pid) {
-  const box = $("ad8Form");
-  if (!box) return;
+function ad8FormHtml(pid) {
   const c = ad8Content;
-  if (!c || !Array.isArray(c.items)) { box.innerHTML = `<p class="muted small">${esc(t("ad8Unavailable"))}</p>`; return; }
+  if (!c || !Array.isArray(c.items)) return `<p class="muted small">${esc(t("ad8Unavailable"))}</p>`;
   const rows = c.items
     .map((it, i) => `<label class="ad8row"><input type="checkbox" data-ad8-item="${i}" /> <span>${esc(it)}</span></label>`)
     .join("");
-  box.innerHTML = `<p class="muted small" style="margin-top:10px">${esc(c.instruction || "")}</p>
+  return `<p class="muted small" style="margin-top:10px">${esc(c.instruction || "")}</p>
     <div class="ad8rows">${rows}</div>
     <div class="disclose__foot" style="margin-top:10px">
       <button class="btn btn--primary btn--sm" data-ad8-save="${esc(pid)}" type="button">${esc(t("ad8Save"))}</button>
@@ -1209,8 +1215,7 @@ function renderAd8Form(pid) {
 }
 // Clinical workup (clinician-entered): reversible-cause bloods (3-state), an imaging REPORT reference
 // (never analyzed), and a coarse outcome (= the calibration label). SUPPLEMENTARY; collapsed by default
-// so it never clutters the primary read — a one-line chip summary, with entry only on Record/Edit.
-let lastWorkup = null;
+// so it never clutters the primary read — a one-line chip summary, with the entry form behind the toggle.
 const WK_BLOODS = ["b12", "folate", "tsh", "glucose", "sodium", "calcium"];
 function workupSummary(w) {
   const bloods = (w && w.bloods) || {};
@@ -1222,9 +1227,7 @@ function workupSummary(w) {
   const all = chips + img + dx;
   return all ? `<div class="wkchips">${all}</div>` : `<p class="muted small">${esc(t("wkNone"))}</p>`;
 }
-function renderWorkupForm(pid, w) {
-  const box = $("workupForm");
-  if (!box) return;
+function workupFormHtml(pid, w) {
   const bloods = (w && w.bloods) || {};
   const img = (w && w.imaging) || {};
   const outcome = (w && w.outcome) || "";
@@ -1235,7 +1238,7 @@ function renderWorkupForm(pid, w) {
   };
   const typeOpt = (val) => `<option value="${val}" ${img.type === val ? "selected" : ""}>${val || t("wkNotDone")}</option>`;
   const outOpt = (val) => `<option value="${val}" ${outcome === val ? "selected" : ""}>${esc(val ? t("wkOut_" + val) : t("wkOutNone"))}</option>`;
-  box.innerHTML = `
+  return `
     <div class="microlabel" style="margin-top:14px">${esc(t("wkBloods"))}</div>
     <div class="wkbloods">${WK_BLOODS.map(bloodRow).join("")}</div>
     <div class="microlabel" style="margin-top:14px">${esc(t("wkImagingSec"))}</div>
@@ -1244,17 +1247,22 @@ function renderWorkupForm(pid, w) {
     <select id="wkOutcome" class="wksel">${["", "no_impairment", "mci", "dementia", "reversible", "pending"].map(outOpt).join("")}</select>
     <div class="disclose__foot" style="margin-top:12px"><span id="wkMsg" class="msg"></span><button class="btn btn--primary btn--sm" data-workup-save="${esc(pid)}" type="button">${esc(t("wkSave"))}</button></div>`;
 }
+// Both are `.disclose` cards (same expand/collapse chevron as the Q&A + "how we read this" cards): the
+// summary stays visible; the entry form lives in the collapsible region and toggles open/closed.
 function workupCard(pt, sel) {
   const w = sel && sel.result && sel.result.workup;
-  lastWorkup = w || null;
-  return `<div class="card" id="workupCard">
+  const openLabel = t(w ? "wkEdit" : "wkRecord");
+  return `<div class="card disclose" id="workupCard">
     <div class="section">${esc(t("wkTitle"))}</div>
     <p class="sub" style="margin-top:6px">${esc(t("wkSub"))}</p>
     ${workupSummary(w)}
     <div class="disclose__foot" style="margin-top:12px">
-      <button class="btn btn--ghost btn--sm" data-workup-open="${esc(pt.id)}" type="button">${esc(t(w ? "wkEdit" : "wkRecord"))}</button>
+      <button type="button" class="disclosure" data-disclosure aria-expanded="false"
+        data-label-expand="${esc(openLabel)}" data-label-collapse="${esc(t("wkHide"))}">
+        <span class="disclosure__txt">${esc(openLabel)}</span><span class="disclosure__chev" aria-hidden="true">▾</span>
+      </button>
     </div>
-    <div id="workupForm"></div>
+    <div class="collapsible collapsible--entry"><div class="collapsible__inner">${workupFormHtml(pt.id, w)}</div></div>
   </div>`;
 }
 function informantCard(pt, sel) {
@@ -1264,14 +1272,18 @@ function informantCard(pt, sel) {
          <span class="chip ${saved.positive ? "chip--wait" : "chip--done"}">${esc(t(saved.positive ? "ad8Positive" : "ad8Negative"))}</span>
          <span class="muted small">${esc(t("ad8Lr", { n: saved.lr }))}${saved.recordedAt ? " · " + esc(fmtDate(saved.recordedAt)) : ""}</span></div>`
     : `<p class="muted small">${esc(t("ad8None"))}</p>`;
-  return `<div class="card" id="informantCard">
+  const openLabel = t(saved ? "ad8Update" : "ad8Record");
+  return `<div class="card disclose" id="informantCard">
     <div class="section">${esc(t("ad8Title"))}</div>
     <p class="sub" style="margin-top:6px">${esc(t("ad8Sub"))}</p>
     ${savedHtml}
     <div class="disclose__foot" style="margin-top:12px">
-      <button class="btn btn--ghost btn--sm" data-ad8-open="${esc(pt.id)}" type="button">${esc(t(saved ? "ad8Update" : "ad8Record"))}</button>
+      <button type="button" class="disclosure" data-disclosure aria-expanded="false"
+        data-label-expand="${esc(openLabel)}" data-label-collapse="${esc(t("ad8Hide"))}">
+        <span class="disclosure__txt">${esc(openLabel)}</span><span class="disclosure__chev" aria-hidden="true">▾</span>
+      </button>
     </div>
-    <div id="ad8Form"></div>
+    <div class="collapsible collapsible--entry"><div class="collapsible__inner">${ad8FormHtml(pt.id)}</div></div>
   </div>`;
 }
 
@@ -1641,9 +1653,8 @@ $("detailBody").addEventListener("click", async (e) => {
     });
     return;
   }
-  // Informant AD8: reveal the entry form (lazy-load item content), or save the recorded responses.
-  const ad8Open = e.target.closest("[data-ad8-open]");
-  if (ad8Open) { await ensureAd8Content(); renderAd8Form(ad8Open.getAttribute("data-ad8-open")); return; }
+  // Informant AD8: the entry form is inline in the card's collapsible (the disclosure toggle opens it);
+  // this just saves the recorded responses.
   const ad8Save = e.target.closest("[data-ad8-save]");
   if (ad8Save) {
     const pid = ad8Save.getAttribute("data-ad8-save");
@@ -1658,9 +1669,8 @@ $("detailBody").addEventListener("click", async (e) => {
     } catch { /* ignore */ }
     return;
   }
-  // Clinical workup: open the entry form (prefilled), toggle a blood status, or save.
-  const wkOpen = e.target.closest("[data-workup-open]");
-  if (wkOpen) { renderWorkupForm(wkOpen.getAttribute("data-workup-open"), lastWorkup); return; }
+  // Clinical workup: the entry form is inline in the card's collapsible (the disclosure toggle opens it);
+  // handle a blood-status toggle or a save.
   const wkb = e.target.closest("[data-wk-blood]");
   if (wkb) {
     const togs = wkb.closest(".wktogs");

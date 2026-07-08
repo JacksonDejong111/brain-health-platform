@@ -629,6 +629,9 @@ button.cal__cell:not(.cal__cell--today):not(.cal__cell--sel):hover { background:
      to 0 height for a collapsible that was never expanded on screen, dropping the content. */
   .collapsible { display: block !important; }
   .collapsible__inner { overflow: visible !important; height: auto !important; }
+  /* ...but the AD8 / workup entry FORMS are data entry, not report content — keep them out of the PDF
+     (their summary line above still prints). */
+  .collapsible--entry { display: none !important; }
 }
 
 /* Recommendation reasons (rule-out decision support) */
