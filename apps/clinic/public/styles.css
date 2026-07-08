@@ -659,8 +659,14 @@ button.cal__cell:not(.cal__cell--today):not(.cal__cell--sel):hover { background:
 .wkrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .wkrow__l { font: 500 13px var(--sans); color: var(--text); }
 .wktogs { display: inline-flex; gap: 6px; }
-.wktog { font: 600 12px var(--sans); padding: 6px 12px; border-radius: 6px; border: 1px solid #cfcabf; background: var(--surface); color: var(--text-muted); cursor: pointer; }
-.wktog--on { border-color: var(--primary); color: var(--primary); background: rgba(30, 40, 54, 0.06); }
+.wktog { font: 600 12px var(--sans); padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-muted); cursor: pointer; }
+.wktog:hover { border-color: var(--text-dim); color: var(--text); }
+/* Selected state reads clearly: results take a solid semantic fill (matching the summary chips),
+   "not done" a crisp navy outline. Keyed off data-wk-val so no JS change is needed. */
+.wktog--on { font-weight: 700; }
+.wktog--on[data-wk-val=""] { border-color: var(--primary); color: var(--primary); background: var(--surface); }
+.wktog--on[data-wk-val="normal"] { border-color: var(--risk-low); background: var(--risk-low); color: #fff; }
+.wktog--on[data-wk-val="abnormal"] { border-color: var(--risk-some); background: var(--risk-some); color: #fff; }
 .wkimg { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .wkinput { flex: 1 1 220px; min-width: 0; font: 500 13px var(--sans); padding: 8px 12px; border: 1px solid #cfcabf; border-radius: 6px; background: var(--surface); color: var(--text); }
 
