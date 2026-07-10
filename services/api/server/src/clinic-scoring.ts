@@ -22,11 +22,12 @@
 import {
   computePostTest,
   explainScreening,
+  insightDiscrepancy,
   type ScreeningTrace,
 } from "@dp/scoring";
 import { assessFormSafety } from "@dp/safety";
 import { getFwtConfig } from "@dp/config";
-import type { AgeBand, CardiometabolicCode, FusionSignal, Intake, SafetyAssessment, Tier, Zone } from "@dp/contracts";
+import type { AgeBand, CardiometabolicCode, FusionSignal, InsightDiscrepancy, Intake, SafetyAssessment, Tier, Zone } from "@dp/contracts";
 
 export interface QuestionnaireAnswers {
   sex?: "M" | "F" | "other";
@@ -168,6 +169,14 @@ export interface QuestionnaireResult {
    * always false on a self-screen today; kept so informant input can flip it later.
    */
   worriedWell: { concernHigh: boolean; objectiveNormal: boolean; informantConcern: boolean; isPattern: boolean };
+  /**
+   * Self-vs-informant awareness discrepancy (brief v3 — the reduced-insight / denial case that catches
+   * the person who does NOT report their own decline). `informant` is null at self-screen scoring time
+   * (no informant yet); when the clinician records the informant AD8 the endpoint patches this with the
+   * real contrast and flips worriedWell.informantConcern. SUPPLEMENTARY — surfaced to the clinician, NOT
+   * fused into the tier (pending calibration + sign-off; scoring.v0_1.json fusion.lr_insight_discrepancy).
+   */
+  insightDiscrepancy: InsightDiscrepancy;
   /**
    * (C) Session validity. If the five words weren't reliably ENCODED (poor immediate cued recall) or
    * a sensory confound (untreated hearing) is present, a "positive" delayed recall is uninterpretable
@@ -873,8 +882,13 @@ export function scoreQuestionnaire(
   const moodLikelyExplanation = objectiveNormal && concernHigh && moodPositive;
 
   // (B) Worried-well discordance: high concern, normal objective, no informant concern (self-screen).
-  const informantConcern = false; // self-screen has no informant; future informant input flips this
+  const informantConcern = false; // self-screen has no informant; the AD8 endpoint flips this on informant input
   const worriedWell = { concernHigh, objectiveNormal, informantConcern, isPattern: concernHigh && objectiveNormal && !informantConcern };
+
+  // (B') Self-vs-informant awareness discrepancy (brief v3). No informant at self-screen scoring time, so
+  // this is direction=null now; the AD8 endpoint recomputes it (self vs the informant AD8) on informant
+  // input. `self` is stored so that recompute needs only the AD8, not the original answers.
+  const insight = insightDiscrepancy(intake.scd, null);
 
   // (C) Session validity: uninterpretable if encoding was poor or a sensory confound is present.
   const validityFlags: string[] = [];
@@ -916,6 +930,7 @@ export function scoreQuestionnaire(
     safety,
     moodLikelyExplanation,
     worriedWell,
+    insightDiscrepancy: insight,
     validity,
     recommendation,
     domains: {

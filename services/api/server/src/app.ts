@@ -7,6 +7,7 @@ import {
   computePreTest,
   associativeForm,
   explainScreening,
+  insightDiscrepancy,
   isAssociativePositive,
   isRecallPositive,
   recallForm,
@@ -46,7 +47,7 @@ import type {
 } from "@dp/contracts";
 import type { SpeechAnalyticsClient } from "./speech-client.js";
 import { type DbClient, type JobQueue, type PgClinicRepo, type PgDataSubjectRepo, type TxClient, withPrincipal } from "@dp/db";
-import { clockTimeForToken, fwtSpecForToken, speedSpecForToken, trailSpecForToken, scoreQuestionnaire, type QuestionnaireAnswers } from "./clinic-scoring.js";
+import { buildIntake, clockTimeForToken, fwtSpecForToken, speedSpecForToken, trailSpecForToken, scoreQuestionnaire, type QuestionnaireAnswers, type QuestionnaireResult } from "./clinic-scoring.js";
 import { computeCalibrationStatus } from "./calibration-status.js";
 import { audioStoreConfigured, uploadScreeningAudio } from "./audio-store.js";
 import {
@@ -1527,7 +1528,31 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       const record = { ...ad8, responses: raw as boolean[], recordedAt: new Date().toISOString(), by: principal.clinicianId };
       const orgId = await clinicStore.getClinicianOrgId(principal.clinicianId);
       if (!orgId) return reply.code(404).send({ error: "not_found" });
-      const ok = await clinicStore.recordInformantAd8(request.params.id, orgId, record);
+
+      // Self-vs-informant awareness discrepancy (brief v3): now that an informant signal exists, contrast
+      // it with the patient's own concern. The ENGINE computes it (constraint 4); it is SURFACED to the
+      // clinician and flips the worried-well informant flag, but is NOT fused into the tier (informant
+      // concern already sits in the prior; the discrepancy LR is a placeholder pending sign-off). The AD8
+      // maps to the 3-level informant code by its cutoff (>=2 positive = clear concern). Best-effort: if
+      // the prior screening can't be read, still persist the AD8.
+      let extra: Record<string, unknown> | undefined;
+      const prior = await clinicStore.getLatestCompletedScreeningPayload(request.params.id, orgId);
+      const priorResult = (prior?.result ?? null) as QuestionnaireResult | null;
+      if (priorResult) {
+        const selfScd = priorResult.insightDiscrepancy?.self ?? buildIntake((prior?.answers ?? {}) as QuestionnaireAnswers, null).scd;
+        const informant = ad8.score >= 2 ? "inf_concern" : ad8.score >= 1 ? "inf_low" : "inf_none";
+        const discrepancy = insightDiscrepancy(selfScd, informant);
+        const ww = priorResult.worriedWell;
+        const informantConcern = informant === "inf_concern";
+        const worriedWell = {
+          concernHigh: !!ww?.concernHigh,
+          objectiveNormal: !!ww?.objectiveNormal,
+          informantConcern,
+          isPattern: !!ww?.concernHigh && !!ww?.objectiveNormal && !informantConcern,
+        };
+        extra = { insightDiscrepancy: discrepancy, worriedWell };
+      }
+      const ok = await clinicStore.recordInformantAd8(request.params.id, orgId, record, extra);
       if (!ok) return reply.code(409).send({ error: "no_completed_screening" });
       await auditStore?.record({ actor: principal.clinicianId, action: "informant_ad8", entity: "clinic_screenings", entityId: request.params.id, detail: { score: ad8.score, positive: ad8.positive } });
       return reply.code(200).send({ ok: true, ad8: record });

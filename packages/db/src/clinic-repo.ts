@@ -390,21 +390,46 @@ export class PgClinicRepo {
     return rows.length > 0;
   }
 
+  /** Read the answers + engine result of a patient's latest completed screening. Org-scoped. Used by the
+   *  informant-AD8 endpoint to compute the self-vs-informant awareness discrepancy against the stored
+   *  self-report before persisting it (the engine math lives in the server layer, not here). */
+  async getLatestCompletedScreeningPayload(patientId: string, orgId: string): Promise<{ answers: unknown; result: unknown } | null> {
+    const { rows } = await this.db.query<{ answers: unknown; result: unknown }>(
+      `select s.answers, s.result from clinic_screenings s join patients p on p.id = s.patient_id
+        where s.patient_id = $1 and p.org_id = $2 and s.status = 'completed'
+        order by coalesce(s.completed_at, s.created_at) desc limit 1`,
+      [patientId, orgId],
+    );
+    return rows[0] ?? null;
+  }
+
   /** Attach a clinician-recorded informant AD8 to the patient's latest completed screening, namespaced
    *  under result.informant (kept clearly separate from the deterministic engine output). Org-scoped.
    *  AD8 is an INFORMANT instrument — entered by the clinician from the informant interview, not the
-   *  patient — and is NOT fused into the tier (informant concern already sits in the pre-test prior). */
-  async recordInformantAd8(patientId: string, orgId: string, ad8: unknown): Promise<boolean> {
+   *  patient — and is NOT fused into the tier (informant concern already sits in the pre-test prior).
+   *  `extra` optionally patches additional top-level result keys in the SAME update (the server layer
+   *  passes the engine-computed insightDiscrepancy + the flipped worriedWell); keys are bound params,
+   *  never concatenated, so they cannot inject. */
+  async recordInformantAd8(patientId: string, orgId: string, ad8: unknown, extra?: Record<string, unknown>): Promise<boolean> {
+    const params: unknown[] = [patientId, orgId, JSON.stringify({ ad8 })];
+    let expr = `jsonb_set(coalesce(result, '{}'::jsonb), '{informant}', $3::jsonb, true)`;
+    for (const [key, val] of Object.entries(extra ?? {})) {
+      params.push(key);
+      const pathIdx = params.length;
+      params.push(JSON.stringify(val));
+      const valIdx = params.length;
+      expr = `jsonb_set(${expr}, ARRAY[$${pathIdx}]::text[], $${valIdx}::jsonb, true)`;
+    }
     const { rows } = await this.db.query<{ id: string }>(
       `update clinic_screenings
-          set result = jsonb_set(coalesce(result, '{}'::jsonb), '{informant}', $3::jsonb, true)
+          set result = ${expr}
         where id = (
           select s.id from clinic_screenings s join patients p on p.id = s.patient_id
            where s.patient_id = $1 and p.org_id = $2 and s.status = 'completed'
            order by coalesce(s.completed_at, s.created_at) desc limit 1
         )
         returning id`,
-      [patientId, orgId, JSON.stringify({ ad8 })],
+      params,
     );
     return rows.length > 0;
   }

@@ -461,6 +461,19 @@ describe("clinical product — register patient, screen by link, review analysis
     // NEVER fused: an informant AD8 is not among the engine's fusion signals.
     expect(latest.result.fusionSignals.map((s: { source: string }) => s.source)).not.toContain("ad8");
 
+    // Self-vs-informant awareness discrepancy (brief v3): the informant is concerned (AD8 positive) but
+    // the patient only reported MILD concern -> the reduced-insight pattern, computed by the engine and
+    // surfaced. The worried-well informant flag flips true (an alarmed informant means NOT worried-well).
+    expect(latest.result.insightDiscrepancy).toMatchObject({
+      self: "scd_mild",
+      informant: "inf_concern",
+      direction: "informant_exceeds_self",
+      reducedInsight: true,
+    });
+    expect(latest.result.worriedWell.informantConcern).toBe(true);
+    // Still not fused: recording the AD8 must not add a fusion signal or change the deterministic tier.
+    expect(latest.result.fusionSignals.map((s: { source: string }) => s.source)).not.toContain("insight_discrepancy");
+
     // Wrong number of responses -> 400.
     const bad = await app.inject({ method: "POST", url: `/clinic/patients/${patientId}/ad8`, headers: h, payload: { responses: [true, false] } });
     expect(bad.statusCode).toBe(400);
@@ -471,6 +484,30 @@ describe("clinical product — register patient, screen by link, review analysis
       payload: { responses: [false, false, false, false, false, false, false, false] },
     });
     expect([404, 409]).toContain(wrong.statusCode);
+  });
+
+  it("self-reported 'no concern' cannot skip the objective test or manufacture a rule-out (locks the anti-denial property)", async () => {
+    const h = clinician("clinician-001");
+    // Older patient (high prior) who reports NO concern but fails the objective delayed recall completely.
+    const reg = await app.inject({ method: "POST", url: "/clinic/screenings", headers: h, payload: { patientLabel: "Denial One", patientDob: "1940-01-01" } });
+    const { token, patientId } = reg.json();
+    const words = (await app.inject({ method: "GET", url: `/screening/${token}` })).json().words.en;
+    await app.inject({
+      method: "POST", url: `/screening/${token}`,
+      payload: {
+        educationYears: 12, memoryConcern: "none", familyHistory: "no", functionalDifficulty: "none",
+        immediateCued: words, freeRecall: ["", "", "", "", ""], delayedCued: ["", "", "", "", ""],
+        consent: { accepted: true }, lang: "en",
+      },
+    });
+    const detail = (await app.inject({ method: "GET", url: `/clinic/patients/${patientId}`, headers: h })).json();
+    const latest = detail.screenings.find((s: { status: string }) => s.status === "completed");
+    // The objective test STILL ran and is positive despite "no concern" — self-report never gates it out.
+    expect(latest.result.testPositive).toBe(true);
+    // And "I'm fine" did not manufacture a rule-out when the objective screen is abnormal.
+    expect(latest.result.zone).not.toBe("rule_out");
+    // Before any informant AD8, the discrepancy is not computable (direction null); self recorded as none.
+    expect(latest.result.insightDiscrepancy).toMatchObject({ self: "scd_none", informant: null, direction: null, reducedInsight: false });
   });
 
   it("org self-management: read-only overview + rename, scoped to the caller's org (no PHI)", async () => {
