@@ -90,4 +90,32 @@ describe("clinic .xlsx export", () => {
     expect(data).toContain("answer_memoryConcern");
     expect(data).toContain("<autoFilter");
   });
+
+  it("embeds native charts on the Summary sheet, wired to the data ranges", () => {
+    const rows = [
+      row({ result: { zone: "rule_out", recommendation: "reassure_monitor", postTestProb: 0.04, testPositive: false, worriedWell: { isPattern: false }, insightDiscrepancy: { reducedInsight: false } } }),
+      row({ result: { zone: "rule_in", recommendation: "clinical_review", postTestProb: 0.72, testPositive: true, worriedWell: { isPattern: false }, insightDiscrepancy: { reducedInsight: true } } }),
+    ];
+    const files = unzipStore(buildScreeningsXlsx(rows, "t"));
+    for (const part of ["xl/drawings/drawing1.xml", "xl/drawings/_rels/drawing1.xml.rels", "xl/charts/chart1.xml", "xl/charts/chart2.xml", "xl/charts/chart3.xml", "xl/worksheets/_rels/sheet1.xml.rels"]) {
+      expect(files.get(part), `missing ${part}`).toBeTruthy();
+      expect(files.get(part)!.crcOk, `bad CRC ${part}`).toBe(true);
+    }
+    const ct = files.get("[Content_Types].xml")!.data.toString("utf8");
+    expect(ct).toContain("drawingml.chart+xml");
+    expect(ct).toContain("/xl/drawings/drawing1.xml");
+    expect(files.get("xl/worksheets/sheet1.xml")!.data.toString("utf8")).toContain("<drawing r:id=");
+    const c1 = files.get("xl/charts/chart1.xml")!.data.toString("utf8");
+    expect(c1).toContain("Summary!$A$"); // categories reference the Summary sheet
+    expect(c1).toContain("barChart");
+    expect(files.get("xl/charts/chart3.xml")!.data.toString("utf8")).toContain("lineChart"); // trend
+  });
+
+  it("omits chart parts entirely when there are no completed screenings (no invalid empty charts)", () => {
+    const files = unzipStore(buildScreeningsXlsx([], "t"));
+    expect(files.has("xl/drawings/drawing1.xml")).toBe(false);
+    expect(files.has("xl/charts/chart1.xml")).toBe(false);
+    expect(files.get("xl/worksheets/sheet1.xml")!.crcOk).toBe(true); // base workbook still valid
+    expect(files.get("xl/worksheets/sheet1.xml")!.data.toString("utf8")).not.toContain("<drawing");
+  });
 });

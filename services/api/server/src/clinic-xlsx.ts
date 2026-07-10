@@ -127,7 +127,7 @@ function cellXml(ref: string, c: Cell, style: number): string {
 }
 // A row is a list of [cell, styleIndex] pairs (style 0 = default).
 type Row = Array<[Cell, number]>;
-function sheetXml(rows: Row[], opts: { freezeHeader?: boolean; autofilter?: boolean; cols?: string } = {}): string {
+function sheetXml(rows: Row[], opts: { freezeHeader?: boolean; autofilter?: boolean; cols?: string; drawingRid?: string } = {}): string {
   const body = rows
     .map((cells, ri) => {
       const r = ri + 1;
@@ -141,8 +141,11 @@ function sheetXml(rows: Row[], opts: { freezeHeader?: boolean; autofilter?: bool
     ? `<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft"/></sheetView></sheetViews>`
     : `<sheetViews><sheetView workbookViewId="0"/></sheetViews>`;
   const filter = opts.autofilter ? `<autoFilter ref="A1:${lastRef}"/>` : "";
+  // A <drawing> (charts) must come AFTER sheetData/autoFilter per the schema; declare the r: namespace.
+  const drawing = opts.drawingRid ? `<drawing r:id="${opts.drawingRid}"/>` : "";
+  const rns = opts.drawingRid ? ` xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"` : "";
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${views}${opts.cols || ""}<sheetData>${body}</sheetData>${filter}</worksheet>`;
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"${rns}>${views}${opts.cols || ""}<sheetData>${body}</sheetData>${filter}${drawing}</worksheet>`;
 }
 
 const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -238,10 +241,36 @@ function aggregate(rows: ClinicExportRow[]): Aggregates {
 // ---------------------------------------------------------------------------------------------------
 // Sheet builders
 // ---------------------------------------------------------------------------------------------------
-function summaryRows(a: Aggregates, generatedAt: string): Row[] {
+interface ChartSpec {
+  title: string;
+  kind: "bar" | "line";
+  seriesName: string;
+  cats: string[];
+  vals: number[];
+  catRange: string; // A1 range within the Summary sheet, e.g. "$A$14:$A$16"
+  valRange: string;
+}
+function summaryRows(a: Aggregates, generatedAt: string): { rows: Row[]; charts: ChartSpec[] } {
   const rows: Row[] = [];
+  const charts: ChartSpec[] = [];
   const line = (cells: Array<[Cell, number]>): void => { rows.push(cells); };
   const kv = (label: string, value: Cell, valStyle: number = S.default): void => line([[s(label), S.bold], [value, valStyle]]);
+  // Emit a two-column [label, count] table after its header row, and register a chart over the data range.
+  // rows.length after the header is the header's 1-based row, so the first data row is rows.length + 1.
+  const table = (title: string, kind: "bar" | "line", labelHdr: string, valHdr: string, data: Array<[string, number]>): void => {
+    line([[s(title), S.bold]]);
+    line([[s(labelHdr), S.header], [s(valHdr), S.header]]);
+    const start = rows.length + 1;
+    for (const [label, val] of data) line([[s(label), 0], [n(val), 0]]);
+    if (data.length) {
+      charts.push({
+        title, kind, seriesName: valHdr,
+        cats: data.map(([label]) => label), vals: data.map(([, val]) => val),
+        catRange: `$A$${start}:$A$${rows.length}`, valRange: `$B$${start}:$B$${rows.length}`,
+      });
+    }
+    line([[EMPTY, 0]]);
+  };
 
   line([[s("Brain-Health Screening: Cohort Summary"), S.title]]);
   line([[s(`Generated ${generatedAt}`), S.muted]]);
@@ -256,21 +285,11 @@ function summaryRows(a: Aggregates, generatedAt: string): Row[] {
   kv("Informant-exceeds-patient (reduced insight)", n(a.reducedInsight));
   line([[EMPTY, 0]]);
 
-  line([[s("Risk breakdown"), S.bold]]);
-  line([[s("Outcome"), S.header], [s("Screenings"), S.header]]);
-  for (const [z, c] of a.zones) line([[s(ZONE_LABEL[z] || z), 0], [n(c), 0]]);
-  line([[EMPTY, 0]]);
+  table("Risk breakdown", "bar", "Outcome", "Screenings", a.zones.map(([z, c]) => [ZONE_LABEL[z] || z, c]));
+  table("Recommendations", "bar", "Recommendation", "Screenings", a.recos.map(([k, c]) => [RECO_LABEL[k] || k, c]));
+  table("Risk trend (post-test % by completion date)", "line", "Date", "Post-test %", a.trend.map((p) => [p.date, p.pct]));
 
-  line([[s("Recommendations"), S.bold]]);
-  line([[s("Recommendation"), S.header], [s("Screenings"), S.header]]);
-  for (const [k, c] of a.recos) line([[s(RECO_LABEL[k] || k), 0], [n(c), 0]]);
-  line([[EMPTY, 0]]);
-
-  line([[s("Risk trend (post-test % by completion date)"), S.bold]]);
-  line([[s("Date"), S.header], [s("Post-test %"), S.header]]);
-  for (const p of a.trend) line([[s(p.date), 0], [n(p.pct), 0]]);
-
-  return rows;
+  return { rows, charts };
 }
 
 function dataRows(rows: ClinicExportRow[]): Row[] {
@@ -280,15 +299,65 @@ function dataRows(rows: ClinicExportRow[]): Row[] {
   return out;
 }
 
+// ---------------------------------------------------------------------------------------------------
+// Charts (DrawingML). One chartN.xml per chart, referencing the Summary sheet ranges; a single
+// drawing1.xml anchors them all on the Summary sheet. Caches carry the values so the chart renders even
+// before Excel recalculates. Kept to standard clustered-bar / line types to stay Excel-valid.
+// ---------------------------------------------------------------------------------------------------
+function chartXml(spec: ChartSpec, idx: number): string {
+  const catAx = 100 + idx * 2 + 1;
+  const valAx = 100 + idx * 2 + 2;
+  const nPts = spec.cats.length;
+  const catPts = spec.cats.map((c, i) => `<c:pt idx="${i}"><c:v>${xe(c)}</c:v></c:pt>`).join("");
+  const valPts = spec.vals.map((v, i) => `<c:pt idx="${i}"><c:v>${v}</c:v></c:pt>`).join("");
+  const ser = `<c:ser><c:idx val="0"/><c:order val="0"/>`
+    + `<c:tx><c:v>${xe(spec.seriesName)}</c:v></c:tx>`
+    + `<c:cat><c:strRef><c:f>Summary!${spec.catRange}</c:f><c:strCache><c:ptCount val="${nPts}"/>${catPts}</c:strCache></c:strRef></c:cat>`
+    + `<c:val><c:numRef><c:f>Summary!${spec.valRange}</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="${nPts}"/>${valPts}</c:numCache></c:numRef></c:val>`
+    + `</c:ser>`;
+  const plot = spec.kind === "bar"
+    ? `<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>${ser}<c:axId val="${catAx}"/><c:axId val="${valAx}"/></c:barChart>`
+    : `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${ser}<c:marker val="1"/><c:axId val="${catAx}"/><c:axId val="${valAx}"/></c:lineChart>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">`
+    + `<c:chart>`
+    + `<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>${xe(spec.title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`
+    + `<c:autoTitleDeleted val="0"/>`
+    + `<c:plotArea><c:layout/>${plot}`
+    + `<c:catAx><c:axId val="${catAx}"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:crossAx val="${valAx}"/></c:catAx>`
+    + `<c:valAx><c:axId val="${valAx}"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:crossAx val="${catAx}"/></c:valAx>`
+    + `</c:plotArea><c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>`;
+}
+// Anchor every chart on the Summary sheet, stacked in a column to the right of the tables (col D onward).
+function drawingXml(charts: ChartSpec[]): string {
+  const anchors = charts.map((_, i) => {
+    const top = 1 + i * 16, bottom = top + 15; // ~16 rows tall each, stacked
+    return `<xdr:twoCellAnchor>`
+      + `<xdr:from><xdr:col>3</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${top}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>`
+      + `<xdr:to><xdr:col>12</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${bottom}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>`
+      + `<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${i + 2}" name="Chart ${i + 1}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>`
+      + `<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>`
+      + `<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId${i + 1}"/></a:graphicData></a:graphic>`
+      + `</xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>`;
+  }).join("");
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">${anchors}</xdr:wsDr>`;
+}
+
 /**
  * Build the whole workbook as .xlsx bytes. Two sheets: an at-a-glance Summary (KPIs + breakdown tables)
  * and the full Data matrix (identical columns to the CSV). Deterministic given (rows, generatedAt).
  */
 export function buildScreeningsXlsx(rows: ClinicExportRow[], generatedAt: string): Buffer {
   const agg = aggregate(rows);
-  const sheet1 = sheetXml(summaryRows(agg, generatedAt), { cols: `<cols><col min="1" max="1" width="46" customWidth="1"/><col min="2" max="2" width="18" customWidth="1"/></cols>` });
+  const { rows: summary, charts } = summaryRows(agg, generatedAt);
+  const hasCharts = charts.length > 0;
+  const cols = `<cols><col min="1" max="1" width="46" customWidth="1"/><col min="2" max="2" width="18" customWidth="1"/></cols>`;
+  const sheet1 = sheetXml(summary, hasCharts ? { cols, drawingRid: "rId1" } : { cols });
   const sheet2 = sheetXml(dataRows(rows), { freezeHeader: true, autofilter: true });
 
+  const chartTypes = charts.map((_, i) => `<Override PartName="/xl/charts/chart${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>`).join("");
+  const drawingType = hasCharts ? `<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>` : "";
   const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
 <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
@@ -297,7 +366,7 @@ export function buildScreeningsXlsx(rows: ClinicExportRow[], generatedAt: string
 <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
 <Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
 <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
-</Types>`;
+${drawingType}${chartTypes}</Types>`;
   const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
 <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
@@ -314,7 +383,7 @@ export function buildScreeningsXlsx(rows: ClinicExportRow[], generatedAt: string
 </Relationships>`;
 
   const enc = (str: string): Buffer => Buffer.from(str, "utf8");
-  return zipStore([
+  const parts: ZipEntry[] = [
     { name: "[Content_Types].xml", data: enc(contentTypes) },
     { name: "_rels/.rels", data: enc(rels) },
     { name: "xl/workbook.xml", data: enc(workbook) },
@@ -322,5 +391,17 @@ export function buildScreeningsXlsx(rows: ClinicExportRow[], generatedAt: string
     { name: "xl/styles.xml", data: enc(STYLES) },
     { name: "xl/worksheets/sheet1.xml", data: enc(sheet1) },
     { name: "xl/worksheets/sheet2.xml", data: enc(sheet2) },
-  ]);
+  ];
+  if (hasCharts) {
+    const relType = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    const sheet1Rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${relType}/drawing" Target="../drawings/drawing1.xml"/></Relationships>`;
+    const drawingRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${charts.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${relType}/chart" Target="../charts/chart${i + 1}.xml"/>`).join("")}</Relationships>`;
+    parts.push({ name: "xl/worksheets/_rels/sheet1.xml.rels", data: enc(sheet1Rels) });
+    parts.push({ name: "xl/drawings/drawing1.xml", data: enc(drawingXml(charts)) });
+    parts.push({ name: "xl/drawings/_rels/drawing1.xml.rels", data: enc(drawingRels) });
+    charts.forEach((c, i) => parts.push({ name: `xl/charts/chart${i + 1}.xml`, data: enc(chartXml(c, i)) }));
+  }
+  return zipStore(parts);
 }
