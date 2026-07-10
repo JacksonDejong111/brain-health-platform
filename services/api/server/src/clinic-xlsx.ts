@@ -87,8 +87,12 @@ function zipStore(entries: ZipEntry[]): Buffer {
 // ---------------------------------------------------------------------------------------------------
 // OOXML helpers
 // ---------------------------------------------------------------------------------------------------
+// XML 1.0 forbids most C0 control characters (and U+FFFE/U+FFFF) even when escaped — real patient
+// free-text (typed recall / transcribed speech) can carry them, and they make Excel "repair" the sheet
+// ("String properties" error). Strip them FIRST, then escape the markup-significant characters.
+const XML_INVALID = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
 const xe = (s: string): string =>
-  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  s.replace(XML_INVALID, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 function colLetter(n: number): string {
   let s = "";
   let x = n + 1;

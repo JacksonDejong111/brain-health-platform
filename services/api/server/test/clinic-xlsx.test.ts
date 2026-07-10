@@ -74,6 +74,16 @@ describe("clinic .xlsx export", () => {
     expect(summary).toContain("Refer to clinician (rule-in)");
   });
 
+  it("strips XML-illegal control characters from patient free-text (prevents Excel repair)", () => {
+    // Real typed/transcribed answers can carry control chars; XML 1.0 forbids them even escaped, which
+    // makes Excel repair the sheet. They must be removed from the output.
+    const dirty = "dog" + String.fromCharCode(1) + "cat" + String.fromCharCode(31) + "bird";
+    const sheet2 = unzipStore(buildScreeningsXlsx([row({ answers: { fluencyAnswer: dirty } })], "t")).get("xl/worksheets/sheet2.xml")!.data;
+    const illegal = Array.from(sheet2).filter((b) => b < 0x20 && b !== 0x09 && b !== 0x0a && b !== 0x0d);
+    expect(illegal).toEqual([]); // no forbidden control bytes reach the file
+    expect(sheet2.toString("utf8")).toContain("dogcatbird"); // the real text survives, only controls dropped
+  });
+
   it("includes the full data matrix on the Data sheet (same columns as the CSV) with an autofilter", () => {
     const data = unzipStore(buildScreeningsXlsx([row()], "t")).get("xl/worksheets/sheet2.xml")!.data.toString("utf8");
     expect(data).toContain("patient_id");
