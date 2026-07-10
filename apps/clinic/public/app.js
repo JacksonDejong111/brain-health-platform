@@ -1224,6 +1224,16 @@ function safetyCard(sel) {
   </div>`;
 }
 
+// Self-vs-informant awareness discrepancy (brief v3): the informant reports concerns the patient does
+// not. A caution AGAINST over-reassurance for the clinician — NOT a diagnosis, NOT fused into the tier.
+// Appears only once an informant AD8 has been recorded (reducedInsight becomes true); reads only data
+// the engine already computed on result.insightDiscrepancy.
+function insightCard(r) {
+  const d = r && r.insightDiscrepancy;
+  if (!d || !d.reducedInsight) return "";
+  return `<div class="card caution" role="note"><span class="caution__ico" aria-hidden="true">!</span><div><div class="caution__t">${esc(t("insightDiscrepTitle"))}</div><div class="caution__b">${esc(t("insightDiscrepBody"))}</div></div></div>`;
+}
+
 // Informant AD8 (an informant-interview instrument the CLINICIAN records — not a patient self-item).
 // SUPPLEMENTARY: shown to the clinician, NOT fused into the tier. The saved result rides on the latest
 // screening's result.informant.ad8; the entry form loads the item content lazily from GET /instruments.
@@ -1420,6 +1430,8 @@ function analysisCards(s) {
     </div>
 
     ${recoCard(r, b)}
+
+    ${insightCard(r)}
 
     <div class="card disclose disclose--bar">
       <div class="section">${esc(t("detHowTitle"))}</div>
