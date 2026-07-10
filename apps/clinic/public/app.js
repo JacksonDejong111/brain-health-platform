@@ -183,6 +183,21 @@ async function exportCsv() {
     download("dementia-screenings.csv", await res.text(), "text/csv;charset=utf-8");
   } catch { /* ignore */ }
 }
+// Pre-organized Excel workbook (Summary dashboard + full Data sheet), built server-side. Binary, so we
+// stream it as a blob rather than text.
+async function exportXlsx() {
+  try {
+    const res = await api("/clinic/export.xlsx");
+    if (!res.ok) return;
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "dementia-screenings.xlsx";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch { /* ignore */ }
+}
 
 async function api(path, options = {}) {
   const auth = await authHeaders();
@@ -1661,7 +1676,12 @@ $("confirmModal").addEventListener("click", (e) => { if (e.target === $("confirm
 $("newBtn").addEventListener("click", openModal);
 $("modalCancel").addEventListener("click", closeModal);
 $("modalDone").addEventListener("click", closeModal);
-$("exportBtn").addEventListener("click", () => void exportCsv());
+// "Download data set" opens a small chooser: the pre-organized Excel workbook or the raw CSV.
+function closeExportModal() { $("exportModal").hidden = true; }
+$("exportBtn").addEventListener("click", () => { $("exportModal").hidden = false; const b = $("exportXlsxBtn"); if (b) b.focus(); });
+$("exportCancel").addEventListener("click", closeExportModal);
+$("exportCsvBtn").addEventListener("click", () => { closeExportModal(); void exportCsv(); });
+$("exportXlsxBtn").addEventListener("click", () => { closeExportModal(); void exportXlsx(); });
 $("search").addEventListener("input", (e) => {
   query = e.target.value;
   renderList(false);
@@ -2108,13 +2128,13 @@ $("logout").addEventListener("click", () => {
 
 // --- Modal accessibility: Escape-to-close + focus-trap on whichever modal is open (WCAG 2.1.2/2.4.3) ---
 function openModalEl() {
-  return [modal, $("confirmModal"), $("intervalModal"), $("idleModal")].find((m) => m && !m.hidden) || null;
+  return [modal, $("confirmModal"), $("exportModal"), $("intervalModal"), $("idleModal")].find((m) => m && !m.hidden) || null;
 }
 document.addEventListener("keydown", (e) => {
   const m = openModalEl();
   if (!m) return;
   if (e.key === "Escape") {
-    const closer = m.querySelector("#modalCancel, #confirmCancel, #intervalCancel, #idleStay, #modalDone");
+    const closer = m.querySelector("#modalCancel, #confirmCancel, #exportCancel, #intervalCancel, #idleStay, #modalDone");
     if (closer) closer.click();
     else m.hidden = true;
     e.preventDefault();

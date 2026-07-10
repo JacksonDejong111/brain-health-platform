@@ -502,6 +502,8 @@ button.cal__cell:not(.cal__cell--today):not(.cal__cell--sel):hover { background:
 .ivopt { text-align: left; padding: 12px 14px; border: var(--hairline); border-radius: var(--r-control); background: var(--surface); color: var(--text); font: 500 14px var(--sans); cursor: pointer; }
 .ivopt:hover { background: var(--hover); }
 .ivopt--on { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); color: var(--primary); font-weight: 600; }
+.ivopt__ttl { display: block; font: 600 14px var(--sans); color: var(--ink); }
+.ivopt__sub { display: block; font: 400 12px var(--sans); color: var(--text-muted); margin-top: 3px; }
 .thead span:last-child, .cell--action { justify-self: start; }
 .cell--cbx, .th-cbx { display: flex; align-items: center; }
 .cbx { display: inline-flex; cursor: pointer; }

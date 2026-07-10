@@ -97,8 +97,18 @@ const cell = (v: unknown): string => {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
-/** Build the CSV. Dynamic `answer_*` columns are the union of answer keys across all rows (sorted). */
-export function buildScreeningsCsv(rows: ClinicExportRow[]): string {
+/** Raw (unquoted) string form of a value — shared by the CSV and the .xlsx Data sheet. */
+const raw = (v: unknown): string => {
+  if (v == null) return "";
+  return Array.isArray(v) ? v.join("; ") : typeof v === "object" ? JSON.stringify(v) : String(v);
+};
+
+/**
+ * The full export as a plain string matrix — one header row + one row per screening, with the stable
+ * CORE columns followed by the dynamic `answer_*` columns (union of answer keys across all rows, sorted).
+ * The single source of truth for BOTH the CSV and the .xlsx Data sheet, so they never drift.
+ */
+export function buildExportMatrix(rows: ClinicExportRow[]): { header: string[]; rows: string[][] } {
   const answerKeys = new Set<string>();
   for (const r of rows) {
     if (r.answers && typeof r.answers === "object") {
@@ -107,15 +117,18 @@ export function buildScreeningsCsv(rows: ClinicExportRow[]): string {
   }
   const dynamicKeys = [...answerKeys].sort();
   const header = [...CORE.map(([h]) => h), ...dynamicKeys.map((k) => `answer_${k}`)];
-  const lines = [header.map(cell).join(",")];
-  for (const r of rows) {
+  const body = rows.map((r) => {
     const answers = (r.answers && typeof r.answers === "object" ? (r.answers as Record<string, unknown>) : {});
-    const values = [
-      ...CORE.map(([, get]) => cell(get(r))),
-      ...dynamicKeys.map((k) => cell(answers[k])),
-    ];
-    lines.push(values.join(","));
-  }
+    return [...CORE.map(([, get]) => raw(get(r))), ...dynamicKeys.map((k) => raw(answers[k]))];
+  });
+  return { header, rows: body };
+}
+
+/** Build the CSV from the shared matrix (adds Excel/Sheets formula-injection quoting + a UTF-8 BOM). */
+export function buildScreeningsCsv(rows: ClinicExportRow[]): string {
+  const { header, rows: body } = buildExportMatrix(rows);
+  const lines = [header.map(cell).join(",")];
+  for (const r of body) lines.push(r.map(cell).join(","));
   // UTF-8 BOM so Excel renders accents correctly; CRLF line endings.
   return "﻿" + lines.join("\r\n");
 }

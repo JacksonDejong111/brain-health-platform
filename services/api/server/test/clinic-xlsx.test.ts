@@ -1,0 +1,83 @@
+import { describe, expect, it } from "vitest";
+import type { ClinicExportRow } from "@dp/db";
+import { buildScreeningsXlsx } from "../src/clinic-xlsx.js";
+
+// A minimal STORE-only unzip + CRC check — validates the archive we hand Excel is self-consistent
+// (present parts + matching CRCs is what stands between us and Excel's "we found a problem" repair prompt),
+// without pulling in a zip dependency.
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+  return t;
+})();
+function crc32(buf: Buffer): number {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) c = (CRC_TABLE[(c ^ (buf[i] as number)) & 0xff] as number) ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+function unzipStore(buf: Buffer): Map<string, { data: Buffer; crcOk: boolean }> {
+  const files = new Map<string, { data: Buffer; crcOk: boolean }>();
+  let i = 0;
+  while (i + 4 <= buf.length && buf.readUInt32LE(i) === 0x04034b50) {
+    const crc = buf.readUInt32LE(i + 14);
+    const size = buf.readUInt32LE(i + 22);
+    const nameLen = buf.readUInt16LE(i + 26);
+    const extraLen = buf.readUInt16LE(i + 28);
+    const name = buf.toString("utf8", i + 30, i + 30 + nameLen);
+    const start = i + 30 + nameLen + extraLen;
+    const data = buf.subarray(start, start + size);
+    files.set(name, { data, crcOk: crc32(data) === crc });
+    i = start + size;
+  }
+  return files;
+}
+
+const PARTS = [
+  "[Content_Types].xml", "_rels/.rels", "xl/workbook.xml", "xl/_rels/workbook.xml.rels",
+  "xl/styles.xml", "xl/worksheets/sheet1.xml", "xl/worksheets/sheet2.xml",
+];
+
+function row(over: Partial<ClinicExportRow> & { result?: unknown; answers?: unknown } = {}): ClinicExportRow {
+  return {
+    id: "s1", patientId: "p1", mrn: "M1", patientLabel: "Test", patientDob: "1945-01-01",
+    createdAt: "2026-01-01T00:00:00Z", completedAt: "2026-01-02T00:00:00Z", status: "completed",
+    disposition: null, consentWithdrawnAt: null, answers: { memoryConcern: "none" },
+    result: { zone: "rule_out", recommendation: "reassure_monitor", postTestProb: 0.05, testPositive: false, worriedWell: { isPattern: false }, insightDiscrepancy: { reducedInsight: false } },
+    consent: {},
+    ...over,
+  } as unknown as ClinicExportRow;
+}
+
+describe("clinic .xlsx export", () => {
+  it("produces a structurally valid workbook (zip magic, all parts, CRCs, well-formed XML)", () => {
+    const buf = buildScreeningsXlsx([row()], "2026-07-10 12:00");
+    expect(Array.from(buf.subarray(0, 4))).toEqual([0x50, 0x4b, 0x03, 0x04]); // "PK\x03\x04"
+    const files = unzipStore(buf);
+    for (const part of PARTS) {
+      const f = files.get(part);
+      expect(f, `missing part ${part}`).toBeTruthy();
+      expect(f!.crcOk, `bad CRC for ${part}`).toBe(true);
+      expect(f!.data.toString("utf8").startsWith("<?xml")).toBe(true);
+    }
+  });
+
+  it("computes cohort KPIs into the Summary sheet", () => {
+    const rows = [
+      row({ result: { zone: "rule_out", recommendation: "reassure_monitor", postTestProb: 0.04, testPositive: false, worriedWell: { isPattern: false }, insightDiscrepancy: { reducedInsight: false } } }),
+      row({ result: { zone: "rule_out", recommendation: "reassure_monitor", postTestProb: 0.06, testPositive: false, worriedWell: { isPattern: true }, insightDiscrepancy: { reducedInsight: false } } }),
+      row({ result: { zone: "rule_in", recommendation: "clinical_review", postTestProb: 0.7, testPositive: true, worriedWell: { isPattern: false }, insightDiscrepancy: { reducedInsight: true } } }),
+    ];
+    const summary = unzipStore(buildScreeningsXlsx(rows, "t")).get("xl/worksheets/sheet1.xml")!.data.toString("utf8");
+    expect(summary).toContain("Cohort Summary");
+    expect(summary).toContain("Total screenings");
+    expect(summary).toContain("67%"); // 2 of 3 completed screenings cleared (rule_out)
+    expect(summary).toContain("Refer to clinician (rule-in)");
+  });
+
+  it("includes the full data matrix on the Data sheet (same columns as the CSV) with an autofilter", () => {
+    const data = unzipStore(buildScreeningsXlsx([row()], "t")).get("xl/worksheets/sheet2.xml")!.data.toString("utf8");
+    expect(data).toContain("patient_id");
+    expect(data).toContain("answer_memoryConcern");
+    expect(data).toContain("<autoFilter");
+  });
+});

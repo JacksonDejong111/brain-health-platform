@@ -65,6 +65,7 @@ import { type PrincipalVerifier, resolveVerifier } from "./auth.js";
 import { toFhirBundle, type FhirClient } from "./fhir.js";
 import type { Notifier } from "./notify.js";
 import { buildScreeningsCsv } from "./clinic-export.js";
+import { buildScreeningsXlsx } from "./clinic-xlsx.js";
 import { registerStaticClient } from "./static-client.js";
 import { seedDev } from "./dev-seed.js";
 import { InMemoryScreeningStore } from "./store.js";
@@ -1758,6 +1759,23 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         .header("content-type", "text/csv; charset=utf-8")
         .header("content-disposition", 'attachment; filename="dementia-screenings.csv"')
         .send(buildScreeningsCsv(rows));
+    });
+
+    // Same org-scoped export as the CSV, but a pre-organized .xlsx workbook (Summary KPIs + breakdown
+    // tables + full Data sheet). Built in-process (no dependency, no analytics round-trip) so the download
+    // never depends on another service. PHI — audited + org-scoped exactly like the CSV.
+    app.get("/clinic/export.xlsx", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "clinician" || !principal.clinicianId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      const rows = await readAsClinician(principal, (exec) => clinicStore.listExportRows(exec));
+      await auditStore?.record({ actor: principal.clinicianId, action: "phi_export", entity: "clinic_screenings", detail: { format: "xlsx", rows: rows.length } });
+      return reply
+        .code(200)
+        .header("content-type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        .header("content-disposition", 'attachment; filename="dementia-screenings.xlsx"')
+        .send(buildScreeningsXlsx(rows, new Date().toISOString().slice(0, 16).replace("T", " ")));
     });
 
     app.get("/clinic/screenings", async (request, reply) => {
