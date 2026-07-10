@@ -8,6 +8,7 @@ export {
   computePostTest,
   computePreTest,
   computeConfirmatory,
+  insightDiscrepancy,
   routeTier,
   type ConfirmatoryResult,
 } from "./scoring.js";

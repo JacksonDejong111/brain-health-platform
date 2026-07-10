@@ -2,10 +2,14 @@ import { getScoringConfig, prevalenceFor, routeZone, zoneToTier, type ScoringCon
 import type {
   AgeBand,
   FusionSignal,
+  InformantCode,
+  InsightDirection,
+  InsightDiscrepancy,
   Intake,
   PostTestResult,
   PreTestResult,
   RiskFactorCode,
+  ScdCode,
   Target,
   Test,
   Tier,
@@ -54,6 +58,30 @@ export function computeMultiplier(config: ScoringConfig, intake: Intake): number
   m *= cardio;
 
   return Math.min(m, config.MULTIPLIER_CAP);
+}
+
+/** Ordinal severity of self-reported concern, for the awareness-discrepancy contrast. */
+const SCD_RANK: Record<ScdCode, number> = { scd_none: 0, scd_mild: 1, scd_definite: 2 };
+/** Ordinal severity of informant-reported concern. */
+const INF_RANK: Record<InformantCode, number> = { inf_none: 0, inf_low: 1, inf_concern: 2 };
+
+/**
+ * Self-vs-informant awareness discrepancy (brief v3). A deterministic contrast of the patient's own
+ * concern (`self`) against an informant's (`informant`) — distinct from the two prior multipliers that
+ * model each in isolation. `informant === null` means no informant was assessed (the clinic self-screen,
+ * before the clinician records the AD8) → not computable, so `direction` is null. `reducedInsight` —
+ * informant clearly concerned while the patient reports little or none — is the pattern that flags the
+ * person who does not report their own decline. SURFACED to the clinician; NOT (yet) fused into the tier:
+ * see scoring.v0_1.json fusion.lr_insight_discrepancy (placeholder, OFF pending calibration + sign-off).
+ */
+export function insightDiscrepancy(self: ScdCode, informant: InformantCode | null): InsightDiscrepancy {
+  if (informant === null) return { self, informant: null, direction: null, reducedInsight: false };
+  const gap = INF_RANK[informant] - SCD_RANK[self];
+  const direction: InsightDirection =
+    gap > 0 ? "informant_exceeds_self" : gap < 0 ? "self_exceeds_informant" : "concordant";
+  // "Clearly concerned" = inf_concern specifically; an inf_low gap is too weak to call reduced insight.
+  const reducedInsight = informant === "inf_concern" && (self === "scd_none" || self === "scd_mild");
+  return { self, informant, direction, reducedInsight };
 }
 
 /**

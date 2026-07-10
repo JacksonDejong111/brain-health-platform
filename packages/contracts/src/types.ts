@@ -124,4 +124,31 @@ export interface PostTestResult {
   moodFlag: boolean;
 }
 
+/**
+ * Self-vs-informant awareness discrepancy (project brief v3 — the reduced-insight / denial case).
+ * Self-report (`scd`) and informant report (`informant`) already enter the prior as separate
+ * multipliers; this is their CONTRAST — the signal that catches the person who does not report their
+ * own decline. `informant` is null when no informant has been assessed yet (the clinic self-screen has
+ * none until the clinician records the AD8), and a discrepancy is not computable then.
+ *
+ *   informant_exceeds_self — informant reports more concern than the patient (reduced-insight pattern).
+ *   self_exceeds_informant — the patient reports more concern than the informant (worried-well leaning).
+ *   concordant             — self and informant agree.
+ *
+ * `reducedInsight` is the sharp, decision-relevant flag: the informant is clearly concerned
+ * (inf_concern) while the patient reports little or none. SURFACED to the clinician; NOT fused into the
+ * tier yet (pending calibration + clinical sign-off — scoring.v0_1.json fusion.lr_insight_discrepancy).
+ */
+export type InsightDirection = "informant_exceeds_self" | "self_exceeds_informant" | "concordant";
+export interface InsightDiscrepancy {
+  /** The patient's own concern level. */
+  self: ScdCode;
+  /** The informant's concern level, or null when no informant has been assessed yet. */
+  informant: InformantCode | null;
+  /** null exactly when `informant` is null (not computable without an informant). */
+  direction: InsightDirection | null;
+  /** Informant clearly concerned (inf_concern) while the patient reports little/none. */
+  reducedInsight: boolean;
+}
+
 export type ScoreResult = GateResult | PreTestResult | PostTestResult;
