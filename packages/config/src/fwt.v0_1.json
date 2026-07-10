@@ -18,7 +18,7 @@
     "min_points": 12,
     "min_coverage": 0.06,
     "hesitation_gap_ms": 1500,
-    "target_times": [[11, 10], [8, 20], [4, 45], [1, 50], [9, 15], [3, 40]]
+    "target_times": [[8, 20], [11, 10], [13, 50], [16, 45], [20, 10], [15, 40]]
   },
   "fuzzy_match": {
     "_note": "Typo-tolerant recall matching so a remembered-but-misspelled word isn't scored as a memory failure. Words at or below `exact_max_len` letters require an exact match (fuzzy-matching 2-3 letter words is unsafe). Otherwise allow `tol_default` edits, or `tol_long` for words at or above `long_min_len` letters.",

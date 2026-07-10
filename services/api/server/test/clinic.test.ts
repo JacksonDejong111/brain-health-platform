@@ -718,9 +718,9 @@ describe("clinical product — register patient, screen by link, review analysis
     const reg = await app.inject({ method: "POST", url: "/clinic/screenings", headers: h, payload: { patientLabel: "Clock One", patientDob: "1945-01-01" } });
     const { token, patientId } = reg.json();
     const spec = (await app.inject({ method: "GET", url: `/screening/${token}` })).json();
-    // The spec sends a concrete target time (chosen from config, seeded by the token).
-    expect(spec.clock.h).toBeGreaterThanOrEqual(1);
-    expect(spec.clock.h).toBeLessThanOrEqual(12);
+    // The spec sends a concrete target time (chosen from config, seeded by the token) — 24-hour clock.
+    expect(spec.clock.h).toBeGreaterThanOrEqual(0);
+    expect(spec.clock.h).toBeLessThanOrEqual(23);
     expect(spec.clock.m).toBeGreaterThanOrEqual(0);
     expect(spec.clock.m).toBeLessThanOrEqual(59);
     // Submit a clock drawing -> the scored result stores the SAME time the patient was shown.

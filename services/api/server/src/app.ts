@@ -2067,13 +2067,16 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
           }
         }
         // `available:false` tells the client transcription isn't reachable (analytics not deployed / down),
-        // so it can cleanly switch that browser to typing instead of recording into a void.
-        if (!speechAnalytics) return reply.code(200).send({ text: "", available: false });
+        // so it can cleanly switch that browser to typing instead of recording into a void. `reason` is a
+        // diagnostic (visible in the browser Network tab + logged) — it's the fetch/HTTP error, not sensitive.
+        if (!speechAnalytics) return reply.code(200).send({ text: "", available: false, reason: "analytics_not_configured" });
         try {
           const text = await speechAnalytics.transcribe(buf, contentType, String(request.query.lang || "en"));
           return reply.code(200).send({ text, available: true });
-        } catch {
-          return reply.code(200).send({ text: "", available: false }); // unreachable -> client falls back to typing
+        } catch (err) {
+          const reason = String((err as Error)?.message || err).slice(0, 200);
+          request.log.warn({ reason }, "screening /transcribe: analytics unreachable");
+          return reply.code(200).send({ text: "", available: false, reason }); // unreachable -> client falls back to typing
         }
       },
     );

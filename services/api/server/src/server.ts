@@ -61,6 +61,10 @@ const DEMO_CLIENT_DIR = fileURLToPath(new URL("../../../../apps/demo/public", im
 const CLINIC_CLIENT_DIR = fileURLToPath(new URL("../../../../apps/clinic/public", import.meta.url));
 const SCREEN_CLIENT_DIR = fileURLToPath(new URL("../../../../apps/screen/public", import.meta.url));
 const ANALYTICS_URL = process.env.ANALYTICS_URL ?? "http://localhost:8000";
+// Log the resolved analytics URL on boot so a mis-set/absent ANALYTICS_URL is obvious (if this shows
+// localhost in production, cross-browser transcription can't reach the analytics service).
+// eslint-disable-next-line no-console
+console.log(`[dp] ANALYTICS_URL = ${ANALYTICS_URL}${process.env.ANALYTICS_URL ? "" : " (default — env not set!)"}`);
 
 async function syncGovernance(db: DbClient): Promise<void> {
   await syncAppSettings(db, { minAggregateCell: getGovernanceConfig().MIN_AGGREGATE_CELL });

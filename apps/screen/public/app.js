@@ -366,9 +366,10 @@ function render() {
     return;
   }
   if (step.kind === "clock") {
-    // The target time varies per screening (anti-practice); the server sends it in the spec.
+    // The target time varies per screening (anti-practice); the server sends it in the spec. Shown in
+    // 24-hour (military) time, zero-padded.
     const ct = state.clockSpec && typeof state.clockSpec.h === "number" ? state.clockSpec : { h: 11, m: 10 };
-    const clockTimeStr = `${ct.h}:${String(ct.m).padStart(2, "0")}`;
+    const clockTimeStr = `${String(ct.h).padStart(2, "0")}:${String(ct.m).padStart(2, "0")}`;
     body.innerHTML = head(step) + `<p class="lead">${esc(t("clockLead", { time: clockTimeStr }))}</p>
       <div class="clockwrap"><canvas id="clockCanvas" class="clockcanvas" width="300" height="300" role="img" aria-label="${esc(t("clockTitle"))}"></canvas></div>
       <button type="button" id="clockClear" class="opt opt--none">${esc(t("clockClear"))}</button>
