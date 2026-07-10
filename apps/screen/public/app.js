@@ -602,17 +602,49 @@ function insertAtCursor(field, text) {
   try { field.setSelectionRange(caret, caret); } catch { /* not all inputs support selection */ }
   field.dispatchEvent(new Event("input", { bubbles: true }));
 }
-// Format recognized speech for the target field: drop the trailing period/punctuation the recognizer
-// adds; in the fluency list, put a comma after each spoken word so items separate + count cleanly.
+// The per-category recall boxes (immediate + cued) — a fixed row of one-word inputs.
+const isRecallBoxEl = (el) => !!el && (el.hasAttribute("data-immediate") || el.hasAttribute("data-cued"));
+function recallBoxes(sel) {
+  const body = $("stepBody");
+  return body
+    ? Array.from(body.querySelectorAll(`[data-${sel}]`)).sort((a, b) => Number(a.getAttribute(`data-${sel}`)) - Number(b.getAttribute(`data-${sel}`)))
+    : [];
+}
+function firstEmptyRecallBox() {
+  for (const sel of ["immediate", "cued"]) {
+    const boxes = recallBoxes(sel);
+    if (boxes.length) return boxes.find((b) => !b.value.trim()) || boxes[0];
+  }
+  return null;
+}
+/** Voice for the category boxes: REPLACE the active box with the spoken word, then advance focus to the
+ *  next box so the next word fills the next box; stop once the last box is filled. */
+function fillRecallBoxes(sel, activeField, words) {
+  const boxes = recallBoxes(sel);
+  let idx = boxes.indexOf(activeField);
+  if (idx < 0) idx = 0;
+  for (const w of words) {
+    if (idx >= boxes.length) break;
+    boxes[idx].value = w; // replace, so re-recording into a filled box overwrites it
+    boxes[idx].dispatchEvent(new Event("input", { bubbles: true }));
+    idx++;
+  }
+  if (idx < boxes.length) { boxes[idx].focus(); lastField = boxes[idx]; }
+  else stopVoice(); // last box filled -> auto-stop
+}
+// Format recognized speech for the target field: drop the trailing period/punctuation the recognizer adds.
+// Word-list boxes (fluency + free recall) collect a comma-separated stream; the per-category recall boxes
+// take one word and advance; anything else inserts at the cursor.
 function insertVoiceText(field, raw) {
   if (!field) return;
   const cleaned = String(raw).trim().replace(/[.,;:!?\s]+$/g, "").trim();
   if (!cleaned) return;
-  // The word-list boxes (fluency + free recall) collect a comma-separated stream, so put a comma after
-  // each spoken word; the category-cue fields take a single word at the cursor.
+  const recallSel = field.hasAttribute("data-immediate") ? "immediate" : field.hasAttribute("data-cued") ? "cued" : null;
   if (field.id === "fluencyBox" || field.id === "freeBox") {
     const items = cleaned.split(/[\s,]+/).filter(Boolean);
     if (items.length) insertAtCursor(field, items.join(", ") + ", ");
+  } else if (recallSel) {
+    fillRecallBoxes(recallSel, field, cleaned.split(/\s+/).filter(Boolean));
   } else {
     insertAtCursor(field, cleaned);
   }
@@ -1050,9 +1082,13 @@ $("stepBody").addEventListener("click", (e) => {
   const vb = e.target.closest("[data-voice]");
   if (vb) {
     if (voiceActive) { stopVoice(); return; }
-    // Make sure there's a target — focus the first text field on this step if none is active.
-    if (!activeField()) {
-      const f = $("stepBody").querySelector("textarea, input:not([type=checkbox]):not([type=radio])");
+    // Pick where voice starts. On the category-box steps: if the patient explicitly focused a box, target
+    // it (so re-recording REPLACES that box); otherwise start at the first EMPTY box. Elsewhere, focus the
+    // first text field if none is active.
+    if (isRecallBoxEl(document.activeElement)) {
+      lastField = document.activeElement;
+    } else {
+      const f = firstEmptyRecallBox() || (!activeField() ? $("stepBody").querySelector("textarea, input:not([type=checkbox]):not([type=radio])") : null);
       if (f) { f.focus(); lastField = f; }
     }
     if (startVoice()) vb.classList.add("micbtn--on");
