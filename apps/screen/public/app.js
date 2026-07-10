@@ -780,8 +780,65 @@ function uploadAudio() {
 // self-hosted Whisper -> text into the field. The transcript feeds the SAME deterministic scorer as
 // typing, so it's just an input method. Best-effort: any failure drops back to typing. ----
 function releaseRt() {
+  stopSilenceDetector();
   if (rtStream) { try { rtStream.getTracks().forEach((tr) => tr.stop()); } catch { /* ignore */ } rtStream = null; }
   rtRec = null;
+}
+// ---- Auto-stop on silence (for the record fallback only). Edge/Firefox have no live dictation, so we
+// record a whole clip and transcribe it — meaning nothing appears until the recording ends. Instead of
+// making the patient tap "stop", we watch the mic level and end the clip automatically after a pause, so
+// they can just say the word(s) and have the boxes fill. Chrome's live path never uses this. Degrades
+// gracefully: if Web Audio is missing or the room is too noisy to detect a pause, the manual stop button
+// still works and a hard cap ends a runaway recording. Thresholds are PLACEHOLDERS — tune on real mics. ----
+let silenceCtx = null, silenceTimer = null;
+const SILENCE_RMS = 0.01;     // mic RMS below this counts as "quiet" (above a typical noise floor ~0.002-0.008)
+const SPEECH_RMS = 0.02;      // must exceed this at least once = the patient actually spoke (arms the stop)
+const SILENCE_HOLD_MS = 1800; // stop after this much continuous quiet, once they've spoken
+const RECORD_MAX_MS = 20000;  // hard cap so a noisy room can't record forever
+// Only the short, prompt category-recall steps auto-stop. Fluency (timed 60s) and free delayed recall are
+// pause-heavy by design — auto-stopping on a thinking pause would truncate the task — so they keep manual stop.
+function autoStopSilenceStep() {
+  const k = STEPS[state.i] && STEPS[state.i].kind;
+  return k === "fwtImmediate" || k === "fwtCued";
+}
+function startSilenceDetector(stream) {
+  stopSilenceDetector();
+  if (!autoStopSilenceStep()) return; // manual stop for pause-heavy tasks
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return; // no Web Audio -> manual stop only
+  try {
+    const ctx = new AC();
+    if (ctx.resume) ctx.resume().catch(() => {}); // ensure it's running so the analyser updates
+    const src = ctx.createMediaStreamSource(stream);
+    const an = ctx.createAnalyser();
+    an.fftSize = 2048;
+    src.connect(an); // analyser only — NOT connected to destination, so nothing plays back
+    const buf = new Float32Array(an.fftSize);
+    const startedAt = performance.now();
+    let lastLoudAt = startedAt, spoke = false;
+    silenceCtx = { ctx, src };
+    silenceTimer = setInterval(() => {
+      an.getFloatTimeDomainData(buf);
+      let sum = 0;
+      for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+      const rms = Math.sqrt(sum / buf.length);
+      const now = performance.now();
+      if (rms > SPEECH_RMS) spoke = true;
+      if (rms > SILENCE_RMS) lastLoudAt = now;
+      if ((spoke && now - lastLoudAt >= SILENCE_HOLD_MS) || now - startedAt >= RECORD_MAX_MS) {
+        stopSilenceDetector();
+        stopRecordTranscribe(); // same path as tapping "stop": ends the clip -> transcribe -> fill boxes
+      }
+    }, 120);
+  } catch { stopSilenceDetector(); } // any Web Audio failure -> manual stop only
+}
+function stopSilenceDetector() {
+  if (silenceTimer) { clearInterval(silenceTimer); silenceTimer = null; }
+  if (silenceCtx) {
+    try { silenceCtx.src.disconnect(); } catch { /* ignore */ }
+    try { silenceCtx.ctx.close(); } catch { /* ignore */ }
+    silenceCtx = null;
+  }
 }
 function updateRecordUI() {
   const btn = $("stepBody") && $("stepBody").querySelector("[data-record]");
@@ -800,6 +857,7 @@ function startRecordTranscribe() {
       rec.onstop = () => void finishRecordTranscribe();
       rtRec = rec; rec.start();
       rtState = "recording";
+      startSilenceDetector(stream); // end the clip automatically after a pause (record steps that opt in)
       updateRecordUI();
     } catch { releaseRt(); rtState = "idle"; updateRecordUI(); }
   }).catch(() => { recordUnavailable = true; rtState = "idle"; render(); }); // mic denied -> fall back to typing
