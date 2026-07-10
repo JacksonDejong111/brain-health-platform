@@ -87,12 +87,24 @@ function zipStore(entries: ZipEntry[]): Buffer {
 // ---------------------------------------------------------------------------------------------------
 // OOXML helpers
 // ---------------------------------------------------------------------------------------------------
-// XML 1.0 forbids most C0 control characters (and U+FFFE/U+FFFF) even when escaped — real patient
-// free-text (typed recall / transcribed speech) can carry them, and they make Excel "repair" the sheet
-// ("String properties" error). Strip them FIRST, then escape the markup-significant characters.
-const XML_INVALID = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
+// XML 1.0 permits only specific characters; real patient free-text (typed / voice-transcribed) can carry
+// forbidden ones (C0 control chars, lone UTF-16 surrogates, noncharacters) that make Excel repair the
+// sheet (the 'String properties' error). Keep ONLY valid XML code points (iterated BY CODE POINT so valid
+// surrogate PAIRS survive), cap at Excel's 32767-char cell limit, then escape the markup-significant chars.
+const XLSX_CELL_MAX = 32767;
+function xmlSafe(str: string): string {
+  let out = "";
+  for (const ch of str) {
+    const cp = ch.codePointAt(0) as number;
+    const ok = cp === 0x9 || cp === 0xA || cp === 0xD || (cp >= 0x20 && cp <= 0xD7FF) || (cp >= 0xE000 && cp <= 0xFFFD) || cp >= 0x10000;
+    if (!ok) continue; // drop control chars, lone surrogates, noncharacters
+    if (out.length + ch.length > XLSX_CELL_MAX) break;
+    out += ch;
+  }
+  return out;
+}
 const xe = (s: string): string =>
-  s.replace(XML_INVALID, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  xmlSafe(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 function colLetter(n: number): string {
   let s = "";
   let x = n + 1;
