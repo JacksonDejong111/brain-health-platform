@@ -682,8 +682,15 @@ describe("clinical product — register patient, screen by link, review analysis
     const bad = await app.inject({ method: "POST", url: "/screening/nope/audio?task=free_recall", headers: { "content-type": "audio/webm" }, payload: Buffer.from("x") });
     expect(bad.statusCode).toBe(404);
 
-    // Valid token + audio; the test env has no Supabase storage configured, so it's a no-op that NEVER
-    // errors the screening (stored:false). audio/* is buffer-parsed by the custom content-type parser.
+    // H1: WITHOUT the server-held audioRecording opt-in, storing the biometric clip is refused (403) —
+    // client-side gating alone is not trusted.
+    const denied = await app.inject({ method: "POST", url: `/screening/${token}/audio?task=free_recall`, headers: { "content-type": "audio/webm" }, payload: Buffer.from("fake-audio-bytes") });
+    expect(denied.statusCode).toBe(403);
+
+    // Record the pre-task audio consent, THEN upload. The test env has no Supabase storage configured, so
+    // it's a no-op that NEVER errors the screening (stored:false). audio/* is buffer-parsed by the parser.
+    const consented = await app.inject({ method: "POST", url: `/screening/${token}/consent`, payload: { consent: { accepted: true, audioRecording: true } } });
+    expect(consented.statusCode).toBe(200);
     const ok = await app.inject({ method: "POST", url: `/screening/${token}/audio?task=free_recall`, headers: { "content-type": "audio/webm" }, payload: Buffer.from("fake-audio-bytes") });
     expect(ok.statusCode).toBe(200);
     expect(ok.json()).toMatchObject({ ok: true, stored: false });

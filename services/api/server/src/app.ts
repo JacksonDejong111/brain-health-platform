@@ -2080,11 +2080,29 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       return reply.code(200).send({ needsMore: result.zone !== "rule_out" });
     });
 
+    // Persist the patient's consent (incl. the audioRecording biometric opt-in) as soon as they accept
+    // it, BEFORE any spoken task, so the audio routes can enforce audio-storage consent at the DATA LAYER
+    // (audit H1) rather than trusting client JS. The capability token is the auth (as for the other
+    // /screening routes); a completed/expired token is rejected. The authoritative consent record
+    // (version + copy) overwrites this at submit.
+    app.post<{ Params: { token: string } }>("/screening/:token/consent", { bodyLimit: 16 * 1024 }, async (request, reply) => {
+      const row = await clinicStore.getByToken(request.params.token);
+      if (!row) return reply.code(404).send({ error: "not_found" });
+      if (row.status === "completed") return reply.code(409).send({ error: "already_completed" });
+      if (screeningTokenExpired(row.status, row.createdAt)) return reply.code(410).send({ error: "token_expired" });
+      const b = (request.body ?? {}) as { consent?: { accepted?: boolean; secondaryUse?: boolean; audioRecording?: boolean } };
+      if (!b.consent || b.consent.accepted !== true) return reply.code(400).send({ error: "consent_required" });
+      const consentRecord = { accepted: true, secondaryUse: b.consent.secondaryUse === true, audioRecording: b.consent.audioRecording === true };
+      await clinicStore.recordScreeningConsent(request.params.token, consentRecord);
+      await auditStore?.record({ actor: "patient", action: "consent_grant", entity: "clinic_screenings", entityId: row.id, detail: { via: "pre_task", audioRecording: consentRecord.audioRecording } });
+      return reply.code(200).send({ ok: true, audioRecording: consentRecord.audioRecording });
+    });
+
     // Consented screening AUDIO (Priority 1): raw audio of the patient's speech during a spoken task,
     // uploaded best-effort to PRIVATE Supabase Storage for FUTURE analysis (nothing analyzes it now).
-    // Consent is client-gated (the app only sends audio when the explicit opt-in is checked; the opt-in is
-    // also persisted in the consent record on submit). No-op 200 when storage isn't provisioned, so the
-    // client never sees an error. Fastify parses only JSON/urlencoded by default -> buffer-parse audio/*.
+    // The audioRecording opt-in is enforced SERVER-side here (audit H1) against the consent persisted by
+    // /screening/:token/consent — client JS gating alone is not trusted. No-op 200 when storage isn't
+    // provisioned. Fastify parses only JSON/urlencoded by default -> buffer-parse audio/*.
     app.addContentTypeParser(/^audio\//, { parseAs: "buffer", bodyLimit: 8 * 1024 * 1024 }, (_req, body, done) => done(null, body));
     app.post<{ Params: { token: string }; Querystring: { task?: string } }>(
       "/screening/:token/audio",
@@ -2092,8 +2110,15 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       async (request, reply) => {
         const row = await clinicStore.getByToken(request.params.token);
         if (!row) return reply.code(404).send({ error: "not_found" });
+        if (row.status === "completed") return reply.code(409).send({ error: "already_completed" });
+        if (screeningTokenExpired(row.status, row.createdAt)) return reply.code(410).send({ error: "token_expired" });
         const buf = request.body as Buffer | undefined;
         if (!Buffer.isBuffer(buf) || buf.length === 0) return reply.code(400).send({ error: "no_audio" });
+        // H1: store biometric voice ONLY with the SERVER-held audioRecording opt-in (persisted before the
+        // spoken tasks by /screening/:token/consent) — never on client JS gating or a replayed request.
+        if ((row.consent as { audioRecording?: boolean } | null)?.audioRecording !== true) {
+          return reply.code(403).send({ error: "audio_consent_required" });
+        }
         const cfg = {
           url: process.env.SUPABASE_URL,
           serviceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
@@ -2122,11 +2147,15 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       async (request, reply) => {
         const row = await clinicStore.getByToken(request.params.token);
         if (!row) return reply.code(404).send({ error: "not_found" });
+        if (row.status === "completed") return reply.code(409).send({ error: "already_completed" });
+        if (screeningTokenExpired(row.status, row.createdAt)) return reply.code(410).send({ error: "token_expired" });
         const buf = request.body as Buffer | undefined;
         if (!Buffer.isBuffer(buf) || buf.length === 0) return reply.code(400).send({ error: "no_audio" });
         const contentType = String(request.headers["content-type"] || "audio/webm");
-        // Optionally keep the clip too (audio-storage opt-in) — same private bucket as /audio.
-        if (String(request.query.store) === "1") {
+        // Optionally KEEP the clip (?store=1) — but only with the SERVER-held audioRecording opt-in (H1);
+        // transcription itself is an ephemeral input method and is never gated on storage consent.
+        const audioConsented = (row.consent as { audioRecording?: boolean } | null)?.audioRecording === true;
+        if (String(request.query.store) === "1" && audioConsented) {
           const cfg = { url: process.env.SUPABASE_URL, serviceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY, bucket: process.env.SCREENING_AUDIO_BUCKET };
           if (audioStoreConfigured(cfg)) {
             try { await uploadScreeningAudio(cfg, row.token, String(request.query.task || ""), contentType, buf, Date.now()); } catch { /* best-effort */ }

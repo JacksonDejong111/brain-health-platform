@@ -1250,6 +1250,18 @@ function focusHeading() {
   if (h) { h.setAttribute("tabindex", "-1"); h.focus(); }
 }
 let navLock = false; // guard against a rapid double-tap advancing two steps / double-submitting
+// Persist the patient's consent (incl. the audioRecording biometric opt-in) to the server as soon as they
+// accept it, BEFORE any spoken task, so audio storage is enforced server-side and not just in client JS (H1).
+async function postConsent() {
+  if (!token || !state.consent.accepted) return;
+  try {
+    await fetch(`/screening/${encodeURIComponent(token)}/consent`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ consent: { accepted: true, secondaryUse: !!state.consent.secondaryUse, audioRecording: !!state.consent.audioRecording } }),
+    });
+  } catch { /* best-effort: the final submit still records the authoritative consent */ }
+}
 function next() {
   if (navLock) return;
   navLock = true;
@@ -1257,6 +1269,7 @@ function next() {
   stopReadAloud(); // don't carry a read-aloud into the next step
   captureCurrent();
   const step = STEPS[state.i];
+  if (step.kind === "consent") void postConsent(); // persist consent (incl. audio opt-in) BEFORE tasks (H1)
   if (step.kind === "fwtImmediate") state.encodeEndAt = Date.now(); // encoding confirmed -> the delay starts now
   if (step.kind === "fluency") state.fluencyDone = true; // leaving fluency locks it
   if (step.kind === "speed") state.speedDone = true; // leaving the speed task locks it

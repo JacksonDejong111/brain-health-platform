@@ -14,6 +14,9 @@ export interface ClinicScreening {
   result: unknown | null;
   createdAt: string;
   completedAt: string | null;
+  /** The versioned consent record (jsonb). Surfaced so the audio routes can enforce the audioRecording
+   *  biometric opt-in server-side (audit H1). Null until the patient accepts consent. */
+  consent: unknown | null;
 }
 
 /** A patient — groups repeat screenings into one timeline for longitudinal monitoring. */
@@ -502,6 +505,19 @@ export class PgClinicRepo {
     return rows[0] ? mapRow(rows[0]) : null;
   }
 
+  /** Persist the patient's consent record (incl. the audioRecording biometric opt-in) EARLY — when they
+   *  accept consent, before any spoken task — so the audio routes can enforce audio-storage consent at
+   *  the data layer (audit H1), not just trust client JS. Only matches an invited (not completed) token;
+   *  the final consent record overwrites this at complete(). Returns whether a row matched. */
+  async recordScreeningConsent(token: string, consent: unknown): Promise<boolean> {
+    const { rows } = await this.db.query<{ id: string }>(
+      `update clinic_screenings set consent = $2::jsonb
+         where token = $1 and status <> 'completed' returning id`,
+      [token, JSON.stringify(consent)],
+    );
+    return rows.length > 0;
+  }
+
   /** Record answers + the engine result + the patient's versioned GDPR consent, and mark complete. */
   async complete(token: string, answers: unknown, result: unknown, consent: unknown): Promise<void> {
     await this.db.query(
@@ -526,6 +542,7 @@ interface ClinicScreeningRow {
   result: unknown | null;
   created_at: string | Date;
   completed_at: string | Date | null;
+  consent: unknown | null;
 }
 
 interface PatientRow {
@@ -561,5 +578,6 @@ function mapRow(r: ClinicScreeningRow): ClinicScreening {
     result: r.result,
     createdAt: iso(r.created_at)!,
     completedAt: iso(r.completed_at),
+    consent: r.consent ?? null,
   };
 }
