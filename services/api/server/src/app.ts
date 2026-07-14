@@ -1555,7 +1555,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       }
       const ok = await clinicStore.recordInformantAd8(request.params.id, orgId, record, extra);
       if (!ok) return reply.code(409).send({ error: "no_completed_screening" });
-      await auditStore?.record({ actor: principal.clinicianId, action: "informant_ad8", entity: "clinic_screenings", entityId: request.params.id, detail: { score: ad8.score, positive: ad8.positive } });
+      // Audit detail must never carry health data (audit.ts contract) — the AD8 score/positivity live on
+      // the (erasable) screening result; the immutable audit only records THAT an AD8 was recorded (M7).
+      await auditStore?.record({ actor: principal.clinicianId, action: "informant_ad8", entity: "clinic_screenings", entityId: request.params.id, detail: { instrument: "ad8" } });
       return reply.code(200).send({ ok: true, ad8: record });
     });
 
@@ -1585,7 +1587,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       if (!orgId) return reply.code(404).send({ error: "not_found" });
       const ok = await clinicStore.recordWorkup(request.params.id, orgId, workup);
       if (!ok) return reply.code(409).send({ error: "no_completed_screening" });
-      await auditStore?.record({ actor: principal.clinicianId, action: "clinical_workup", entity: "clinic_screenings", entityId: request.params.id, detail: { outcome } });
+      // The diagnosis-like outcome is health data — it lives on the (erasable) screening result, NOT in
+      // the immutable/un-erasable audit log (audit.ts contract; GDPR Art. 17). Record only the action (M7).
+      await auditStore?.record({ actor: principal.clinicianId, action: "clinical_workup", entity: "clinic_screenings", entityId: request.params.id });
       return reply.code(200).send({ ok: true, workup });
     });
 
