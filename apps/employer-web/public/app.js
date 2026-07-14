@@ -34,8 +34,12 @@ async function api(path, options = {}) {
   return res;
 }
 
+// Escape any value before it reaches innerHTML. Aggregates are integers today, but this is
+// defense-in-depth so a future string-valued metric can't inject markup (audit L20).
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
 function metricCard(value, label) {
-  return `<div class="metric"><div class="value">${value}</div><div class="label">${label}</div></div>`;
+  return `<div class="metric"><div class="value">${esc(value)}</div><div class="label">${esc(label)}</div></div>`;
 }
 
 async function load() {

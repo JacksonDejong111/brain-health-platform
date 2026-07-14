@@ -53,15 +53,20 @@ export {
 } from "./explain.js";
 
 /**
- * End-to-end intake scoring (scoring spec §9 reference implementation).
+ * Single-stage intake scoring convenience: gates -> pre-test -> one post-test update.
  *
  *   1. Hard gates first — may BLOCK or DIVERT before any scoring.
  *   2. Age anchor × capped risk multipliers -> pre-test probability.
  *   3. If the cognitive test has run, apply the likelihood-ratio update
  *      and return the routing tier; otherwise return the pre-test stage.
  *
- * Pure function over the versioned config — no I/O, no side effects. This is the
- * synchronous in-request computation the Node API layer runs (system-arch §4.1).
+ * NOT the full end-to-end path (audit L25): the API scores in TWO stages — a sensitive
+ * stage-1 (`stage1Outcome`) that clears most, then a distinct confirmatory stage
+ * (`computeConfirmatory`) that alone can reach `rule_in`. This wrapper does a single
+ * `computePostTest` and never escalates through the confirmatory gate, so use it only for the
+ * one-shot case; the deployed reference is the two-stage flow in the server + orchestrator. It
+ * DOES forward the optional §2/§v3 fusion signals so a caller that passes them isn't silently
+ * scored cognitive-only. Pure function over the versioned config — no I/O, no side effects.
  */
 export function scoreIntake(
   intake: Intake,
@@ -71,6 +76,14 @@ export function scoreIntake(
     /** null/undefined = test has not run yet; return the pre-test stage. */
     testPositive?: boolean | null;
     version?: string;
+    // Optional independent fusion signals (Amendments v3 §2 / multi-domain), forwarded verbatim to
+    // computePostTest. All off by default, so a plain cognitive-only call is unchanged.
+    speech?: "pos" | "neg";
+    eyeTracking?: "pos" | "neg";
+    memoryPattern?: "storage" | "retrieval";
+    clock?: "pos" | "neg";
+    speed?: "pos" | "neg";
+    coherentProfile?: boolean;
   } = {},
 ): ScoreResult {
   const gate = checkEligibility(intake);
@@ -84,5 +97,11 @@ export function scoreIntake(
     target: options.target,
     test: options.test,
     version: options.version,
+    speech: options.speech,
+    eyeTracking: options.eyeTracking,
+    memoryPattern: options.memoryPattern,
+    clock: options.clock,
+    speed: options.speed,
+    coherentProfile: options.coherentProfile,
   });
 }

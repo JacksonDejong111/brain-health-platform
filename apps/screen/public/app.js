@@ -166,7 +166,7 @@ function groupItemHtml(item) {
       .map((o) => `<button type="button" aria-pressed="${cur.includes(o.v)}" class="opt ${cur.includes(o.v) ? "opt--on" : ""}" data-toggle="${esc(o.v)}" data-gkey="${g}">${esc(t(o.k))}</button>`)
       .join("")}</div><button type="button" aria-pressed="${cur.length === 0}" class="opt opt--none ${cur.length === 0 ? "opt--on" : ""}" data-none="1" data-gkey="${g}">${esc(t("none"))}</button>`;
   } else if (item.kind === "number") {
-    control = `<input class="bigInput" type="number" inputmode="numeric" min="${item.min}" max="${item.max}" data-gnum="${g}" value="${state.answers[item.key] ?? ""}" />`;
+    control = `<input class="bigInput" type="number" inputmode="numeric" min="${item.min}" max="${item.max}" data-gnum="${g}" value="${esc(state.answers[item.key] ?? "")}" />`;
   }
   return `<div class="gitem">${label}${control}</div>`;
 }
@@ -325,7 +325,7 @@ function render() {
     return;
   }
   if (step.kind === "number") {
-    body.innerHTML = head(step) + `<input id="numInput" class="bigInput" type="number" inputmode="numeric" min="${step.min}" max="${step.max}" value="${state.answers[step.key] ?? ""}" />`;
+    body.innerHTML = head(step) + `<input id="numInput" class="bigInput" type="number" inputmode="numeric" min="${step.min}" max="${step.max}" value="${esc(state.answers[step.key] ?? "")}" />`;
     return;
   }
   if (step.kind === "group") {
