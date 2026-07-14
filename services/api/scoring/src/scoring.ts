@@ -217,14 +217,6 @@ export function computePostTest(
   };
 }
 
-/** Map a post-test probability to a routing tier (spec §7). First band whose `max` it falls under. */
-export function routeTier(prob: number, config: ScoringConfig): 0 | 1 | 2 | 3 {
-  for (const band of config.tiers) {
-    if (prob < band.max) return band.tier;
-  }
-  return config.tiers[config.tiers.length - 1]!.tier;
-}
-
 export interface ConfirmatoryResult {
   stage: "confirmatory";
   target: Target;

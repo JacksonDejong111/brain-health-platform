@@ -9,7 +9,6 @@ export {
   computePreTest,
   computeConfirmatory,
   insightDiscrepancy,
-  routeTier,
   type ConfirmatoryResult,
 } from "./scoring.js";
 export { stage1Outcome, type Stage1Outcome } from "@dp/config";

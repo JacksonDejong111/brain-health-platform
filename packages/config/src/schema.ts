@@ -19,7 +19,6 @@ export interface ScoringConfig {
    */
   multipliers: Record<string, number> & { cardiometabolic_cap: number };
   lr: Record<Test, Partial<Record<Target, { pos: number; neg: number }>>>;
-  tiers: Array<{ max: number; tier: 0 | 1 | 2 | 3 }>;
   // --- Spec Amendments v3 (all placeholders pending calibration) ---
   zones: {
     RULE_OUT_CUT: number;

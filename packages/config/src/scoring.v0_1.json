@@ -35,13 +35,7 @@
       "mci": { "pos": 3.56, "neg": 0.15 }
     }
   },
-  "tiers": [
-    { "max": 0.1, "tier": 0 },
-    { "max": 0.3, "tier": 1 },
-    { "max": 0.6, "tier": 2 },
-    { "max": 1.0, "tier": 3 }
-  ],
-  "_v3_note": "Spec Amendments v3. ALL placeholders pending calibration on the platform's own clinician-confirmed outcomes. The legacy 4-tier `tiers` table is retained for the result-string mapping; cross-sectional ROUTING now uses the two cutoffs below (§1).",
+  "_v3_note": "Spec Amendments v3. ALL placeholders pending calibration on the platform's own clinician-confirmed outcomes. Cross-sectional ROUTING uses the two cutoffs below (§1); result-string tiers are derived from the zone via zoneToTier. (The legacy 4-tier band `tiers` table + routeTier() were removed in audit M24 — they had no callers.)",
   "zones": {
     "RULE_OUT_CUT": 0.1,
     "STAGE1_RULE_IN_CUT": 0.3,
