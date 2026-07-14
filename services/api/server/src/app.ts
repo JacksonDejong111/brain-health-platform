@@ -2060,6 +2060,10 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       if (!body.consent || body.consent.accepted !== true) {
         return reply.code(400).send({ error: "consent_required" });
       }
+      // Snapshot the exact wording the patient saw, in the language they saw it (audit L12): storing only
+      // the version pointer meant the actual consented text was reconstructable only as long as that
+      // version string was never edited in place. Persist the verbatim language block alongside it.
+      const consentLang = typeof body.lang === "string" && CLINIC_CONSENT_COPY.byLang[body.lang] ? body.lang : "en";
       const consentRecord = {
         accepted: true,
         secondaryUse: body.consent.secondaryUse === true,
@@ -2067,6 +2071,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         audioRecording: body.consent.audioRecording === true,
         // Store the exact copy version the patient saw; ignore any client-sent version if it doesn't match.
         version: CLINIC_CONSENT_COPY.version,
+        lang: consentLang,
+        copy: CLINIC_CONSENT_COPY.byLang[consentLang] ?? CLINIC_CONSENT_COPY.byLang.en,
       };
       const answers = body as QuestionnaireAnswers;
       const band = row.patientDob ? ageBandFromDob(row.patientDob) : "below-55";
