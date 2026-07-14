@@ -16,12 +16,16 @@ const url = process.env.TEST_DATABASE_URL;
 describe.skipIf(!url)("PgScreeningStore over real Postgres (TEST_DATABASE_URL)", () => {
   let db: DbClient;
   let store: PgScreeningStore;
+  let tenantId: string;
 
   beforeAll(async () => {
     db = createPgClient(url!, { ssl: process.env.DATABASE_SSL !== "false" });
     await migrate(db);
     await applyPolicies(db);
     store = new PgScreeningStore(db);
+    // participants.tenant_id is NOT NULL (migration 0003), so a real screening needs a tenant to
+    // belong to — the app supplies this from the verified principal. Seed one for the round-trip.
+    tenantId = (await db.query<{ id: string }>(`insert into tenants (name) values ('PG Smoke Test') returning id`)).rows[0]!.id;
   });
   afterAll(async () => {
     await db?.close();
@@ -53,6 +57,8 @@ describe.skipIf(!url)("PgScreeningStore over real Postgres (TEST_DATABASE_URL)",
       ageBand: "75-79",
       educationYears: 12,
       configVersion: "0.1.0",
+      tenantId,
+      authUserId: null, // anonymous round-trip: a null auth_user_id never conflicts (partial index)
     });
     const scored = await store.recordResult(record.id, {
       testPositive: true,
