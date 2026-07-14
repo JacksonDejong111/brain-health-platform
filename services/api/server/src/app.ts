@@ -1333,8 +1333,10 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     });
   }
 
-  // DEV-ONLY: populate demo data so the portals show content. Never registered in production.
-  if (db && process.env.NODE_ENV !== "production") {
+  // DEV-ONLY: populate demo data so the portals show content. Registered ONLY against an ephemeral dev
+  // DB (no DATABASE_URL) AND when not production — so a misconfigured/absent NODE_ENV on a real hosted
+  // DB can never expose this unauthenticated, RLS-bypassing write (audit M3, mirrors auth.ts fail-closed).
+  if (db && !process.env.DATABASE_URL && process.env.NODE_ENV !== "production") {
     app.post("/dev/seed", async () => seedDev(db));
   }
 
