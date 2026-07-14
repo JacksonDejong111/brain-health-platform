@@ -1129,6 +1129,17 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         ]);
         if (safetyStore && turn.safety.flags.length > 0) {
           await safetyStore.record(participantId, turn.safety.flags, conversationId);
+          // H2: a fired safety flag must reach a HUMAN regardless of the dementia tier. Previously the
+          // flag was clinician-visible only via a patient-clicked clinician-share, which the UI offered
+          // ONLY when routeToClinician was true (false for Tier 0/1) — so a reassured user's driving/mood
+          // disclosure silently stalled. Record a SERVER-side handoff (clinician_share) to the single
+          // configured fast-track clinician so the flag is visible to them via RLS. Firewall-safe (same
+          // consent+RLS mechanism; the server owns the clinician id). Guarded against duplicating an active
+          // grant; audited as a safety handoff (distinct from a patient-initiated consent_grant).
+          if (consentStore && fastTrackClinicianId && !(await consentStore.hasConsent(participantId, "clinician_share"))) {
+            await consentStore.recordConsent(participantId, "clinician_share", CONSENT_COPY.texts.clinician_share, fastTrackClinicianId, CONSENT_COPY.version);
+            await auditStore?.record({ actor: "system", action: "safety_handoff", entity: "consent_records", entityId: participantId, detail: { scope: "clinician_share", recipient: fastTrackClinicianId, reason: "safety_flag", consentVersion: CONSENT_COPY.version } });
+          }
         }
         // Audit the PHI write (chat_transcripts) — id/scope only, no transcript content (L1).
         await auditStore?.record({ actor: principal.authUserId ?? "employee", action: "phi_write", entity: "chat_transcripts", entityId: participantId, detail: { via: "chat" } });

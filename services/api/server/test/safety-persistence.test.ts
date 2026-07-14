@@ -4,7 +4,9 @@ import { ScriptedLlmClient, textTurn } from "@dp/conversation";
 import {
   createPgliteClient,
   migrate,
+  PgAuditRepo,
   PgChatRepo,
+  PgConsentRepo,
   PgReferralRepo,
   PgSafetyFlagRepo,
   PgScreeningStore,
@@ -37,6 +39,9 @@ describe("safety-flag persistence + clinician handoff (firewalled)", () => {
       chatStore: new PgChatRepo(db),
       safetyStore: new PgSafetyFlagRepo(db),
       referralStore: new PgReferralRepo(db),
+      consentStore: new PgConsentRepo(db),
+      auditStore: new PgAuditRepo(db),
+      fastTrackClinicianId: CLINICIAN, // the platform's single configured fast-track clinician (H2 handoff)
     });
     tenantId = (await db.query<{ id: string }>(`insert into tenants (name) values ('Acme') returning id`)).rows[0]!.id;
     empHeaders = { "x-dp-claims": JSON.stringify({ role: "employee", sub: EMP_SUB, tenant_id: tenantId }) };
@@ -71,16 +76,20 @@ describe("safety-flag persistence + clinician handoff (firewalled)", () => {
     expect(count.rows[0]!.n).toBe(1);
   });
 
-  it("reaches the consented clinician's referral, and never the employer (firewall)", async () => {
+  it("a fired safety flag reaches the configured clinician WITHOUT a patient-clicked share (H2 server handoff)", async () => {
+    // A reassured (no dementia tier) user discloses unsafe driving. Previously this operating_safety flag
+    // was persisted but never reached a clinician — the share control only appeared for routeToClinician
+    // users. Now the SERVER records a clinician_share handoff to the configured clinician automatically.
     await chat("I keep zoning out and forgetting where I'm going while driving");
     const participantId = (await db.query<{ id: string }>(`select id from participants limit 1`)).rows[0]!.id;
 
-    // The participant consents to share with the clinician.
-    await db.query(
-      `insert into consent_records (participant_id, scope, consent_text, recipient)
-         values ($1, 'clinician_share', 'I agree to share with my clinician.', $2)`,
+    // The handoff was recorded server-side — NO manual consent insert here (that's the point of H2).
+    const handoff = await db.query<{ n: number }>(
+      `select count(*)::int as n from consent_records
+        where participant_id = $1 and scope = 'clinician_share' and recipient = $2 and revoked_at is null`,
       [participantId, CLINICIAN],
     );
+    expect(handoff.rows[0]!.n).toBe(1);
 
     const referrals = await app.inject({
       method: "GET",
