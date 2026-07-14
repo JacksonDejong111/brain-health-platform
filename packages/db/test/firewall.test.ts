@@ -204,6 +204,20 @@ describe("FIREWALL #2 — an employer reads only the tenant-scoped aggregate vie
     expect(res.rows[0]!.suppressed).toBe(true);
     expect(res.rows[0]!.enrolled).toBeNull();
   });
+
+  it("returns a SUPPRESSED row even for a 0-participant tenant, so existence cannot leak (M1)", async () => {
+    // A tenant with NO enrolled participants must look IDENTICAL to a 1-4 micro-tenant: exactly one
+    // suppressed row, never zero rows — otherwise an employer could distinguish "nobody opted in" from
+    // "1-4 opted in" (GDPR Art. 9 / ADA re-identification for tiny tenants).
+    const res = await asPrincipal("app_employer", { tenant_id: "00000000-0000-0000-0000-0000000000ee", role: "employer" }, () =>
+      db.query<{ suppressed: boolean; enrolled: number | null }>(
+        `select suppressed, enrolled from tenant_engagement_metrics`,
+      ),
+    );
+    expect(res.rows).toHaveLength(1); // one row, not zero — no existence leak
+    expect(res.rows[0]!.suppressed).toBe(true);
+    expect(res.rows[0]!.enrolled).toBeNull();
+  });
 });
 
 describe("FIREWALL #3 — a participant reads only their own rows", () => {

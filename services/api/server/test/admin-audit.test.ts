@@ -30,10 +30,11 @@ describe("compliance — append-only audit, org_admin review + provisioning, log
     return r.rows[0]!.org_id;
   }
 
-  it("audit_log is append-only (update/delete blocked even on the service connection)", async () => {
+  it("audit_log is append-only (update/delete/truncate blocked even on the service connection)", async () => {
     await db.query(`insert into audit_log (actor, action) values ('x', 'test')`);
     await expect(db.query(`update audit_log set actor = 'y'`)).rejects.toThrow(/append-only/i);
     await expect(db.query(`delete from audit_log`)).rejects.toThrow(/append-only/i);
+    await expect(db.query(`truncate audit_log`)).rejects.toThrow(/append-only/i); // M6
   });
 
   it("org_admin reviews the audit trail scoped to their org's clinicians", async () => {
