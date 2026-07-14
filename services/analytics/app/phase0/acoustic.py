@@ -11,8 +11,6 @@ encode the recording, not the speaker. Inspect for it; ADReSS mitigates it.
 """
 from __future__ import annotations
 
-from typing import Any
-
 ACOUSTIC_FEATURES = [
     "speech_rate",
     "articulation_rate",
@@ -40,12 +38,3 @@ def extract_acoustic_from_audio(_wav_path: str) -> dict[str, float]:  # pragma: 
     )
 
 
-def acoustic_keys() -> list[str]:
-    return list(ACOUSTIC_FEATURES)
-
-
-def _coerce(value: Any) -> float:
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return 0.0

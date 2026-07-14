@@ -23,8 +23,13 @@ export interface SignalRecovery {
 export interface CalibrationEvalReport {
   n: number;
   trueCases: number;
-  truePrevalence: number;
-  fittedPrevalence: number;
+  /**
+   * Dataset prevalence. There is no "true vs fitted" split to report here: the fitter derives
+   * prevalence by counting the same labels that give trueCases, so a fitted figure would be
+   * identical by construction. The genuine recovery story lives in `signals` (per-signal LRs),
+   * where the fitter estimates from the 2x2 and CAN differ from the cohort's true LRs.
+   */
+  prevalence: number;
   signals: SignalRecovery[];
   warnings: string[];
 }
@@ -100,8 +105,7 @@ export function runCalibrationEval(base: CohortParams = DEFAULT_PARAMS): Calibra
   return {
     n: report.n,
     trueCases: report.cases,
-    truePrevalence: round(report.prevalence),
-    fittedPrevalence: round(report.prevalence),
+    prevalence: round(report.prevalence),
     signals,
     warnings: report.warnings,
   };

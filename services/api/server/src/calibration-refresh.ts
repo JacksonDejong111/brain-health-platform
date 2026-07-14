@@ -1,6 +1,6 @@
 import type { CalibrationSample, CalibrationStore } from "@dp/contracts";
 import { fitCalibration, type CalibrationReport } from "@dp/scoring";
-import { workupToCalibrationSample } from "./calibration-sample.js";
+import { workupToCalibrationSample, type WorkupOutcomeSource } from "./calibration-sample.js";
 
 /**
  * The calibration loop, closed end-to-end for the PROSPECTIVE arm.
@@ -17,10 +17,6 @@ import { workupToCalibrationSample } from "./calibration-sample.js";
  * work (like the audit log), so it runs from the `calibrate` CLI / an offline job on the service
  * connection, never as a principal.
  */
-export interface WorkupOutcomeSource {
-  listWorkupOutcomesForCalibration(): Promise<Array<{ result: unknown; outcome: string }>>;
-}
-
 export interface ProspectiveCalibrationStore extends CalibrationStore {
   replaceProspective(samples: CalibrationSample[]): Promise<void>;
 }

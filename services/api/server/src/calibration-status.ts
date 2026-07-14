@@ -1,7 +1,7 @@
 import type { CalibrationSample } from "@dp/contracts";
 import { fitCalibration } from "@dp/scoring";
 import { getGovernanceConfig, getScoringConfig } from "@dp/config";
-import { workupToCalibrationSample } from "./calibration-sample.js";
+import { workupToCalibrationSample, type WorkupOutcomeSource } from "./calibration-sample.js";
 
 /**
  * Live calibration status for the in-app (read-only) Calibration view — the "watch the numbers firm
@@ -43,10 +43,6 @@ export interface CalibrationStatus {
   ready: boolean;
   signals: CalibrationSignalStatus[];
   warnings: string[];
-}
-
-export interface WorkupOutcomeSource {
-  listWorkupOutcomesForCalibration(): Promise<Array<{ result: unknown; outcome: string }>>;
 }
 
 /** Whether each signal is fused into the live engine, and its current placeholder LR (null = not fused). */

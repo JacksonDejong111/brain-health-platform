@@ -332,8 +332,7 @@
   "calibration": {
     "n": 20000,
     "trueCases": 694,
-    "truePrevalence": 0.035,
-    "fittedPrevalence": 0.035,
+    "prevalence": 0.035,
     "signals": [
       {
         "signal": "cognitive (Mini-Cog)",
@@ -365,5 +364,5 @@
     ],
     "warnings": []
   },
-  "generatedAt": "2026-07-02T09:34:30.539Z"
+  "generatedAt": "2026-07-14T09:38:09.978Z"
 }

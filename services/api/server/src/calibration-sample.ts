@@ -1,6 +1,16 @@
 import type { CalibrationSample, SignalOutcome } from "@dp/contracts";
 
 /**
+ * The read side of the calibration loop: a store that yields each labeled screening as a raw
+ * `{ result, outcome }` pair for {@link workupToCalibrationSample} to de-identify. Declared here (the
+ * shared calibration-sample module) so `calibration-status` and `calibration-refresh` share one
+ * definition instead of duplicating it.
+ */
+export interface WorkupOutcomeSource {
+  listWorkupOutcomesForCalibration(): Promise<Array<{ result: unknown; outcome: string }>>;
+}
+
+/**
  * Turn a clinician's WORKUP OUTCOME (the reference-standard label) plus the screening's per-signal
  * outcomes into a labeled {@link CalibrationSample} — the record the calibration loop
  * (`fitCalibration`) consumes to replace the engine's placeholder likelihood ratios with measured

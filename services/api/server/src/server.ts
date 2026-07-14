@@ -247,8 +247,7 @@ const app = buildApp({
 // Start the queue + register the decline worker (consumer side of §4.2).
 if (wiring.queue && wiring.monitoringRepo) {
   await wiring.queue.start();
-  const analyticsUrl = process.env.ANALYTICS_URL ?? "http://localhost:8000";
-  await registerDeclineWorker(wiring.queue, wiring.monitoringRepo, new HttpAnalyticsClient(analyticsUrl));
+  await registerDeclineWorker(wiring.queue, wiring.monitoringRepo, new HttpAnalyticsClient(ANALYTICS_URL));
 }
 
 // DEMO convenience: when DP_DEMO_SEED=1 (and not production), populate demo data on boot so the

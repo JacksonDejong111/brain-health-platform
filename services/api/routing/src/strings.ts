@@ -1,5 +1,4 @@
 import en from "./strings.en.json" with { type: "json" };
-import type { Tier } from "@dp/contracts";
 
 export interface TierCopy {
   heading: string;
@@ -27,8 +26,4 @@ const STRINGS: Record<string, ResultStrings> = {
 
 export function getStrings(locale = "en"): ResultStrings {
   return STRINGS[locale] ?? STRINGS.en!;
-}
-
-export function tierCopy(tier: Tier, locale = "en"): TierCopy {
-  return getStrings(locale).tiers[String(tier) as "0" | "1" | "2" | "3"];
 }

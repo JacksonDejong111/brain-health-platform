@@ -161,10 +161,6 @@ function gaugeArc(prob, color, capKey = "gaugeCap") {
 }
 
 // ---- Export (CSV + print/PDF) ----
-const csvCell = (v) => {
-  const s = String(v ?? "");
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-};
 function download(name, content, type) {
   const blob = new Blob([content], { type });
   const url = URL.createObjectURL(blob);
