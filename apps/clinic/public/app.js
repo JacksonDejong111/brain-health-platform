@@ -41,16 +41,6 @@ const fmtDate = (s) => {
   const d = new Date(s);
   return isNaN(d) ? "—" : d.toLocaleDateString(getLang(), { year: "numeric", month: "short", day: "numeric" });
 };
-const ageFromDob = (dob) => {
-  if (!dob) return null;
-  const d = new Date(dob);
-  if (isNaN(d)) return null;
-  const now = new Date();
-  let a = now.getFullYear() - d.getFullYear();
-  const m = now.getMonth() - d.getMonth();
-  if (m < 0 || (m === 0 && now.getDate() < d.getDate())) a -= 1;
-  return a;
-};
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const decOf = (n) => { const s = String(n); const i = s.indexOf("."); return i < 0 ? 0 : s.length - i - 1; };
 const prefersReduce = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -1153,7 +1143,9 @@ function qaPanel(s) {
   const phq = (v) => (typeof v === "number" ? `${v}/3` : NR);
 
   const hasCardio = Array.isArray(a.conditions) && a.conditions.some((c) => c === "hypertension" || c === "diabetes");
-  const eduLow = typeof a.educationYears === "number" && a.educationYears < 12;
+  // Low-education note: the server computes this flag from the config education reference (audit M15) so
+  // the cutoff never lives as a magic number in client JS.
+  const eduLow = !!(s.demographicFlags && s.demographicFlags.lowEducation);
   const memPattern = r.memory && r.memory.pattern;
   const fluBand = r.fluency && r.fluency.band;
   const note = (k) => (k ? t(k) : "");
@@ -1416,9 +1408,9 @@ function analysisCards(s) {
   }
 
   // Under-55 caution: dementia base rates are very low here, so a positive screen is far more likely
-  // to be a false positive. Surfaced as a banner, not a gate (clinician decides).
-  const age = ageFromDob(s.patientDob);
-  const ageCaution = age != null && age < 55
+  // to be a false positive. Surfaced as a banner, not a gate (clinician decides). The server computes
+  // the flag from the age-band floor (audit M15) so the 55 boundary isn't a client magic number.
+  const ageCaution = s.demographicFlags && s.demographicFlags.ageCaution
     ? `<div class="card caution"><span class="caution__ico" aria-hidden="true">!</span><div><div class="caution__t">${esc(t("detAgeCautionTitle"))}</div><div class="caution__b">${esc(t("detAgeCaution"))}</div></div></div>`
     : "";
 

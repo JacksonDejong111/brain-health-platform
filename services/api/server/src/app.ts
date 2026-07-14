@@ -28,7 +28,7 @@ import {
   type LlmMessage,
   type SafetyClassifier,
 } from "@dp/conversation";
-import { ACTIVE_VERSION, getClinicConsentCopy, getCognitiveTasksConfig, getConsentCopy, getFormSafetyConfig, getGovernanceConfig, getInstrumentsConfig, getMonitoringConfig, getScoringConfig } from "@dp/config";
+import { ACTIVE_VERSION, getAdaptationConfig, getClinicConsentCopy, getCognitiveTasksConfig, getConsentCopy, getFormSafetyConfig, getGovernanceConfig, getInstrumentsConfig, getMonitoringConfig, getScoringConfig } from "@dp/config";
 import type {
   AgeBand,
   AuditStore,
@@ -230,9 +230,26 @@ function clinicSummary(row: import("@dp/db").ClinicScreening) {
   };
 }
 
+/**
+ * Server-computed demographic DISPLAY flags for the clinician detail view (audit M15): the under-55
+ * caution and the low-education note. Computing them here keeps the thresholds out of client JS — the
+ * 55 floor comes from ageBandFromDob's own band boundary (the single server-side source), the education
+ * reference from adaptation config — so a client can't drift from the calibrated value. Display-only
+ * decision support; NOT a tier gate.
+ */
+function demographicFlags(row: import("@dp/db").ClinicScreening) {
+  const answers = (row.answers ?? {}) as { educationYears?: unknown };
+  const eduRef = getAdaptationConfig().demographics?.education_years_reference;
+  const edu = typeof answers.educationYears === "number" ? answers.educationYears : null;
+  return {
+    ageCaution: row.patientDob ? ageBandFromDob(row.patientDob) === "below-55" : false,
+    lowEducation: edu !== null && eduRef !== undefined && edu < eduRef,
+  };
+}
+
 /** Full clinic screening for the doctor's detail view (analysis + raw answers). */
 function clinicDetail(row: import("@dp/db").ClinicScreening) {
-  return { ...clinicSummary(row), result: row.result, answers: row.answers };
+  return { ...clinicSummary(row), result: row.result, answers: row.answers, demographicFlags: demographicFlags(row) };
 }
 
 function briefOut(b: import("@dp/db").ScreeningBrief | null) {
