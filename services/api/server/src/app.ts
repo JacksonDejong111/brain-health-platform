@@ -768,11 +768,13 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
    * probability + zone. The transparent "how your answers were tracked" view (not a diagnosis).
    */
   app.get<{ Params: { id: string } }>("/sessions/:id/trace", async (request, reply) => {
-    if (!(await authSessionOwner(request, reply, request.params.id))) return reply;
+    const principal = await authSessionOwner(request, reply, request.params.id);
+    if (!principal) return reply;
     const record = await store.get(request.params.id);
     if (!record) {
       return reply.code(404).send({ error: "session_not_found" });
     }
+    await auditStore?.record({ actor: principal.authUserId, action: "phi_read", entity: "screening_results", entityId: request.params.id, detail: { via: "trace" } });
     return reply.code(200).send(
       explainScreening(record.intake, { testPositive: record.testPositive ?? undefined, target: record.target }),
     );
@@ -837,11 +839,13 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
 
   /** GET /sessions/:id — current state (pre-test, or the full scored result). */
   app.get<{ Params: { id: string } }>("/sessions/:id", async (request, reply) => {
-    if (!(await authSessionOwner(request, reply, request.params.id))) return reply;
+    const principal = await authSessionOwner(request, reply, request.params.id);
+    if (!principal) return reply;
     const record = await store.get(request.params.id);
     if (!record) {
       return reply.code(404).send({ error: "session_not_found" });
     }
+    await auditStore?.record({ actor: principal.authUserId, action: "phi_read", entity: "screening_results", entityId: request.params.id, detail: { via: "session_get" } });
 
     if (record.status === "scored") {
       return reply.code(200).send({ outcome: "result", ...scoredPayload(record) });
@@ -939,6 +943,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
           )
           .then((r) => r.rows),
       );
+      await auditStore?.record({ actor: principal.authUserId, action: "phi_read", entity: "screening_results", detail: { via: "me_results", count: rows.length } });
       return reply.code(200).send({ results: rows });
     });
 
@@ -1069,8 +1074,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
    * POST /chat — the conversational triage front door (Brief v2). The LLM elicits intake
    * and phrases results; the deterministic engine owns the decision. Requires an
    * authenticated employee (chat transcripts are health data). Stateless: the client
-   * passes back the returned `history`. NOTE: transcript persistence to chat_transcripts
-   * is deferred until the conversation↔participant linkage is designed (flagged).
+   * passes back the returned `history`. The human-visible turns + any fired safety flags are persisted
+   * to chat_transcripts (health data, firewalled) under the resolved participant, and audited (L1/L22).
    */
   if (llm) {
     // The LLM contextual safety arm (high recall) backstops the deterministic net (server.ts
@@ -1125,6 +1130,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         if (safetyStore && turn.safety.flags.length > 0) {
           await safetyStore.record(participantId, turn.safety.flags, conversationId);
         }
+        // Audit the PHI write (chat_transcripts) — id/scope only, no transcript content (L1).
+        await auditStore?.record({ actor: principal.authUserId ?? "employee", action: "phi_write", entity: "chat_transcripts", entityId: participantId, detail: { via: "chat" } });
       }
 
       // Intake complete -> hand off to the CONTROLLED cognitive task (not LLM-improvised). Persist
@@ -1321,6 +1328,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         authUserId: principal.authUserId,
       });
       const consents = await consentStore.listConsents(participantId);
+      await auditStore?.record({ actor: principal.authUserId, action: "phi_read", entity: "consent_records", entityId: participantId, detail: { via: "me_consents" } });
       return reply.code(200).send({ consents });
     });
   }
@@ -1347,6 +1355,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       });
       const p = await profileStore.getProfile(participantId);
       const complete = !!(p.dateOfBirth && p.sex && p.educationYears != null);
+      await auditStore?.record({ actor: principal.authUserId, action: "phi_read", entity: "participant_profiles", entityId: participantId, detail: { via: "me_profile" } });
       return reply.code(200).send({ ...p, complete });
     });
 
@@ -1368,6 +1377,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         sex: parsed.data.sex,
         educationYears: parsed.data.educationYears,
       });
+      await auditStore?.record({ actor: principal.authUserId, action: "phi_write", entity: "participant_profiles", entityId: participantId, detail: { via: "me_profile" } });
       return reply.code(200).send({ ok: true });
     });
   }

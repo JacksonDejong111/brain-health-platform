@@ -110,7 +110,9 @@ describe("clinician-share consent grant (employee -> clinician), audited", () =>
       url: "/me/consent/clinician-share/revoke",
       headers: empHeaders,
     });
-    expect(await auditActions()).toEqual(["consent_grant", "consent_revoke"]);
+    // The consent audit trail specifically (incidental phi_write/phi_read events from screening setup
+    // are audited too now — audit fixes M8/L2 — so assert the consent actions, not the whole log).
+    expect((await auditActions()).filter((a: string) => a.startsWith("consent_"))).toEqual(["consent_grant", "consent_revoke"]);
   });
 
   it("only shares with the named clinician (a different clinician still sees nothing)", async () => {
