@@ -610,7 +610,7 @@ describe("clinical product — register patient, screen by link, review analysis
       const words = (await app.inject({ method: "GET", url: `/screening/${token}` })).json().words.en;
       await app.inject({
         method: "POST", url: `/screening/${token}`,
-        payload: { educationYears: 12, immediateCued: words, freeRecall: recallOk ? words : ["", "", "", "", ""], delayedCued: ["", "", "", "", ""], consent: { accepted: true }, lang: "en" },
+        payload: { educationYears: 12, immediateCued: words, freeRecall: recallOk ? words : ["", "", "", "", ""], delayedCued: ["", "", "", "", ""], consent: { accepted: true, secondaryUse: true }, lang: "en" },
       });
       return patientId as string;
     };
@@ -652,6 +652,25 @@ describe("clinical product — register patient, screen by link, review analysis
     expect(typeof cs.minDisplayN).toBe("number");
     // Aggregate/de-identified endpoint, but still clinician-gated.
     expect((await app.inject({ method: "GET", url: "/clinic/calibration" })).statusCode).toBe(401);
+  });
+
+  it("calibration EXCLUDES labeled screenings without the secondary-use opt-in (GDPR Art. 9, audit H3)", async () => {
+    const h = clinician("clinician-001");
+    const calib = new PgCalibrationRepo(db);
+    const clinic = new PgClinicRepo(db);
+    // Add a completed, LABELED screening whose patient did NOT opt into secondary use, then one that did.
+    const mk = async (secondaryUse: boolean) => {
+      const reg = await app.inject({ method: "POST", url: "/clinic/screenings", headers: h, payload: { patientLabel: "SU-" + secondaryUse, patientDob: "1942-01-01" } });
+      const { token, patientId } = reg.json();
+      const words = (await app.inject({ method: "GET", url: `/screening/${token}` })).json().words.en;
+      await app.inject({ method: "POST", url: `/screening/${token}`, payload: { educationYears: 12, immediateCued: words, freeRecall: ["", "", "", "", ""], delayedCued: ["", "", "", "", ""], consent: { accepted: true, secondaryUse }, lang: "en" } });
+      await app.inject({ method: "POST", url: `/clinic/patients/${patientId}/workup`, headers: h, payload: { outcome: "mci" } });
+    };
+    const before = (await refreshProspectiveCalibration(clinic, calib)).scanned;
+    await mk(false); // no opt-in -> must NOT be scanned into calibration
+    expect((await refreshProspectiveCalibration(clinic, calib)).scanned).toBe(before);
+    await mk(true); // explicit opt-in -> eligible
+    expect((await refreshProspectiveCalibration(clinic, calib)).scanned).toBe(before + 1);
   });
 
   it("accepts consented screening audio best-effort (404 unknown token; no-op 200 when storage isn't configured)", async () => {

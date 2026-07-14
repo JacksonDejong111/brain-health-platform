@@ -14,23 +14,32 @@ const $ = (id) => document.getElementById(id);
 const token = new URLSearchParams(location.search).get("token") || "";
 const FLUENCY_SECONDS = 60;
 
-// Persist progress per token so an interruption (tab close, phone call, device sleep) doesn't lose
-// answers. Only the collected ANSWERS + step are saved (never the transient memory-test words, which
-// come from the server), so resuming can't leak the word list. Cleared on successful submit.
+// Persist progress per token so an in-tab interruption (accidental reload, navigation, device sleep)
+// doesn't lose answers. Only the collected ANSWERS + step are saved (never the transient memory-test
+// words, which come from the server), so resuming can't leak the word list. Cleared on successful submit.
+// SHARED-DEVICE PRIVACY (audit H5): progress lives in sessionStorage — scoped to THIS tab session and
+// dropped automatically when the tab/window closes — so a prior patient's PHI answers cannot linger for
+// the next user on a shared/clinic device. Any OTHER token's leftover progress is purged on load too.
 const PKEY = token ? "dp_screen_" + token : null;
-// Saved progress carries PHI answers, so it must not linger on a shared/clinic device. It's stamped
-// and only resumed within this window; older state is proactively purged on load. (Cleared outright
-// on successful submit.) PLACEHOLDER window.
-const PROGRESS_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
+const PROGRESS_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours (placeholder in-session resume window)
 function saveProgress() {
   if (!PKEY) return;
   try {
-    localStorage.setItem(PKEY, JSON.stringify({ i: state.i, stage: state.stage, answers: state.answers, consent: state.consent, fluencyDone: state.fluencyDone, speedDone: state.speedDone, trailDone: state.trailDone, encodeEndAt: state.encodeEndAt, savedAt: Date.now() }));
+    sessionStorage.setItem(PKEY, JSON.stringify({ i: state.i, stage: state.stage, answers: state.answers, consent: state.consent, fluencyDone: state.fluencyDone, speedDone: state.speedDone, trailDone: state.trailDone, encodeEndAt: state.encodeEndAt, savedAt: Date.now() }));
   } catch { /* storage blocked */ }
 }
 function clearProgress() {
   if (!PKEY) return;
-  try { localStorage.removeItem(PKEY); } catch { /* storage blocked */ }
+  try { sessionStorage.removeItem(PKEY); } catch { /* storage blocked */ }
+}
+// Remove any screening progress for OTHER tokens (a prior patient on a shared device) left in this tab
+// session, so only the current token's own in-progress answers can exist.
+function purgeOtherProgress() {
+  try {
+    for (const k of Object.keys(sessionStorage)) {
+      if (k.startsWith("dp_screen_") && k !== PKEY) sessionStorage.removeItem(k);
+    }
+  } catch { /* storage blocked */ }
 }
 
 const state = {
@@ -1433,10 +1442,12 @@ async function init() {
     STEPS = STEPS.filter((s) => s.kind !== "group" || (Array.isArray(s.items) && s.items.length > 0));
     state.label = data.patientLabel;
     state.consentCopy = data.consent || null;
-    // Resume from any saved progress for this token (survives a tab close mid-questionnaire).
+    // Resume from any saved progress for this token (survives an in-tab reload/navigation). First purge
+    // any OTHER patient's leftover progress from this shared-device session (audit H5).
+    purgeOtherProgress();
     try {
-      const saved = PKEY ? JSON.parse(localStorage.getItem(PKEY) || "null") : null;
-      // Only resume recent progress; purge stale PHI answers left on a shared device.
+      const saved = PKEY ? JSON.parse(sessionStorage.getItem(PKEY) || "null") : null;
+      // Only resume recent progress; purge stale PHI answers.
       const fresh = saved && typeof saved.savedAt === "number" && Date.now() - saved.savedAt <= PROGRESS_TTL_MS;
       if (saved && !fresh) clearProgress();
       if (saved && fresh && typeof saved.i === "number") {

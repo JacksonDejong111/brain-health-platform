@@ -459,14 +459,23 @@ export class PgClinicRepo {
    * backend work, NOT a principal-scoped route; there is no HTTP surface for it. Only labeled outcomes
    * are returned ('pending' / absent / empty are excluded); the caller maps ONLY the per-signal
    * outcomes + the label into `calibration_samples` (de-identified — no patient/org id, no free text).
+   *
+   * SECONDARY-USE GATE (GDPR Art. 9): fitting/validating the tool on outcomes is secondary processing,
+   * so only screenings whose patient EXPLICITLY opted into secondary use (`consent.secondaryUse = true`)
+   * and who have NOT withdrawn consent (`patients.consent_withdrawn_at is null`) are eligible. The
+   * absence of an opt-in excludes the row (fail-closed) — the service connection bypasses RLS, so this
+   * consent filter is the only gate.
    */
   async listWorkupOutcomesForCalibration(): Promise<Array<{ result: unknown; outcome: string }>> {
     const { rows } = await this.db.query<{ result: unknown; outcome: string }>(
-      `select result, result->'workup'->>'outcome' as outcome
-         from clinic_screenings
-        where status = 'completed'
-          and result->'workup'->>'outcome' is not null
-          and result->'workup'->>'outcome' not in ('', 'pending')`,
+      `select s.result, s.result->'workup'->>'outcome' as outcome
+         from clinic_screenings s
+         join patients p on p.id = s.patient_id
+        where s.status = 'completed'
+          and s.result->'workup'->>'outcome' is not null
+          and s.result->'workup'->>'outcome' not in ('', 'pending')
+          and (s.consent->>'secondaryUse')::boolean is true
+          and p.consent_withdrawn_at is null`,
     );
     return rows;
   }
