@@ -239,8 +239,10 @@ if (wiring.queue && wiring.monitoringRepo) {
 }
 
 // DEMO convenience: when DP_DEMO_SEED=1 (and not production), populate demo data on boot so the
-// portals show content without a manual POST /dev/seed. Dev-only; never enable in production.
-if (process.env.DP_DEMO_SEED === "1" && wiring.db && process.env.NODE_ENV !== "production") {
+// portals show content without a manual POST /dev/seed. Dev-only; never against a hosted DB. The
+// !DATABASE_URL guard (audit M3) means an accidental DP_DEMO_SEED on a real Postgres can't seed
+// fabricated PHI-shaped rows — the demo runs on the ephemeral PGlite store only.
+if (process.env.DP_DEMO_SEED === "1" && wiring.db && !process.env.DATABASE_URL && process.env.NODE_ENV !== "production") {
   try {
     const { seedDev } = await import("./dev-seed.js");
     await seedDev(wiring.db);
