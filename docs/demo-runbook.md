@@ -78,11 +78,14 @@ If numbers are hidden, that's the k-anonymity floor protecting small groups — 
 Read the **In plain language** box at the top out loud. Then:
 > "We ran tens of thousands of test cases through the real engine. It safely clears most people and
 > escalates only a few. It stays accurate when we make conditions deliberately hard. And we ran the
-> method on a small set of **real** labeled patient data to prove the pipeline works end to end."
+> method end to end on a small set of **real** labeled patient data to prove the pipeline works on
+> real inputs."
 
-Be honest, it lands better: "These are simulated people, so this proves the design is correct and
-ready to learn from real data. It's not yet a clinical accuracy claim — that needs larger labeled
-datasets, which is the next step."
+Be honest, it lands better — say the caveat in the same breath: "The big run is simulated people, so
+it proves the design is correct, not a real success rate. The real-data run used an **enriched research
+cohort scored with a clinician's memory test, not our own tasks**, so it shows the method's shape holds
+— it is **not** a clinical accuracy claim. A real accuracy figure needs larger labeled datasets that
+use our signals, which is the next step."
 
 ### Close
 > "Everything here is a working prototype. The numbers are placeholders pending real calibration data

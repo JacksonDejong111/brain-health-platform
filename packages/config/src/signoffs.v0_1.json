@@ -1,14 +1,21 @@
 {
   "version": "signoffs.v0_1",
-  "status": "PLACEHOLDER — records which clinical/legal config versions have been formally reviewed and approved. All null until sign-off. When a version is approved, set approvedVersion + approvedBy + approvedAt (ISO). Never edit a shipped config version in place — bump it and re-approve. Set CONFIG_ENFORCE_SIGNOFF=1 in production to REFUSE boot while any of these are unsigned.",
+  "status": "PLACEHOLDER — records which clinical/legal config versions have been formally reviewed and approved. `requiredRoles` names the reviewer disciplines that must sign each config, so an unsigned config points at named roles rather than no-one. All approvedBy are null until a named reviewer in that role signs. When a version is approved, set approvedVersion + approvedBy + approvedAt (ISO). Never edit a shipped config version in place — bump it and re-approve. Set CONFIG_ENFORCE_SIGNOFF=1 in production to REFUSE boot while any of these are unsigned.",
+  "roles": {
+    "clinical_advisor": "A licensed clinician (neurology / geriatrics / geriatric psychiatry) who reviews clinical accuracy, tiering, and no-diagnosis wording.",
+    "crisis_specialist": "A crisis / suicide-prevention specialist who reviews the safety-interrupt copy, patterns, and resources.",
+    "dpo": "Data Protection Officer — reviews consent wording and the lawful basis for special-category data.",
+    "legal": "Legal counsel — reviews consent contracts, the controller/processor model, and user-facing legal text.",
+    "licensing": "Reviews the usage terms / license of each third-party instrument before production use."
+  },
   "configs": {
-    "scoring": { "approvedVersion": null, "approvedBy": null, "approvedAt": null },
-    "clinic-consent": { "approvedVersion": null, "approvedBy": null, "approvedAt": null },
-    "consent-copy": { "approvedVersion": null, "approvedBy": null, "approvedAt": null },
-    "diagnostic-tiers": { "approvedVersion": null, "approvedBy": null, "approvedAt": null },
-    "safety-interrupt": { "approvedVersion": null, "approvedBy": null, "approvedAt": null },
-    "crisis-resources": { "approvedVersion": null, "approvedBy": null, "approvedAt": null },
-    "instruments": { "approvedVersion": null, "approvedBy": null, "approvedAt": null },
-    "fwt": { "approvedVersion": null, "approvedBy": null, "approvedAt": null }
+    "scoring": { "approvedVersion": null, "approvedBy": null, "approvedAt": null, "requiredRoles": ["clinical_advisor"] },
+    "clinic-consent": { "approvedVersion": null, "approvedBy": null, "approvedAt": null, "requiredRoles": ["dpo", "legal"] },
+    "consent-copy": { "approvedVersion": null, "approvedBy": null, "approvedAt": null, "requiredRoles": ["dpo", "legal"] },
+    "diagnostic-tiers": { "approvedVersion": null, "approvedBy": null, "approvedAt": null, "requiredRoles": ["clinical_advisor"] },
+    "safety-interrupt": { "approvedVersion": null, "approvedBy": null, "approvedAt": null, "requiredRoles": ["clinical_advisor", "crisis_specialist"] },
+    "crisis-resources": { "approvedVersion": null, "approvedBy": null, "approvedAt": null, "requiredRoles": ["crisis_specialist"] },
+    "instruments": { "approvedVersion": null, "approvedBy": null, "approvedAt": null, "requiredRoles": ["clinical_advisor", "licensing"] },
+    "fwt": { "approvedVersion": null, "approvedBy": null, "approvedAt": null, "requiredRoles": ["clinical_advisor"] }
   }
 }

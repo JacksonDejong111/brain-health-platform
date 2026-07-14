@@ -234,6 +234,9 @@ export interface ConfigSignoff {
   approvedVersion: string | null;
   approvedBy: string | null;
   approvedAt: string | null;
+  /** Reviewer disciplines that must sign this config before it can be relied on (so "pending sign-off"
+   *  names WHO, not no-one). Documentary until each role is filled by a named reviewer in `approvedBy`. */
+  requiredRoles?: string[];
 }
 export interface SignoffsConfig {
   version: string;
