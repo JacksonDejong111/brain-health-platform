@@ -156,10 +156,13 @@ describe("FIREWALL #1 — an employer cannot read any individual health row", ()
   }
 });
 
-describe("FIREWALL #1b — audit_log + calibration_samples are backend-only (no principal can read them)", () => {
-  // Both record participant-referencing data and have NO app-role grant, so they are structurally
-  // service-connection-only tables — proven here for every principal.
-  for (const backendOnly of ["audit_log", "calibration_samples"] as const) {
+describe("FIREWALL #1b — backend-only tables: no principal can read them", () => {
+  // These record participant / clinician-PII / org data and have NO app-role grant, so they are
+  // structurally service-connection-only — proven here for every principal. clinician_profiles
+  // (license_no, credentials), organizations, and clinician_org (the cross-org roster map) are locked
+  // in alongside audit_log + calibration_samples so a future accidental grant fails the most important
+  // tests (audit M10). RLS is also enabled on them (0025) as a second layer behind the missing grant.
+  for (const backendOnly of ["audit_log", "calibration_samples", "clinician_profiles", "organizations", "clinician_org"] as const) {
     for (const [role, claims] of [
       ["app_employer", { tenant_id: tenantA, role: "employer" }],
       ["app_employee", { sub: ALICE, role: "employee" }],
@@ -339,6 +342,36 @@ describe("FIREWALL #5 — clinic tables are clinician-scoped (RLS), one clinicia
     await expect(
       asPrincipal("app_employee", { sub: ALICE, role: "employee" }, () => db.query(`select * from clinic_screenings limit 1`)),
     ).rejects.toThrow(/permission denied/i);
+  });
+});
+
+describe("FIREWALL #5b — org-sharing RLS (clinician_in_org): same-org clinicians share, cross-org do not", () => {
+  // Exercises the org-sharing branch of the patients/clinic_screenings RLS at the RLS layer (audit M10):
+  // a clinician sees a row they created OR any row in an organization they belong to. Seeds its own
+  // orgs + clinicians on the owner connection so it never perturbs the clin-1/clin-2 assertions above.
+  beforeAll(async () => {
+    const orgShared = (await db.query<{ id: string }>(`insert into organizations (name) values ('Shared Org') returning id`)).rows[0]!.id;
+    const orgOther = (await db.query<{ id: string }>(`insert into organizations (name) values ('Other Org') returning id`)).rows[0]!.id;
+    // clin-orgA and clin-orgB share one org; clin-outsider is in a different org.
+    await db.query(`insert into clinician_org (clinician_id, org_id) values ('clin-orgA', $1), ('clin-orgB', $1), ('clin-outsider', $2)`, [orgShared, orgOther]);
+    // A patient CREATED by clin-orgA, stamped to the shared org (so org membership, not ownership, is what
+    // grants clin-orgB access).
+    await db.query(`insert into patients (clinician_id, label, org_id) values ('clin-orgA', 'Org Shared Patient', $1)`, [orgShared]);
+  });
+
+  it("a same-org clinician sees a patient created by a colleague via org membership", async () => {
+    const res = await asPrincipal("app_clinician", { clinician_id: "clin-orgB", role: "clinician" }, () =>
+      db.query<{ clinician_id: string }>(`select clinician_id from patients where label = 'Org Shared Patient'`),
+    );
+    expect(res.rows).toHaveLength(1);
+    expect(res.rows[0]!.clinician_id).toBe("clin-orgA"); // not the caller — visibility is via clinician_in_org
+  });
+
+  it("a cross-org clinician cannot see the shared-org patient", async () => {
+    const res = await asPrincipal("app_clinician", { clinician_id: "clin-outsider", role: "clinician" }, () =>
+      db.query(`select clinician_id from patients where label = 'Org Shared Patient'`),
+    );
+    expect(res.rows).toHaveLength(0);
   });
 });
 
