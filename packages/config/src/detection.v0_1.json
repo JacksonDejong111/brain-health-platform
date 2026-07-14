@@ -1,7 +1,7 @@
 {
   "version": "0.1.0",
   "status": "draft",
-  "note": "Decline-detection constants (longitudinal-data-model §10). r_task, expected_aging_slope, and PRACTICE_CURVE are cold-start placeholders most in need of real calibration. The structure (z vs own baseline -> RCI/slope -> confirm -> route) is durable; the numbers are not. decline_tier_thresholds is NOT in the source doc — it is a documented placeholder mapping composite_z magnitude to a Part-1 routing tier, pending clinical sign-off.",
+  "note": "Decline-detection constants (longitudinal-data-model §10). r_task, expected_aging_slope, and PRACTICE_CURVE are cold-start placeholders most in need of real calibration. The structure (z vs own baseline -> RCI/slope -> confirm -> route) is durable; the numbers are not. decline_tier_thresholds is NOT in the source doc — it is a documented placeholder mapping composite_z magnitude to a Part-1 routing tier, pending clinical sign-off. SKIP-ON-UNCONFIGURED (audit M16/M18): a task with no `r` entry is not scored for reliable-change (it still feeds the composite), and an age band with no `expected_aging_slope` skips the slope arm — the engine never substitutes a guessed clinical coefficient. So `r` and `expected_aging_slope` must list EVERY scored task / monitored age band before those arms cover them. Bands 55-59/60-64/70-74/80-84 are intentionally absent pending calibration (their slope arm is off, RCI still runs); do NOT paste in a value without clinical sign-off.",
   "BURNIN_N": 3,
   "BURNIN_WINDOW_DAYS": 21,
   "SD_FLOOR": 1.0,

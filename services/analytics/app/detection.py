@@ -214,7 +214,12 @@ def evaluate(
     weights = config["w"]
     min_tasks = int(config["MIN_TASKS_BREACHED"])
     confirm = int(config["CONFIRM_CONSECUTIVE"])
-    expected_slope = float(config["expected_aging_slope"].get(age_band, -0.02))
+    # Expected aging slope is a per-band CLINICAL reference (audit M16). If this age band has no
+    # configured slope we SKIP the slope arm rather than substitute a wrong-signed literal — the RCI
+    # arm still runs. Every monitored band must get a calibrated value in detection.v0_1.json before
+    # the slope arm covers it (PLACEHOLDER; missing bands = no slope detection, not a guessed slope).
+    slope_by_band = config["expected_aging_slope"]
+    expected_slope = float(slope_by_band[age_band]) if age_band in slope_by_band else None
 
     valid = [s for s in monitoring_sessions if s.quality_status == "valid"]
     valid.sort(key=lambda s: s.sequence_index)
@@ -230,7 +235,12 @@ def evaluate(
             if base is None:
                 continue
             task_zs[tr.task] = within_person_z(tr.raw_score, base)
-            if reliable_drop(base, tr.raw_score, float(r_map.get(tr.task, 0.8)), z_crit):
+            # Reliable-change needs a task-specific test-retest reliability r (audit M18). A task with a
+            # baseline but no configured r is NOT scored for RCI at a fabricated 0.8 — it still feeds the
+            # composite/slope, but can't trip the reliable-change count on a guessed coefficient. Every
+            # scored task must get an r in detection.v0_1.json (PLACEHOLDER pending calibration).
+            r_task = r_map.get(tr.task)
+            if r_task is not None and reliable_drop(base, tr.raw_score, float(r_task), z_crit):
                 n_breached += 1
 
         cz = composite_z(task_zs, weights)
@@ -238,7 +248,8 @@ def evaluate(
         series.append((s.elapsed_days, adjusted))
 
         rci = n_breached >= min_tasks
-        slope = slope_breach(series, expected_slope, config)
+        # Skip the slope arm when this band has no calibrated expected slope (M16); RCI still applies.
+        slope = slope_breach(series, expected_slope, config) if expected_slope is not None else False
 
         if rci or slope:
             method = "both" if (rci and slope) else ("rci" if rci else "slope")
