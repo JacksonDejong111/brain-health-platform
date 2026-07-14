@@ -251,6 +251,9 @@ async function load() {
     allPatients = ((await pRes.json()).patients) || [];
     allScreenings = sRes.ok ? (((await sRes.json()).screenings) || []) : [];
     renderView();
+    // Warm the AD8 instrument content now (fire-and-forget) so opening a patient doesn't trigger a
+    // second, animation-wiping re-render on first view (see showPatient's ensureAd8Content path).
+    void ensureAd8Content();
   } catch (err) {
     if (err && (err.message === "auth_required" || err.message === "session_expired")) return;
     $("list").innerHTML = emptyCard(t("errReachTitle"), esc(t("errReachBody")));
@@ -952,7 +955,15 @@ async function showPatient(id) {
     // arrive, only if we're still on this patient (best-effort; the form shows an "unavailable" note otherwise).
     if (!ad8Content) {
       ensureAd8Content().then((c) => {
-        if (c && !detail.hidden && currentPatient && currentPatient.id === id) renderPatient();
+        if (c && !detail.hidden && currentPatient && currentPatient.id === id) {
+          // The AD8 form data arrived after the first render. renderPatient() rebuilds the whole detail
+          // body, which detaches the nodes the first animateDetail() was counting up — so we must re-run
+          // the animation on the fresh nodes, or every number (gauge %, component scores) stays stuck at
+          // 0 on the FIRST view of a patient (it only "fixed itself" on a second click because ad8Content
+          // was cached by then and this re-render never happened).
+          renderPatient();
+          animateDetail();
+        }
       });
     }
   } catch (err) {
