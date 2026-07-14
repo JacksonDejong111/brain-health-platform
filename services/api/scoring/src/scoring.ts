@@ -37,26 +37,41 @@ function anchorBand(intake: Intake): AgeBand {
   return intake.ageBand ?? "55-59";
 }
 
+/** One applied risk-factor multiplier contribution (cardiometabolic collapses to a single group entry). */
+export interface MultiplierPart {
+  code: string;
+  multiplier: number;
+}
+
 /**
- * Capped product of risk-factor multipliers (spec §5.2-5.3). Cardiometabolic
- * factors are combined and capped as a group (1.6) before the overall cap (8.0),
- * because correlated factors multiplied as if independent overstate risk.
+ * The ordered list of risk-factor multiplier contributions actually applied to the pre-test odds
+ * (spec §5.2-5.3), with the cardiometabolic factors combined and capped as ONE group (1.6) before the
+ * overall cap — correlated factors multiplied as if independent would overstate risk. This is the
+ * single source of truth for WHICH factors count and how the cardio group is handled: `computeMultiplier`
+ * reduces it to the capped product, and the signal-trace `explainMultiplier` lists it for the user. Keep
+ * them derived from here so the trace can never drift from the number that actually drove the tier.
+ */
+export function multiplierParts(config: ScoringConfig, intake: Intake): MultiplierPart[] {
+  const parts: MultiplierPart[] = [];
+  if (intake.scd !== "scd_none") parts.push({ code: intake.scd, multiplier: multiplierFor(config, intake.scd) });
+  if (intake.informant === "inf_concern") parts.push({ code: "inf_concern", multiplier: multiplierFor(config, "inf_concern") });
+  if (intake.functional !== "func_none") parts.push({ code: intake.functional, multiplier: multiplierFor(config, intake.functional) });
+  if (intake.famhx === "famhx_yes") parts.push({ code: "famhx_yes", multiplier: multiplierFor(config, "famhx_yes") });
+  if (intake.hearing === "hearing_untreated") parts.push({ code: "hearing_untreated", multiplier: multiplierFor(config, "hearing_untreated") });
+  if (intake.cardiometabolic.length) {
+    let cardio = 1.0;
+    for (const code of intake.cardiometabolic) cardio *= multiplierFor(config, code);
+    parts.push({ code: "cardiometabolic", multiplier: Math.min(cardio, config.multipliers.cardiometabolic_cap) });
+  }
+  return parts;
+}
+
+/**
+ * Capped product of the applied risk-factor multipliers (spec §5.2-5.3). See {@link multiplierParts}
+ * for the per-factor selection + the cardiometabolic grouping this reduces over.
  */
 export function computeMultiplier(config: ScoringConfig, intake: Intake): number {
-  let m = 1.0;
-
-  if (intake.scd !== "scd_none") m *= multiplierFor(config, intake.scd);
-  if (intake.informant === "inf_concern") m *= multiplierFor(config, intake.informant);
-  if (intake.functional !== "func_none") m *= multiplierFor(config, intake.functional);
-  if (intake.famhx === "famhx_yes") m *= multiplierFor(config, intake.famhx);
-  if (intake.hearing === "hearing_untreated") m *= multiplierFor(config, intake.hearing);
-
-  // Cardiometabolic group: combine present factors, then cap the group at 1.6.
-  let cardio = 1.0;
-  for (const code of intake.cardiometabolic) cardio *= multiplierFor(config, code);
-  cardio = Math.min(cardio, config.multipliers.cardiometabolic_cap);
-  m *= cardio;
-
+  const m = multiplierParts(config, intake).reduce((acc, p) => acc * p.multiplier, 1.0);
   return Math.min(m, config.MULTIPLIER_CAP);
 }
 

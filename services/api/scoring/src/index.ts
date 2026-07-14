@@ -5,11 +5,13 @@ import { computePostTest, computePreTest } from "./scoring.js";
 export { checkEligibility } from "./eligibility.js";
 export {
   computeMultiplier,
+  multiplierParts,
   computePostTest,
   computePreTest,
   computeConfirmatory,
   insightDiscrepancy,
   type ConfirmatoryResult,
+  type MultiplierPart,
 } from "./scoring.js";
 export { stage1Outcome, type Stage1Outcome } from "@dp/config";
 export {

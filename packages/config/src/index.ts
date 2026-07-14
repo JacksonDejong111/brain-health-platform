@@ -30,6 +30,15 @@ export interface GovernanceConfig {
   CLINIC_RETENTION_DAYS: number;
   /** Retention window (days) for employee chat-transcript content before it's eligible for purge. */
   CHAT_TRANSCRIPT_RETENTION_DAYS: number;
+  /** Statistical thresholds for the calibration fitter (fitCalibration). PLACEHOLDERS pending sign-off. */
+  CALIBRATION_FIT: {
+    /** Smallest raw 2x2 cell count before a signal's LR is flagged provisional (+ default minPerCell). */
+    MIN_PER_CELL: number;
+    /** Dataset prevalence at/above which the sample is flagged enriched (LRs transport, base rate does not). */
+    ENRICHED_PREVALENCE_WARN: number;
+    /** Total-N below which all estimates are flagged unstable. */
+    SMALL_N_WARN: number;
+  };
 }
 
 const GOVERNANCE_CONFIGS: Record<string, GovernanceConfig> = {

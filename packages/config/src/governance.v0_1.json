@@ -7,5 +7,11 @@
   "CALIBRATION_MIN_DISPLAY_N": 20,
   "CLINIC_RETENTION_DAYS": 3650,
   "_chatRetentionNote": "Storage-limitation window (days) for employee chat-transcript CONTENT (health-conversation free text). Longitudinal screening/monitoring rows are NOT purged on this window (they are the within-person baseline). PLACEHOLDER pending privacy/legal sign-off.",
-  "CHAT_TRANSCRIPT_RETENTION_DAYS": 730
+  "CHAT_TRANSCRIPT_RETENTION_DAYS": 730,
+  "_fitterNote": "Statistical thresholds for the calibration FITTER (fitCalibration). MIN_PER_CELL: smallest raw count in any 2x2 cell before a signal's likelihood ratio is flagged provisional (also the default when a caller does not override minPerCell). ENRICHED_PREVALENCE_WARN: dataset prevalence at or above which the sample is flagged as enriched/clinical (LRs transport, but the base rate does NOT — recompute PPV/NPV at the true community rate). SMALL_N_WARN: total sample size below which all estimates are flagged unstable. PLACEHOLDERS pending statistical/clinical sign-off — real values depend on the dataset and the decision-analytic tolerance.",
+  "CALIBRATION_FIT": {
+    "MIN_PER_CELL": 5,
+    "ENRICHED_PREVALENCE_WARN": 0.4,
+    "SMALL_N_WARN": 100
+  }
 }

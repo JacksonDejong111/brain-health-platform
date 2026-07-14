@@ -1,6 +1,6 @@
 import { getScoringConfig, type ScoringConfig } from "@dp/config";
 import type { Intake, Target } from "@dp/contracts";
-import { computeConfirmatory, computePostTest, computePreTest } from "./scoring.js";
+import { computeConfirmatory, computePostTest, computePreTest, multiplierParts } from "./scoring.js";
 
 /**
  * Signal trace — a transparent, plain-language account of HOW the person's answers moved the
@@ -37,7 +37,6 @@ const SIGNAL_LABELS: Record<string, string> = {
 };
 
 const pct = (p: number): number => Math.round(p * 1000) / 10;
-const mult = (config: ScoringConfig, code: string): number => config.multipliers[code as keyof typeof config.multipliers] ?? 1.0;
 
 export interface TraceFactor {
   code: string;
@@ -45,21 +44,17 @@ export interface TraceFactor {
   multiplier: number;
 }
 
-/** Per-factor multiplier breakdown, mirroring computeMultiplier (cardiometabolic as one capped group). */
+/**
+ * Per-factor multiplier breakdown for the trace. Derived from the scorer's own
+ * {@link multiplierParts} (same factor selection + cardiometabolic grouping that drove the tier), then
+ * rounded and labeled for display — so the "how we read your answers" panel can never drift from the math.
+ */
 export function explainMultiplier(config: ScoringConfig, intake: Intake): TraceFactor[] {
-  const parts: { code: string; multiplier: number }[] = [];
-  if (intake.scd !== "scd_none") parts.push({ code: intake.scd, multiplier: mult(config, intake.scd) });
-  if (intake.informant === "inf_concern") parts.push({ code: "inf_concern", multiplier: mult(config, "inf_concern") });
-  if (intake.functional !== "func_none") parts.push({ code: intake.functional, multiplier: mult(config, intake.functional) });
-  if (intake.famhx === "famhx_yes") parts.push({ code: "famhx_yes", multiplier: mult(config, "famhx_yes") });
-  if (intake.hearing === "hearing_untreated") parts.push({ code: "hearing_untreated", multiplier: mult(config, "hearing_untreated") });
-  if (intake.cardiometabolic.length) {
-    let cardio = 1;
-    for (const code of intake.cardiometabolic) cardio *= mult(config, code);
-    cardio = Math.min(cardio, config.multipliers.cardiometabolic_cap);
-    parts.push({ code: "cardiometabolic", multiplier: cardio });
-  }
-  return parts.map((p) => ({ ...p, multiplier: Math.round(p.multiplier * 100) / 100, label: FACTOR_LABELS[p.code] ?? p.code }));
+  return multiplierParts(config, intake).map((p) => ({
+    code: p.code,
+    multiplier: Math.round(p.multiplier * 100) / 100,
+    label: FACTOR_LABELS[p.code] ?? p.code,
+  }));
 }
 
 export interface ScreeningTrace {

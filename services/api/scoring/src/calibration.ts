@@ -1,4 +1,5 @@
 import type { CalibrationSample } from "@dp/contracts";
+import { getGovernanceConfig } from "@dp/config";
 
 /**
  * Calibration fitter — turns labeled samples (per-signal outcome -> reference diagnosis) into
@@ -35,7 +36,10 @@ export interface FitOptions {
 const round = (x: number, dp = 3): number => Math.round(x * 10 ** dp) / 10 ** dp;
 
 export function fitCalibration(samples: CalibrationSample[], options: FitOptions = {}): CalibrationReport {
-  const minPerCell = options.minPerCell ?? 5;
+  // Statistical thresholds live in versioned config (CLAUDE.md constraint 9); a caller may still
+  // override minPerCell explicitly (tests do). All PLACEHOLDERS pending statistical sign-off.
+  const fit = getGovernanceConfig().CALIBRATION_FIT;
+  const minPerCell = options.minPerCell ?? fit.MIN_PER_CELL;
   const n = samples.length;
   const cases = samples.filter((s) => s.caseStatus).length;
   const warnings: string[] = [];
@@ -45,13 +49,13 @@ export function fitCalibration(samples: CalibrationSample[], options: FitOptions
   }
 
   const prevalence = cases / n;
-  if (prevalence >= 0.4) {
+  if (prevalence >= fit.ENRICHED_PREVALENCE_WARN) {
     warnings.push(
       `Dataset prevalence is ${round(prevalence * 100, 1)}% — likely an enriched/clinical sample. LRs transport, ` +
         `but do NOT use this as the deployment prior; PPV/NPV must be recomputed at the true community base rate.`,
     );
   }
-  if (n < 100) warnings.push(`Only ${n} samples — estimates are unstable; treat as provisional.`);
+  if (n < fit.SMALL_N_WARN) warnings.push(`Only ${n} samples — estimates are unstable; treat as provisional.`);
 
   const signalNames = [...new Set(samples.flatMap((s) => Object.keys(s.signals)))].sort();
   const perSignal: Record<string, SignalCalibration> = {};
