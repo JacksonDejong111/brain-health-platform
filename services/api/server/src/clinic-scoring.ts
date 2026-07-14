@@ -26,7 +26,7 @@ import {
   type ScreeningTrace,
 } from "@dp/scoring";
 import { assessFormSafety } from "@dp/safety";
-import { getFwtConfig } from "@dp/config";
+import { getFwtConfig, getInstrumentsConfig } from "@dp/config";
 import type { AgeBand, CardiometabolicCode, FusionSignal, InsightDiscrepancy, Intake, SafetyAssessment, Tier, Zone } from "@dp/contracts";
 
 export interface QuestionnaireAnswers {
@@ -300,16 +300,22 @@ const RECOGNITION_MAX_FALSE_ALARMS = FWT.recognition.max_false_alarms;
 const CLOCK_MIN_POINTS = FWT.clock.min_points;
 const CLOCK_MIN_COVERAGE = FWT.clock.min_coverage;
 const CLOCK_HESITATION_GAP_MS = FWT.clock.hesitation_gap_ms;
-/** Free-recall time above this (ms) flags a possible unsupervised lookup — a validity heuristic (NOT a
- *  clinical cutoff), so it lives here rather than the clinical FWT config. PLACEHOLDER. */
-const RECALL_SUSPICIOUS_MS = 120_000;
+/** Free-recall time above this (ms) flags a possible unsupervised lookup — a validity heuristic that
+ *  flips the recommendation to "retest", so per audit M20 it now lives in versioned config with the
+ *  other validity constants (value unchanged; PLACEHOLDER pending clinical review). */
+const RECALL_SUSPICIOUS_MS = FWT.validity.recall_suspicious_ms;
 /** Encode->delayed-recall gap below this (ms) makes the "delayed" recall not truly delayed — a validity
- *  flag (not a low score). PLACEHOLDER pending calibration. */
-const DELAY_MIN_MS = 60_000;
+ *  flag (not a low score); relocated to config (audit M20). PLACEHOLDER pending calibration. */
+const DELAY_MIN_MS = FWT.validity.delay_min_ms;
+/** PHQ-2 positive-screen cutoff (audit L14): the published PHQ-2 standard, sourced from the instruments
+ *  config (`instruments.phq2.cutoff`) instead of a literal — a positive mood screen is a routing gate. */
+const PHQ2_POSITIVE_CUTOFF = getInstrumentsConfig().instruments.phq2!.cutoff;
 
 function fluencyNorm(ageBand: AgeBand | null, eduYears: number | null, count: number) {
   const f = FWT.fluency;
-  const base = ageBand ? f.base_by_age[ageBand] ?? 20 : 20; // unknown/younger -> conservative young reference
+  // unknown/younger age -> the config's young-reference (55-59) mean; no hardcoded clinical value (M17).
+  const youngRef = f.base_by_age["55-59"]!;
+  const base = ageBand ? f.base_by_age[ageBand] ?? youngRef : youngRef;
   const eduAdj =
     eduYears == null
       ? 0
@@ -543,7 +549,7 @@ export function buildIntake(answers: QuestionnaireAnswers, ageBand: AgeBand | nu
     acuteOnset: answers.acuteOnset === true,
     lowLanguageFluency: false,
     sensoryBlock: false,
-    moodScreenPositive: phq2 >= 3,
+    moodScreenPositive: phq2 >= PHQ2_POSITIVE_CUTOFF,
   };
 }
 
@@ -860,7 +866,7 @@ export function scoreQuestionnaire(
   const post = computePostTest(intake, testPositive, fusionOptions);
   const trace = explainScreening(intake, { testPositive, ...fusionOptions });
   const phq2 = (answers.phq2LittleInterest ?? 0) + (answers.phq2Down ?? 0);
-  const moodPositive = phq2 >= 3;
+  const moodPositive = phq2 >= PHQ2_POSITIVE_CUTOFF;
 
   // ---- Rule-based safety on the form responses (deterministic; runs PARALLEL to the score and never
   // changes it). Maps explicit fields -> safety categories; fired flags persist in the result + reach the

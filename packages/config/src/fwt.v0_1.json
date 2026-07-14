@@ -13,6 +13,11 @@
     "intact_at_least": 4,
     "max_false_alarms": 1
   },
+  "validity": {
+    "_note": "Session-validity time thresholds (audit M20 relocation; values unchanged). A free-recall time above `recall_suspicious_ms` (possible unsupervised lookup) or an encode->recall gap below `delay_min_ms` (delayed recall not truly delayed) flags the memory result low-quality -> RETEST recommendation. NEVER changes the score. PLACEHOLDER pending clinical review.",
+    "recall_suspicious_ms": 120000,
+    "delay_min_ms": 60000
+  },
   "clock": {
     "_note": "Placeholder attempt/degeneracy heuristic ONLY (real clock scoring is a deferred vision model). Fewer than `min_points` captured points = not attempted (missing, not a low score). Bounding-box ink coverage below `min_coverage` of the canvas = degenerate. A gap > `hesitation_gap_ms` between consecutive points within one stroke counts as a hesitation. `target_times` [hour, minute] is the time the patient is asked to draw; ONE is chosen per screening (seeded by the token) so the task VARIES across sessions (anti-practice) — classic clock-drawing times that pull for stimulus-bound errors. Captured on the result for the deferred vision-model scorer.",
     "min_points": 12,
