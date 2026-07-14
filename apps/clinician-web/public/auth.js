@@ -97,3 +97,26 @@ export async function authHeaders() {
   const token = await freshAccessToken();
   return token ? { Authorization: `Bearer ${token}` } : null;
 }
+
+// ---- Inactivity auto-logout (audit M4) ----
+// A PHI clinical workstation must auto-lock. Locks the session after `idleMs` of no user activity
+// (default 15 min), warning `warnMs` before (default 60s). Any real interaction resets it. Returns
+// { reset, stop }. HIPAA §164.312(a)(2)(iii) automatic logoff. (Consolidated in M22.)
+export function startIdleLogout(onLock, onWarn, opts = {}) {
+  const idleMs = opts.idleMs ?? 15 * 60 * 1000;
+  const warnMs = opts.warnMs ?? 60 * 1000;
+  const events = ["mousemove", "mousedown", "keydown", "touchstart", "scroll", "click"];
+  let warnTimer = 0;
+  let lockTimer = 0;
+  function clear() { clearTimeout(warnTimer); clearTimeout(lockTimer); }
+  function reset() {
+    clear();
+    if (typeof onWarn === "function") warnTimer = setTimeout(() => onWarn(warnMs), Math.max(0, idleMs - warnMs));
+    lockTimer = setTimeout(() => { stop(); logout(); if (typeof onLock === "function") onLock(); }, idleMs);
+  }
+  const handler = () => reset();
+  function stop() { clear(); for (const e of events) window.removeEventListener(e, handler); }
+  for (const e of events) window.addEventListener(e, handler, { passive: true });
+  reset();
+  return { reset, stop };
+}

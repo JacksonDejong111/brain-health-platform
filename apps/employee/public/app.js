@@ -6,7 +6,7 @@
 // token; in DEV mode (server has no Supabase config) it falls back to the dev shim. All of
 // that lives in auth.js — this file just calls authHeaders() and shows/hides the login.
 
-import { authHeaders, isLive, isLoggedIn, loadConfig, login, logout } from "./auth.js";
+import { authHeaders, isLive, isLoggedIn, loadConfig, login, logout, startIdleLogout } from "./auth.js";
 
 const thread = document.getElementById("thread");
 const form = document.getElementById("composer");
@@ -516,11 +516,20 @@ form.addEventListener("submit", (e) => {
 
 // --- View switching ---------------------------------------------------------
 // Welcome / landing — the first screen, so we never drop the person straight into a chat box.
+// Inactivity auto-logout (audit L8): auto-lock after idle time in case the app runs on a shared device.
+let idleSession = null;
+function stopIdle() { if (idleSession) { idleSession.stop(); idleSession = null; } }
+function startIdle() {
+  if (!isLive()) return; // dev-shim mode has no real session to lock
+  stopIdle();
+  idleSession = startIdleLogout(() => { showLogin(); loginError.textContent = "Signed out due to inactivity."; });
+}
 function showWelcome() {
   loginSection.hidden = true;
   chatSection.hidden = true;
   welcomeSection.hidden = false;
   logoutBtn.hidden = !isLive();
+  startIdle();
 }
 beginBtn.addEventListener("click", () => {
   welcomeSection.hidden = true;
@@ -601,6 +610,7 @@ function collectProfile() {
 }
 
 function showLogin() {
+  stopIdle();
   chatSection.hidden = true;
   welcomeSection.hidden = true;
   logoutBtn.hidden = true;

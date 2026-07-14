@@ -5,7 +5,7 @@
 // Auth: real Supabase login in LIVE mode (Bearer token), dev-shim fallback in DEV mode. The
 // clinician identity (clinician_id) comes from the verified token's claims, not this client.
 
-import { authHeaders, isLive, isLoggedIn, loadConfig, login, logout } from "./auth.js";
+import { authHeaders, isLive, isLoggedIn, loadConfig, login, logout, startIdleLogout } from "./auth.js";
 
 const referralsEl = document.getElementById("referrals");
 const refreshBtn = document.getElementById("refresh");
@@ -148,14 +148,29 @@ referralsEl.addEventListener("click", (e) => {
 });
 
 // --- View switching + auth --------------------------------------------------
+// Inactivity auto-logout (audit M4): this PHI clinical portal must auto-lock after idle time so an
+// unattended workstation can't expose patient tiers/probabilities/safety flags to the next person.
+let idleSession = null;
+function stopIdle() { if (idleSession) { idleSession.stop(); idleSession = null; } }
+function startIdle() {
+  if (!isLive()) return; // dev-shim mode has no real session to lock
+  stopIdle();
+  idleSession = startIdleLogout(() => { // locked -> return to sign-in with an explanation
+    showLogin();
+    loginError.textContent = "Signed out due to inactivity.";
+  });
+}
+
 function showPortal() {
   loginSection.hidden = true;
   portalSection.hidden = false;
   logoutBtn.hidden = !isLive();
+  startIdle();
   void load();
 }
 
 function showLogin() {
+  stopIdle();
   portalSection.hidden = true;
   logoutBtn.hidden = true;
   loginSection.hidden = false;
