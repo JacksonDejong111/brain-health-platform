@@ -38,9 +38,13 @@ services:
         sync: false
       - key: SUPABASE_ANON_KEY
         sync: false
-      # Enables the live conversational chat. Without it, /chat is disabled (everything else works).
-      - key: ANTHROPIC_API_KEY
-        sync: false
+      # Live conversational chat. INTENTIONALLY NOT PROVISIONED here (audit H4): an Anthropic key in a
+      # production PHI env egresses chat health data to a GDPR Art. 9 sub-processor, which
+      # docs/llm-subprocessor.md gates behind a BAA + Zero-Data-Retention + EU routing (release blocker).
+      # To enable /chat in prod, add ANTHROPIC_API_KEY *and* LLM_SUBPROCESSOR_APPROVED=1 — only after the
+      # DPA is in place. The server refuses to boot if the key is set without the attestation.
+      # - key: ANTHROPIC_API_KEY
+      #   sync: false
       # The platform's single fast-track clinician id (the brief's "Delonia"). The employee's
       # "share with my clinician" consent is directed at this id.
       - key: FAST_TRACK_CLINICIAN_ID

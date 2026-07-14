@@ -85,8 +85,14 @@ update auth.users set raw_app_meta_data = raw_app_meta_data
    | `DATABASE_SSL` | `true` |
    | `SUPABASE_URL` | `https://<project-ref>.supabase.co` |
    | `SUPABASE_ANON_KEY` | Supabase → Project Settings → API → anon/public key (public, client-safe) |
-   | `ANTHROPIC_API_KEY` | your `sk-ant-...` key |
+   | `ANTHROPIC_API_KEY` | your `sk-ant-...` key — **only if enabling `/chat` in prod (see note below)** |
+   | `LLM_SUBPROCESSOR_APPROVED` | `1` — **required alongside the key in production** (audit H4) |
    | `FAST_TRACK_CLINICIAN_ID` | `clinician-001` (matches the clinician account above) |
+
+   > **PHI-to-LLM gate (H4):** `/chat` sends chat health data to Anthropic (a GDPR Art. 9 sub-processor).
+   > `docs/llm-subprocessor.md` gates this behind a BAA + Zero-Data-Retention + EU routing (release blocker).
+   > In production the server **refuses to boot** if `ANTHROPIC_API_KEY` is set without `LLM_SUBPROCESSOR_APPROVED=1`.
+   > Leave BOTH unset to run everything except `/chat`; set BOTH only once the DPA is in place.
 
 3. **Migrations + DB setup are a one-time step from your laptop — NOT a Railway pre-deploy command.**
    Run once against the 5432 string:

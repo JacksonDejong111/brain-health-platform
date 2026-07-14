@@ -31,7 +31,20 @@ import { getConfigSignoffStatus, getGovernanceConfig } from "@dp/config";
 import { AnthropicLlmClient, LlmSafetyClassifier, type LlmClient } from "@dp/conversation";
 import type { MonitoringStore, ScreeningStore } from "@dp/contracts";
 
-// Conversational front door is enabled only when an Anthropic API key is configured.
+// Conversational front door. PHI EGRESS GATE (audit H4): /chat sends chat turns (health data, persisted
+// as firewalled chat_transcripts) + the LLM safety classifier to the Anthropic API — a GDPR Art. 9
+// sub-processor flow that docs/llm-subprocessor.md marks a RELEASE BLOCKER (BAA + Zero-Data-Retention +
+// EU routing). So in PRODUCTION we refuse to egress on mere key presence: the operator must ALSO attest
+// LLM_SUBPROCESSOR_APPROVED=1 (recorded in the sub-processor register) once the DPA/ZDR terms are in place.
+// A key set in prod without the attestation throws on boot — the shipped render.yaml can't silently
+// egress PHI to a third party. Outside production the key alone enables it (dev/demo).
+if (process.env.ANTHROPIC_API_KEY && process.env.NODE_ENV === "production" && process.env.LLM_SUBPROCESSOR_APPROVED !== "1") {
+  throw new Error(
+    "ANTHROPIC_API_KEY is set in production but LLM_SUBPROCESSOR_APPROVED is not 1: refusing to egress chat " +
+      "PHI to the Anthropic sub-processor without an attested BAA / Zero-Data-Retention / EU-routing approval " +
+      "(docs/llm-subprocessor.md). Set LLM_SUBPROCESSOR_APPROVED=1 once the DPA is in place, or unset the key.",
+  );
+}
 const llm: LlmClient | undefined = process.env.ANTHROPIC_API_KEY
   ? new AnthropicLlmClient()
   : undefined;
