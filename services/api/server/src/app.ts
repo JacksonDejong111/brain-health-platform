@@ -644,6 +644,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       tenantId: principal.tenantId,
       authUserId: principal.authUserId,
     });
+    await auditStore?.record({ actor: principal.authUserId, action: "phi_write", entity: "screening_results", entityId: record.id, detail: { via: "intake" } });
 
     return reply.code(201).send({
       outcome: "pre_test",
@@ -746,7 +747,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   }
 
   app.post<{ Params: { id: string } }>("/sessions/:id/result", async (request, reply) => {
-    if (!(await authSessionOwner(request, reply, request.params.id))) return reply;
+    const principal = await authSessionOwner(request, reply, request.params.id);
+    if (!principal) return reply;
     const parsed = testResultBodySchema.safeParse(request.body);
     if (!parsed.success) {
       return reply.code(400).send({ error: "invalid_result", issues: parsed.error.issues });
@@ -755,7 +757,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     if (!record) {
       return reply.code(404).send({ error: "session_not_found" });
     }
-    return reply.code(200).send(await finalizeTestResult(record, parsed.data.testPositive, parsed.data.confirmatoryPositive));
+    const out = await finalizeTestResult(record, parsed.data.testPositive, parsed.data.confirmatoryPositive);
+    await auditStore?.record({ actor: principal.authUserId, action: "phi_write", entity: "screening_results", entityId: request.params.id, detail: { via: "result" } });
+    return reply.code(200).send(out);
   });
 
   /**
@@ -781,7 +785,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
    * flaw where a 1-of-3 recall was glossed as fine and the result came back falsely reassuring.
    */
   app.post<{ Params: { id: string } }>("/sessions/:id/cognitive", async (request, reply) => {
-    if (!(await authSessionOwner(request, reply, request.params.id))) return reply;
+    const principal = await authSessionOwner(request, reply, request.params.id);
+    if (!principal) return reply;
     const parsed = cognitiveBodySchema.safeParse(request.body);
     if (!parsed.success) {
       return reply.code(400).send({ error: "invalid_cognitive", issues: parsed.error.issues });
@@ -826,6 +831,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     // Echo the objective scores + the signal trace (the "it tracks your data" view) on EVERY
     // outcome, incl. needs_confirmation where scoredPayload (and its trace) isn't produced.
     const trace = explainScreening(record.intake, { testPositive, confirmatoryPositive, target: record.target });
+    await auditStore?.record({ actor: principal.authUserId, action: "phi_write", entity: "screening_results", entityId: request.params.id, detail: { via: "cognitive" } });
     return reply.code(200).send({ ...payload, recall, serialScore, miniCog, trace });
   });
 
@@ -887,6 +893,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         }
 
         const { sessionId } = await monitoringStore.insertSession(participantId, parsed.data);
+        await auditStore?.record({ actor: principal.authUserId, action: "phi_write", entity: "monitoring_sessions", entityId: participantId, detail: { sessionId, via: "monitoring" } });
 
         // Only valid sessions are worth (re-)evaluating; discarded ones never enter stats (§4).
         if (parsed.data.qualityStatus === "valid") {
