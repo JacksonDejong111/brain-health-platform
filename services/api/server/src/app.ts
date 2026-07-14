@@ -2020,7 +2020,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       const fwt = fwtSpecForToken(row.token);
       const fs = getFormSafetyConfig();
       return reply.code(200).send({
-        patientLabel: row.patientLabel,
+        // patientLabel is deliberately NOT returned to the token holder (audit L11): it's a
+        // clinician-entered identifier, and a leaked capability URL should not disclose who the
+        // screening is for. The patient-facing client never displayed it.
         status: row.status,
         words: fwt.words,
         categories: fwt.categories,

@@ -62,6 +62,12 @@ describe("verifyHs256Jwt — signature, expiry, audience, algorithm", () => {
     expect(verifyHs256Jwt(token, SECRET)).toBeNull();
   });
 
+  it("rejects a token with no exp (audit L6 — never treat as eternal)", () => {
+    const { exp: _drop, ...noExp } = employeeClaims;
+    const token = signHs256(noExp, SECRET); // validly signed, but carries no exp
+    expect(verifyHs256Jwt(token, SECRET)).toBeNull();
+  });
+
   it("rejects an audience mismatch when an audience is required", () => {
     const token = signHs256({ ...employeeClaims, aud: "anon" }, SECRET);
     expect(verifyHs256Jwt(token, SECRET, { audience: "authenticated" })).toBeNull();

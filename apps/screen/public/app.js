@@ -1453,7 +1453,6 @@ async function init() {
       if (s.kind === "group" && Array.isArray(s.items)) s.items = s.items.filter((it) => !it.gated || state.safetyItems[it.gated]);
     }
     STEPS = STEPS.filter((s) => s.kind !== "group" || (Array.isArray(s.items) && s.items.length > 0));
-    state.label = data.patientLabel;
     state.consentCopy = data.consent || null;
     // Resume from any saved progress for this token (survives an in-tab reload/navigation). First purge
     // any OTHER patient's leftover progress from this shared-device session (audit H5).

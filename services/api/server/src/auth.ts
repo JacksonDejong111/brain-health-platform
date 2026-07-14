@@ -81,8 +81,12 @@ const CLOCK_SKEW_S = 60;
 /** Validate exp/nbf and (if required) aud. Returns false on any failure. */
 function claimsValid(payload: Record<string, unknown>, opts: { audience?: string; now?: number }): boolean {
   const now = opts.now ?? Math.floor(Date.now() / 1000);
+  // Require a numeric exp (audit L6): a signed token with no exp would otherwise never expire, so a
+  // one-time leak would be permanent. Real Supabase tokens always issue exp; a token without one is
+  // rejected rather than treated as eternal.
+  if (typeof payload.exp !== "number") return false;
   // Allow the token to live CLOCK_SKEW_S past exp / become valid CLOCK_SKEW_S before nbf.
-  if (typeof payload.exp === "number" && now >= payload.exp + CLOCK_SKEW_S) return false;
+  if (now >= payload.exp + CLOCK_SKEW_S) return false;
   if (typeof payload.nbf === "number" && now < payload.nbf - CLOCK_SKEW_S) return false;
   if (opts.audience !== undefined) {
     const aud = payload.aud;
