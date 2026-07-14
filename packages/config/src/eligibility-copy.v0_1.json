@@ -1,0 +1,13 @@
+{
+  "version": "0.1.0",
+  "status": "draft",
+  "note": "Patient-facing eligibility GATE copy (scoring spec §3), relocated verbatim out of eligibility.ts per CLAUDE.md constraint 9 + audit M19. Safety-adjacent: the acute_onset divert overlaps the safety layer's acute_neuro (whose copy is already in config). PLACEHOLDER wording pending clinical + disclosure-design sign-off — do NOT edit a shipped string in place; bump the version so a person's record reflects what they were actually shown. Keyed locale -> reason. English only for now; the follow-up (audit M19) is to return only the reason code from the engine and resolve the localized copy at the API. Meaning must match intake-questions-and-copy.md; tone may be rephrased conversationally, clinical content may not.",
+  "messages": {
+    "en": {
+      "acute_onset": "A change that comes on quickly is worth getting checked soon, since it can have causes a doctor can treat. Please contact a healthcare provider rather than relying on this check-in.",
+      "low_language_fluency": "This check-in needs to be taken in a language you're fully comfortable with, so the result reflects your thinking and not the language. A localized version is the better fit.",
+      "sensory_block": "Some of these tasks need to be seen or heard clearly to give a fair result. An accessible version (for example, an audio alternative) is the right way to take this.",
+      "age_below_floor": "This check-in is designed for people a bit older, where it can tell you something useful. It isn't the right tool at your age right now — if you're noticing changes, the best step is to mention them to your doctor."
+    }
+  }
+}

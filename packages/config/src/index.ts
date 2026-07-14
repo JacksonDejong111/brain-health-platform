@@ -12,6 +12,7 @@ import rawCognitiveTasksV0_1 from "./cognitive-tasks.v0_1.json" with { type: "js
 import rawInstrumentsV0_1 from "./instruments.v0_1.json" with { type: "json" };
 import rawMonitoringV0_1 from "./monitoring.v0_1.json" with { type: "json" };
 import rawFwtV0_1 from "./fwt.v0_1.json" with { type: "json" };
+import rawEligibilityCopyV0_1 from "./eligibility-copy.v0_1.json" with { type: "json" };
 import type { ScoringConfig } from "./schema.js";
 
 export type { ScoringConfig, Stage1Outcome } from "./schema.js";
@@ -164,6 +165,25 @@ const CONSENT_COPY_CONFIGS: Record<string, ConsentCopyConfig> = {
 export function getConsentCopy(version: string = "0.1.0"): ConsentCopyConfig {
   const config = CONSENT_COPY_CONFIGS[version];
   if (!config) throw new Error(`Unknown consent-copy config version: ${version}`);
+  return config;
+}
+
+/** Patient-facing eligibility-gate copy (spec §3), keyed locale -> reason. PLACEHOLDER pending sign-off. */
+export type EligibilityGateReason = "age_below_floor" | "acute_onset" | "low_language_fluency" | "sensory_block";
+export interface EligibilityCopyConfig {
+  version: string;
+  status: string;
+  note?: string;
+  messages: Record<string, Partial<Record<EligibilityGateReason, string>>>;
+}
+
+const ELIGIBILITY_COPY_CONFIGS: Record<string, EligibilityCopyConfig> = {
+  "0.1.0": rawEligibilityCopyV0_1 as EligibilityCopyConfig,
+};
+
+export function getEligibilityCopy(version: string = "0.1.0"): EligibilityCopyConfig {
+  const config = ELIGIBILITY_COPY_CONFIGS[version];
+  if (!config) throw new Error(`Unknown eligibility-copy config version: ${version}`);
   return config;
 }
 
