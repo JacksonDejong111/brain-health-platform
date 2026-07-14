@@ -65,3 +65,25 @@ jobs:
         run: pip install -e ".[dev,phase0]"
       - name: Tests (pytest)
         run: python -m pytest -q
+
+  security:
+    name: dependency + secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # gitleaks scans the full commit history, not just the tip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      # Hard-gate on CRITICAL advisories only (rare); Dependabot PRs handle the high/moderate flow so CI
+      # doesn't go red on an unfixable transitive high.
+      - name: npm audit (critical)
+        run: npm audit --audit-level=critical
+      # Secret scanning across the whole history. gitleaks-action is free for personal accounts.
+      - name: Secret scan (gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

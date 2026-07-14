@@ -1,0 +1,26 @@
+version: 2
+updates:
+  # Node/npm workspaces (root manages all workspaces via package-lock.json).
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      # Batch low-risk dev/tooling bumps into one PR to cut noise.
+      dev-and-tooling:
+        dependency-type: development
+
+  # The GitHub Actions used by CI (checkout / setup-node / setup-python / gitleaks).
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+
+  # Python analytics service dependencies (declared in pyproject.toml).
+  - package-ecosystem: pip
+    directory: "/services/analytics"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
