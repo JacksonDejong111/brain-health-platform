@@ -93,6 +93,6 @@ jobs:
         run: npm audit --audit-level=critical
       # Secret scanning across the whole history. gitleaks-action is free for personal accounts.
       - name: Secret scan (gitleaks)
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
