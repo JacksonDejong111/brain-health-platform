@@ -89,6 +89,18 @@ describe("Five-Word Test — tolerant (typo-forgiving) recall matching", () => {
     expect(r.memory.totalRecall).toBe(5);
   });
 
+  it("counts a word with two swapped adjacent letters (a transposition — 1 edit under Damerau, not 2)", () => {
+    // Swap the first pair of DISTINCT adjacent letters -> a single transposition (e.g. "chiar" for "chair").
+    const swapAdj = (w: string) => {
+      for (let i = 1; i < w.length; i++) if (w[i] !== w[i - 1]) return w.slice(0, i - 1) + w[i]! + w[i - 1]! + w.slice(i + 1);
+      return w;
+    };
+    const transposed = WORDS.map((w, i) => (i === 0 ? swapAdj(w) : w));
+    expect(transposed[0]).not.toBe(WORDS[0]); // ensure the swap actually changed the word
+    const r = scoreQuestionnaire(worriedWell({ freeRecall: transposed }), "55-59", TOKEN);
+    expect(r.memory.freeRecall).toBe(5); // plain Levenshtein would score this 4 (a swap = 2 edits)
+  });
+
   it("still does NOT count a completely different word", () => {
     const wrong = WORDS.map((w, i) => (i === 0 ? "xyzzyq" : w));
     const r = scoreQuestionnaire(worriedWell({ freeRecall: wrong }), "55-59", TOKEN);

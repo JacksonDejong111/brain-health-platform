@@ -552,21 +552,30 @@ export function clockTimeForToken(token: string): { h: number; m: number } {
 const norm = (s: string): string =>
   s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim();
 
-/** Levenshtein edit distance (small single-word inputs). */
+/** Damerau-Levenshtein (optimal string alignment) edit distance — like Levenshtein, but a swap of two
+ *  ADJACENT characters costs 1 edit, not 2, so a common transposition typo ("chiar" for "chair") is a
+ *  single edit and stays inside the fuzzy tolerance. Small single-word inputs; OSA needs the row from two
+ *  steps back, so three rolling rows. */
 function editDistance(a: string, b: string): number {
   const m = a.length;
   const n = b.length;
   if (!m) return n;
   if (!n) return m;
+  let prevPrev = new Array<number>(n + 1).fill(0);
   let prev = Array.from({ length: n + 1 }, (_, j) => j);
   let cur = new Array<number>(n + 1).fill(0);
   for (let i = 1; i <= m; i++) {
     cur[0] = i;
     for (let j = 1; j <= n; j++) {
       const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      cur[j] = Math.min(cur[j - 1]! + 1, prev[j]! + 1, prev[j - 1]! + cost);
+      let v = Math.min(cur[j - 1]! + 1, prev[j]! + 1, prev[j - 1]! + cost);
+      // Adjacent transposition (OSA): a[i-1]==b[j-2] && a[i-2]==b[j-1] -> a single edit, not two.
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        v = Math.min(v, prevPrev[j - 2]! + 1);
+      }
+      cur[j] = v;
     }
-    [prev, cur] = [cur, prev];
+    [prevPrev, prev, cur] = [prev, cur, prevPrev];
   }
   return prev[n]!;
 }
