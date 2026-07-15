@@ -80,6 +80,11 @@ const CORE: Array<[string, Getter]> = [
   ["fluency_expected_mean", (r) => nested(obj(r, "result"), "fluency").expectedMean],
   ["fluency_z", (r) => nested(obj(r, "result"), "fluency").z],
   ["fluency_band", (r) => nested(obj(r, "result"), "fluency").band],
+  // Naming (confrontation/responsive, anomia) — supplementary, NOT fused (like fluency/executive).
+  ["naming_count", (r) => nested(obj(r, "result"), "naming").count],
+  ["naming_total", (r) => nested(obj(r, "result"), "naming").total],
+  ["naming_z", (r) => nested(obj(r, "result"), "naming").z],
+  ["naming_band", (r) => nested(obj(r, "result"), "naming").band],
   ["mood_phq2", (r) => nested(obj(r, "result"), "mood").phq2],
   ["mood_positive", (r) => bool(nested(obj(r, "result"), "mood").positive)],
 ];

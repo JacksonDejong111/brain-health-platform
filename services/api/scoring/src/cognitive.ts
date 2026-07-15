@@ -66,6 +66,29 @@ export function isAssociativePositive(correct: number, config: CognitiveTasksCon
   return correct <= config.associative_recall.positive_if_pairs_recalled_at_most;
 }
 
+/**
+ * Score confrontation naming POSITIONALLY: item i (a shown object) is named correctly only if the
+ * person's answer for that item matches the target `target[i]`. Exact-after-normalize, like word recall
+ * (a semantic near-miss — "seat" for "chair" — is a naming failure, not credit). NEW domain, motivated by
+ * the NACC UDS4 fit (MINT LR+ ~7.5); content + cutoff are PLACEHOLDERS pending clinical + licensing sign-off,
+ * and it is NOT fused into the tier yet (scaffold only).
+ */
+export function scoreNaming(target: string[], named: string[]): RecallScore {
+  const correct = target.reduce((n, t, i) => n + (norm(named[i] ?? "") === norm(t) ? 1 : 0), 0);
+  return { correct, total: target.length };
+}
+
+/** Is the naming screen positive (anomia)? Positive at or below the configured cutoff. PLACEHOLDER. */
+export function isNamingPositive(correct: number, config: CognitiveTasksConfig = getCognitiveTasksConfig()): boolean {
+  return correct <= config.naming.positive_if_named_at_most;
+}
+
+/** The naming form for a session, chosen by rotating index (parallel forms limit practice effects). */
+export function namingForm(formIndex: number, config: CognitiveTasksConfig = getCognitiveTasksConfig()): string[] {
+  const forms = config.naming.forms;
+  return forms[((formIndex % forms.length) + forms.length) % forms.length]!;
+}
+
 export interface SerialScore {
   correct: number;
   total: number;

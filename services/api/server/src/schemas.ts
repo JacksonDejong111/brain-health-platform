@@ -180,6 +180,8 @@ export const screeningAnswersBodySchema = z.object({
     .strip()
     .optional(),
   fluencyAnimals: z.array(z.string().max(50)).max(200).optional(),
+  // Naming: one answer per shown item (positional). Capped like the other verbal tasks.
+  naming: z.array(z.string().max(60)).max(40).optional(),
   freeRecallElapsedMs: z.number().nonnegative().max(3_600_000).optional(),
   delayMs: z.number().nonnegative().max(3_600_000).optional(),
   // Response latencies per recall/recognition task (Priority 3): time-on-task + time-to-first-response.

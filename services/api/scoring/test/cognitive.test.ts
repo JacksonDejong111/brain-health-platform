@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   associativeForm,
   isAssociativePositive,
+  isNamingPositive,
   isRecallPositive,
+  namingForm,
   recallForm,
   scoreAssociativeRecall,
+  scoreNaming,
   scoreWordRecall,
 } from "../src/index.js";
 
@@ -79,5 +82,22 @@ describe("recallForm — rotating parallel forms", () => {
     expect(recallForm(0)).toEqual(f0);
     // wraps (index beyond the form count maps back round) — 6 Mini-Cog word lists
     expect(recallForm(0)).toEqual(recallForm(0 + 6));
+  });
+});
+
+describe("scoreNaming — positional confrontation naming (scaffold; NOT fused into the tier)", () => {
+  const target = ["apple", "chair", "elephant", "hammer"];
+
+  it("scores each item positionally, exact-after-normalize (a near-miss is wrong)", () => {
+    expect(scoreNaming(target, ["Apple", "chair", "elephant", "hammer"])).toEqual({ correct: 4, total: 4 });
+    // "seat" for "chair" is a naming failure, not credit; a missing answer counts as wrong.
+    expect(scoreNaming(target, ["apple", "seat", "elephant"])).toEqual({ correct: 2, total: 4 });
+  });
+
+  it("is positive (anomia) at or below the placeholder cutoff, and rotates forms", () => {
+    expect(isNamingPositive(5)).toBe(true); // cutoff placeholder is 5-of-8
+    expect(isNamingPositive(6)).toBe(false);
+    expect(namingForm(0)).toEqual(namingForm(2)); // 2 forms -> wraps
+    expect(namingForm(0)).not.toEqual(namingForm(1));
   });
 });

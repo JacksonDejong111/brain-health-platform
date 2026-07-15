@@ -47,7 +47,7 @@ import type {
 } from "@dp/contracts";
 import type { SpeechAnalyticsClient } from "./speech-client.js";
 import { type DbClient, type JobQueue, type PgClinicRepo, type PgDataSubjectRepo, type TxClient, withPrincipal } from "@dp/db";
-import { buildIntake, clockTimeForToken, fwtSpecForToken, speedSpecForToken, trailSpecForToken, scoreQuestionnaire, type QuestionnaireAnswers, type QuestionnaireResult } from "./clinic-scoring.js";
+import { buildIntake, clockTimeForToken, fwtSpecForToken, namingSpecForToken, speedSpecForToken, trailSpecForToken, scoreQuestionnaire, type QuestionnaireAnswers, type QuestionnaireResult } from "./clinic-scoring.js";
 import { computeCalibrationStatus } from "./calibration-status.js";
 import { audioStoreConfigured, uploadScreeningAudio } from "./audio-store.js";
 import {
@@ -2036,6 +2036,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         trail: trailSpecForToken(row.token),
         // Clock-drawing target time (varies per screening; the ENGINE re-derives the same value at scoring).
         clock: clockTimeForToken(row.token),
+        // Naming (confrontation/responsive, anomia): per-language ordered prompts (answers stripped). Empty
+        // for languages not yet localized -> the client skips the step. Supplementary, NOT fused.
+        naming: namingSpecForToken(row.token),
         // Which rule-based safety items the form may render live (self-harm gated off until sign-off).
         safetyItems: { acuteOnset: fs.acute_onset_item_enabled, driving: fs.driving_item_enabled, selfHarm: fs.self_harm_item_enabled },
         // GDPR consent copy the patient must accept before the questionnaire (versioned; clinic = controller).

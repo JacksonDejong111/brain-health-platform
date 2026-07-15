@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { fwtSpecForToken, speedSpecForToken, trailSpecForToken, scoreQuestionnaire, type QuestionnaireAnswers } from "../src/clinic-scoring.js";
+import { fwtSpecForToken, namingSpecForToken, speedSpecForToken, trailSpecForToken, scoreQuestionnaire, type QuestionnaireAnswers } from "../src/clinic-scoring.js";
+import { getFwtConfig } from "@dp/config";
 
 // Rule-out decision-support signals (A–C). These are supplementary and never change the tier.
 const TOKEN = "tok-scoring-test";
@@ -371,5 +372,48 @@ describe("Trail Making Test (executive / set-shifting) — engine-scored, SUPPLE
 
   it("omits the executive domain entirely when not administered", () => {
     expect(scoreQuestionnaire(worriedWell(), "65-69", TOKEN).domains.executive).toBeNull();
+  });
+});
+
+// Naming (confrontation/responsive, anomia) — SUPPLEMENTARY, not fused (like fluency). Reconstruct the
+// token-seeded item ORDER from public APIs (the spec's ordered prompts + the config prompt->answer map)
+// so we can build correct vs incorrect positional answers without the client ever seeing the target.
+const NAMING_PROMPTS = namingSpecForToken(TOKEN).items.en; // ordered {prompt, image?}, answers stripped
+const NAMING_ANSWER_BY_PROMPT = new Map(getFwtConfig().naming.items.en.map((it) => [it.prompt, it.answer]));
+const NAMING_ANSWERS = NAMING_PROMPTS.map((p) => NAMING_ANSWER_BY_PROMPT.get(p.prompt)!);
+
+describe("clinic naming domain (supplementary, NOT fused)", () => {
+  it("never sends the target answer to the client, and scores the same order server-side", () => {
+    expect(NAMING_PROMPTS.length).toBe(getFwtConfig().naming.items.en.length);
+    for (const p of NAMING_PROMPTS) expect(p).not.toHaveProperty("answer");
+    expect(NAMING_ANSWERS.every((a) => typeof a === "string" && a.length > 0)).toBe(true);
+  });
+
+  it("scores correctly named items positionally (fuzzy-tolerant), with age/education norms", () => {
+    const allRight = scoreQuestionnaire(impairedRecall({ naming: NAMING_ANSWERS }), "70-74", TOKEN);
+    expect(allRight.naming).toMatchObject({ count: NAMING_ANSWERS.length, total: NAMING_ANSWERS.length, band: "within" });
+
+    const allWrong = scoreQuestionnaire(impairedRecall({ naming: NAMING_ANSWERS.map(() => "zzzzz") }), "70-74", TOKEN);
+    expect(allWrong.naming!.count).toBe(0);
+    expect(allWrong.naming!.band).toBe("below"); // 0 named -> well below the norm
+    // A one-letter typo still counts (fuzzy match), so a misspelling isn't a false anomia.
+    const typo = scoreQuestionnaire(impairedRecall({ naming: NAMING_ANSWERS.map((a) => a + "e") }), "70-74", TOKEN);
+    expect(typo.naming!.count).toBeGreaterThan(0);
+  });
+
+  it("is NULL when not administered or the language isn't localized", () => {
+    expect(scoreQuestionnaire(impairedRecall(), "70-74", TOKEN).naming).toBeNull(); // not administered
+    // es has no localized items -> naming skipped even if answers are sent.
+    expect(scoreQuestionnaire(impairedRecall({ lang: "es", naming: ["x"] }), "70-74", TOKEN).naming).toBeNull();
+  });
+
+  it("does NOT move the tier (not fused): postTestProb/zone identical with or without naming, right or wrong", () => {
+    const base = scoreQuestionnaire(impairedRecall(), "70-74", TOKEN);
+    const withWrong = scoreQuestionnaire(impairedRecall({ naming: NAMING_ANSWERS.map(() => "zzzzz") }), "70-74", TOKEN);
+    const withRight = scoreQuestionnaire(impairedRecall({ naming: NAMING_ANSWERS }), "70-74", TOKEN);
+    expect(withWrong.postTestProb).toBe(base.postTestProb);
+    expect(withRight.postTestProb).toBe(base.postTestProb);
+    expect(withWrong.zone).toBe(base.zone);
+    expect(withWrong.fusionSignals).toEqual(base.fusionSignals); // naming never enters the fusion
   });
 });

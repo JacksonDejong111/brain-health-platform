@@ -346,6 +346,7 @@ export interface CognitiveTasksConfig {
   note?: string;
   word_recall: { forms: string[][]; positive_if_recalled_at_most: number; _note?: string };
   associative_recall: { forms: string[][][]; positive_if_pairs_recalled_at_most: number; _note?: string };
+  naming: { forms: string[][]; positive_if_named_at_most: number; _note?: string };
   mini_cog: { positive_if_total_at_most: number; clock_normal_if_serial_correct_at_least: number; _note?: string };
   serial: { type: string; start: number; step: number; n_steps: number; time_limit_seconds: number; _note?: string };
 }
@@ -437,6 +438,13 @@ export interface FwtWordForm {
   fr: string[];
   de: string[];
 }
+/** One naming item: the target `answer`, a `prompt` (description shown until a validated line drawing is
+ *  added), and an optional `image` (a data-URI/asset path that makes it true visual confrontation naming). */
+export interface FwtNamingItem {
+  answer: string;
+  prompt: string;
+  image?: string;
+}
 export interface FwtConfig {
   version: string;
   status: string;
@@ -489,6 +497,20 @@ export interface FwtConfig {
     education_adj_clamp_min: number;
     education_adj_clamp_max: number;
     expected_b_seconds_by_age: Record<string, number>;
+    _note?: string;
+  };
+  /** Confrontation/responsive NAMING (anomia) — supplementary, NOT fused. Normed like fluency; items are
+   *  per-language (es/fr/de may be empty pending localization, in which case naming is skipped for them). */
+  naming: {
+    sd: number;
+    reference_education_years: number;
+    education_adj_per_year: number;
+    education_adj_clamp_min: number;
+    education_adj_clamp_max: number;
+    band_within_z_at_least: number;
+    band_borderline_z_at_least: number;
+    base_by_age: Record<string, number>;
+    items: { en: FwtNamingItem[]; es: FwtNamingItem[]; fr: FwtNamingItem[]; de: FwtNamingItem[] };
     _note?: string;
   };
   categories: FwtWordForm & { _note?: string };

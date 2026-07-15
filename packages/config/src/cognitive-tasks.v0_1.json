@@ -29,6 +29,14 @@
     ],
     "positive_if_pairs_recalled_at_most": 1
   },
+  "naming": {
+    "_note": "Confrontation naming / anomia — a NEW domain motivated by the NACC UDS4 calibration (MINT scored LR+ ~7.5, the strongest specific signal we don't yet collect; see data/nacc-calibration.json). PLACEHOLDER open picturable-noun stimuli graded easy->hard; these are NOT the MINT or Boston Naming Test items (both copyrighted). Real use requires VALIDATED line-drawing stimuli + clinician + LICENSING sign-off, and it is NOT fused into the tier until calibrated. Live flow: the client shows each object's picture; the patient names it; the ENGINE scores the response positionally against the target (Brief constraint 4 — never the LLM). Cutoff is a PLACEHOLDER pending clinical review.",
+    "forms": [
+      ["apple", "chair", "elephant", "hammer", "anchor", "cactus", "harmonica", "stethoscope"],
+      ["banana", "table", "giraffe", "wrench", "compass", "pyramid", "accordion", "thermometer"]
+    ],
+    "positive_if_named_at_most": 5
+  },
   "serial": {
     "type": "serial_sevens",
     "start": 100,

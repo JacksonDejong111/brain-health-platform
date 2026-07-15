@@ -99,6 +99,12 @@ export interface QuestionnaireAnswers {
   };
   /** CATEGORY FLUENCY: the animal names the patient produced within the time limit. */
   fluencyAnimals?: string[];
+  /**
+   * NAMING (confrontation / responsive — word-finding / anomia). One answer per shown item, in the SAME
+   * order the client received them from `namingSpecForToken` (the order is token-seeded, so the engine
+   * re-derives it and scores positionally — the client is never told the target). Voice- or text-answered.
+   */
+  naming?: string[];
   /** Time (ms) the patient spent on the delayed FREE recall step — an unusually long time can indicate
    *  looking the words up (unsupervised setting), so it flags session validity, not a low score. */
   freeRecallElapsedMs?: number;
@@ -139,6 +145,19 @@ export interface QuestionnaireResult {
   /** Category fluency vs an age/education-adjusted normative reference (supplementary). Null if not run. */
   fluency: {
     count: number;
+    expectedMean: number;
+    sd: number;
+    z: number;
+    band: "within" | "borderline" | "below";
+  } | null;
+  /**
+   * Confrontation/responsive NAMING (anomia) vs age/education norms (supplementary; NOT fused into the tier,
+   * like fluency). `count` correctly named of `total` shown. Null if not run / language not localized. NACC
+   * flagged naming as high-value (MINT LR+ ~7.5); content + norms are PLACEHOLDERS pending our own norming.
+   */
+  naming: {
+    count: number;
+    total: number;
     expectedMean: number;
     sd: number;
     z: number;
@@ -327,6 +346,24 @@ function fluencyNorm(ageBand: AgeBand | null, eduYears: number | null, count: nu
   return { count, expectedMean, sd: f.sd, z, band };
 }
 
+/** Naming score vs age/education-adjusted norms — same normative structure as fluency (base_by_age +
+ *  clamped education adjustment → expectedMean/z/band). `total` is how many items were shown. PLACEHOLDER
+ *  norms pending our own norming study. */
+function namingNorm(ageBand: AgeBand | null, eduYears: number | null, count: number, total: number) {
+  const f = FWT.naming;
+  const youngRef = f.base_by_age["55-59"]!;
+  const base = ageBand ? f.base_by_age[ageBand] ?? youngRef : youngRef;
+  const eduAdj =
+    eduYears == null
+      ? 0
+      : Math.max(f.education_adj_clamp_min, Math.min(f.education_adj_clamp_max, (eduYears - f.reference_education_years) * f.education_adj_per_year));
+  const expectedMean = Math.round((base + eduAdj) * 10) / 10;
+  const z = Math.round(((count - expectedMean) / f.sd) * 10) / 10;
+  const band: "within" | "borderline" | "below" =
+    z >= f.band_within_z_at_least ? "within" : z >= f.band_borderline_z_at_least ? "borderline" : "below";
+  return { count, total, expectedMean, sd: f.sd, z, band };
+}
+
 type WordForm = { en: string[]; es: string[]; fr: string[]; de: string[] };
 const LANG_KEYS = ["en", "es", "fr", "de"] as const;
 type LangKey = (typeof LANG_KEYS)[number];
@@ -399,6 +436,28 @@ export function fwtSpecForToken(
     de: seededShuffle([...words.de, ...distractors.de], seed),
   };
   return { words, categories: FWT_CATEGORIES, recognitionOptions };
+}
+
+type NamingItem = { answer: string; prompt: string; image?: string };
+/**
+ * Ordered naming items for a screening + language — a token-seeded shuffle (anti-practice), stable across
+ * GET and scoring. INTERNAL: includes the target `answer` (used only server-side to score). Empty array
+ * when the language has no localized items yet (naming is then simply skipped for that language).
+ */
+function namingItemsFor(token: string, lang: LangKey): NamingItem[] {
+  const items = FWT.naming.items[lang] ?? [];
+  if (items.length === 0) return [];
+  return seededShuffle(items, (seedFor(token) ^ 0x5bd1e995) >>> 0); // distinct seed offset from the other tasks
+}
+
+/**
+ * The client-facing naming spec: per-language ordered prompts (+ optional image), with the target ANSWER
+ * STRIPPED (the client must never receive it). The engine re-derives the same order to score positionally.
+ */
+export function namingSpecForToken(token: string): { items: Record<LangKey, Array<{ prompt: string; image?: string }>> } {
+  const strip = (l: LangKey) =>
+    namingItemsFor(token, l).map((it) => ({ prompt: it.prompt, ...(it.image ? { image: it.image } : {}) }));
+  return { items: { en: strip("en"), es: strip("es"), fr: strip("fr"), de: strip("de") } };
 }
 
 /**
@@ -857,6 +916,22 @@ export function scoreQuestionnaire(
     fluency = fluencyNorm(ageBand, eduYears, unique.size);
   }
 
+  // ---- Confrontation/responsive naming vs norms (supplementary; NOT fused, like fluency). The engine
+  // re-derives the token-seeded item order and matches each positional answer to its target (fuzzy). ----
+  let naming: QuestionnaireResult["naming"] = null;
+  if (Array.isArray(answers.naming)) {
+    const items = namingItemsFor(token, lang);
+    if (items.length > 0) {
+      const given = arr(answers.naming).map(norm);
+      let correct = 0;
+      for (let i = 0; i < items.length; i++) {
+        const a = given[i];
+        if (a && a.length > 0 && fuzzyMatch(a, norm(items[i]!.answer))) correct++;
+      }
+      naming = namingNorm(ageBand, eduYears, correct, items.length);
+    }
+  }
+
   const fusionOptions = {
     ...(fusionPattern ? { memoryPattern: fusionPattern } : {}),
     ...(clockOutcome ? { clock: clockOutcome } : {}),
@@ -932,6 +1007,7 @@ export function scoreQuestionnaire(
     testPositive,
     memory: { encoding, freeRecall, totalRecall, cuedRecovery, cueingBenefit, cueingIndex, intrusions, recognitionMinusRecall, max: target.length, pattern },
     fluency,
+    naming,
     mood: { phq2, positive: moodPositive },
     safety,
     moodLikelyExplanation,

@@ -46,6 +46,7 @@ const state = {
   wordsByLang: {},
   catsByLang: {},
   recognitionByLang: {}, // targets + distractors, shuffled per language (memory recognition trial)
+  namingByLang: {}, // { en:[{prompt,image?}], ... } — confrontation/responsive naming prompts (answers stripped server-side)
   speedSpec: null, // { symbols, key, timeLimitSeconds } — SDMT-style processing-speed task
   trailSpec: null, // { width, height, a:{targets,order}, b:{targets,order} } — Trail Making Test layout
   clockSpec: null, // { h, m } — clock-drawing target time (varies per screening)
@@ -134,6 +135,9 @@ let STEPS = [
   { kind: "speed", titleKey: "speedTitle", stage: 2 },
   { kind: "trail", titleKey: "trailTitle", stage: 2 },
   { kind: "clock", titleKey: "clockTitle", stage: 2 },
+  // Naming (confrontation/responsive, anomia) — supplementary, NOT fused. Removed at init when the active
+  // language has no localized items (scaffold ships English only).
+  { kind: "naming", titleKey: "namingTitle", helpKey: "namingHelp", stage: 2 },
 ];
 // Index of the first stage-2 step (recomputed against the gated-filtered STEPS). Steps before it are the
 // stage-1 core; the step just before it is where we score stage 1 and decide whether to continue.
@@ -216,7 +220,7 @@ function nextLabel(step) {
 // the encoded words, or re-enter/redo a timed task. So Back is blocked on a task step (can't leave one
 // backward) and when the previous step is a task (can't step back INTO one — e.g. across the encode->delay
 // boundary). The plain questionnaire questions before/after remain freely correctable.
-const TASK_KINDS = new Set(["fwtEncode", "fwtImmediate", "fwtFree", "fwtCued", "fwtRecognition", "fluency", "speed", "trail", "clock"]);
+const TASK_KINDS = new Set(["fwtEncode", "fwtImmediate", "fwtFree", "fwtCued", "fwtRecognition", "fluency", "speed", "trail", "clock", "naming"]);
 function canGoBack() {
   if (state.i <= 0) return false;
   if (TASK_KINDS.has(STEPS[state.i].kind)) return false;
@@ -343,6 +347,10 @@ function render() {
   }
   if (step.kind === "trail") {
     renderTrail(body);
+    return;
+  }
+  if (step.kind === "naming") {
+    renderNaming(body);
     return;
   }
   if (step.kind === "fwtFree") {
@@ -741,7 +749,7 @@ const canRecordAudio = () =>
 let audioRec = null, audioStream = null, audioChunks = [], audioTask = null, audioWanted = false;
 // Record-and-transcribe fallback state (the "record" voice mode for Edge/Firefox).
 let rtRec = null, rtStream = null, rtChunks = [], rtState = "idle", recordUnavailable = false;
-const TASK_AUDIO_LABEL = { fwtFree: "free_recall", fwtCued: "cued_recall", fwtImmediate: "immediate_recall", fluency: "fluency" };
+const TASK_AUDIO_LABEL = { fwtFree: "free_recall", fwtCued: "cued_recall", fwtImmediate: "immediate_recall", fluency: "fluency", naming: "naming" };
 const currentTaskLabel = () => TASK_AUDIO_LABEL[(STEPS[state.i] && STEPS[state.i].kind) || ""] || null;
 function releaseAudio() {
   if (audioStream) { try { audioStream.getTracks().forEach((tr) => tr.stop()); } catch { /* ignore */ } audioStream = null; }
@@ -1005,6 +1013,38 @@ function parseFluency(text) {
     }
   }
   return out;
+}
+
+// ---- Confrontation / responsive naming (anomia). One text box per shown prompt; answers are POSITIONAL
+// (the engine re-derives the same token-seeded order and scores server-side — the client never gets the
+// target word). Voice works automatically: the mic dictates into whichever box has the cursor. Not timed;
+// not fused into the tier. Removed at init for languages without localized items. ----
+function renderNaming(body) {
+  const items = (state.namingByLang && state.namingByLang[getLang()]) || [];
+  if (items.length === 0) {
+    // Language not localized yet — a graceful skip (Continue proceeds; nothing is scored).
+    body.innerHTML = head({ titleKey: "namingTitle" }) + `<p class="lead">${esc(t("namingUnavailable"))}</p>`;
+    return;
+  }
+  // Positional answer array, sized to the items and preserving any resumed values.
+  const prev = Array.isArray(state.answers.naming) ? state.answers.naming : [];
+  state.answers.naming = items.map((_, i) => prev[i] || "");
+  const rows = items
+    .map(
+      (it, i) => `<div class="namingItem">
+        ${it.image ? `<img class="namingImg" src="${esc(it.image)}" alt="" />` : ""}
+        <label class="namingPrompt" for="naming_${i}">${i + 1}. ${esc(it.prompt)}</label>
+        <input id="naming_${i}" class="bigInput" type="text" autocomplete="off" autocorrect="off" spellcheck="false" value="${esc(state.answers.naming[i] || "")}" aria-label="${esc(t("namingItemLabel", { n: i + 1 }))}" />
+      </div>`,
+    )
+    .join("");
+  body.innerHTML =
+    head({ titleKey: "namingTitle", helpKey: "namingHelp" }) +
+    `<p class="lead">${esc(t("namingLead"))}</p>${voicePromptHtml()}<div class="namingList">${rows}</div>`;
+  for (let i = 0; i < items.length; i++) {
+    const inp = $(`naming_${i}`);
+    if (inp) inp.addEventListener("input", () => { state.answers.naming[i] = inp.value.trim(); });
+  }
 }
 
 // ---- Timed processing-speed task (SDMT-style symbol matching) ----
@@ -1445,9 +1485,13 @@ async function init() {
     state.speedSpec = data.speed && typeof data.speed === "object" ? data.speed : null;
     state.trailSpec = data.trail && typeof data.trail === "object" ? data.trail : null;
     state.clockSpec = data.clock && typeof data.clock === "object" ? data.clock : null;
+    state.namingByLang = data.naming && typeof data.naming === "object" && data.naming.items ? data.naming.items : {};
     // Which rule-based safety items to render (self-harm off until sign-off); drop the gated-off steps.
     state.safetyItems = data.safetyItems && typeof data.safetyItems === "object" ? data.safetyItems : { acuteOnset: true, driving: true, selfHarm: false };
     STEPS = STEPS.filter((s) => !s.gated || state.safetyItems[s.gated]);
+    // Naming ships English-only in the scaffold — drop the step when the active language has no localized items.
+    const namingItems = state.namingByLang[getLang()];
+    if (!Array.isArray(namingItems) || namingItems.length === 0) STEPS = STEPS.filter((s) => s.kind !== "naming");
     // Same gating for items INSIDE a grouped screen (e.g. the safety group); drop a group that empties.
     for (const s of STEPS) {
       if (s.kind === "group" && Array.isArray(s.items)) s.items = s.items.filter((it) => !it.gated || state.safetyItems[it.gated]);

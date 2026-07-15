@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { createPgliteClient, migrate, PgCalibrationRepo, PgClinicRepo, PgScreeningStore, type DbClient } from "@dp/db";
 import { buildApp } from "../src/index.js";
 import { refreshProspectiveCalibration } from "../src/calibration-refresh.js";
+import { getFwtConfig } from "@dp/config";
 
 /**
  * Clinical product flow: a clinician registers a patient and gets a token link; the patient
@@ -52,6 +53,14 @@ describe("clinical product — register patient, screen by link, review analysis
       // Five-Word Test: each word has a matching category cue.
       expect(categories[lang].length).toBe(5);
     }
+    // Naming spec: per-language ordered prompts, with the target ANSWER stripped (client never sees it).
+    const namingSpec = load.json().naming;
+    expect(Array.isArray(namingSpec.items.en)).toBe(true);
+    expect(namingSpec.items.en.length).toBeGreaterThan(0);
+    expect(namingSpec.items.en[0]).not.toHaveProperty("answer");
+    // Reconstruct correct positional answers from config (prompt -> answer), in the spec's shown order.
+    const answerByPrompt = new Map(getFwtConfig().naming.items.en.map((it) => [it.prompt, it.answer]));
+    const namingAnswers = namingSpec.items.en.map((x: { prompt: string }) => answerByPrompt.get(x.prompt));
 
     // 3. Patient submits the Five-Word Test on a high-risk profile: encoding fine (all 5 immediate),
     //    delayed free recall blank, the category cue recovers only 2 -> storage pattern, positive.
@@ -72,6 +81,7 @@ describe("clinical product — register patient, screen by link, review analysis
         freeRecall: ["", "", "", "", ""],
         delayedCued: [words.en[0], words.en[1], "", "", ""],
         fluencyAnimals: ["dog", "cat", "horse", "cow"],
+        naming: namingAnswers,
         consent: { accepted: true },
         lang: "en",
       },
@@ -100,6 +110,9 @@ describe("clinical product — register patient, screen by link, review analysis
     expect(result.fluency).toMatchObject({ count: 4, band: "below" });
     expect(typeof result.fluency.expectedMean).toBe("number");
     expect(typeof result.fluency.z).toBe("number");
+    // Naming: all items answered correctly (engine re-derived the same order) -> full count, within norms.
+    // Supplementary + NOT fused (already asserted testPositive/tier come from the memory result above).
+    expect(result.naming).toMatchObject({ count: namingAnswers.length, total: namingAnswers.length, band: "within" });
     expect(result.trace).toBeTruthy();
     expect(result.trace.postTestPercent).toBeGreaterThan(0);
 

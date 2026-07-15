@@ -93,6 +93,44 @@
       "85+": 56
     }
   },
+  "naming": {
+    "_note": "Confrontation / responsive NAMING (word-finding, anomia) — a NEW domain the NACC UDS4 fit flagged as high-value (MINT scored LR+ ~7.5; see data/nacc-calibration.json). We do NOT license MINT/BNT (copyrighted), so this ships OPEN placeholder items + OUR-OWN placeholder norms (base_by_age etc.), to be replaced by a real norming study through the calibration loop. IMAGE-READY: each item has an optional `image` — dropping a validated line drawing in makes it true VISUAL confrontation naming; until then it ships as naming-to-DESCRIPTION (a short definitional prompt), voice- or text-answered, scored deterministically by the ENGINE against the target (Brief constraint 4, never the LLM). Items are shown in a per-screening seeded order and answered positionally; the client is NEVER sent the target answer. SUPPLEMENTARY — NOT fused into the tier (like fluency/Trail-B) until calibrated + signed off. Normed by age/education like fluency. es/fr/de are EMPTY pending localization (naming is highly language/culture-sensitive) — naming is simply skipped for those languages until localized. ALL content + norms + cutoffs PLACEHOLDER pending clinician + localization + norming sign-off.",
+    "sd": 2,
+    "reference_education_years": 12,
+    "education_adj_per_year": 0.12,
+    "education_adj_clamp_min": -1.2,
+    "education_adj_clamp_max": 1.6,
+    "band_within_z_at_least": -1,
+    "band_borderline_z_at_least": -1.5,
+    "base_by_age": {
+      "55-59": 11,
+      "60-64": 11,
+      "65-69": 10.5,
+      "70-74": 10,
+      "75-79": 9.5,
+      "80-84": 9,
+      "85+": 8
+    },
+    "items": {
+      "en": [
+        { "answer": "anchor", "prompt": "the heavy hooked weight a ship lowers to hold its position", "image": "" },
+        { "answer": "ladder", "prompt": "the set of rungs you climb to reach a high place", "image": "" },
+        { "answer": "globe", "prompt": "a round model of the Earth that you can spin", "image": "" },
+        { "answer": "funnel", "prompt": "the cone-shaped tool for pouring a liquid into a small opening", "image": "" },
+        { "answer": "compass", "prompt": "the instrument with a needle that always points north", "image": "" },
+        { "answer": "hinge", "prompt": "the metal joint that a door swings on", "image": "" },
+        { "answer": "thermometer", "prompt": "the instrument that measures temperature", "image": "" },
+        { "answer": "stethoscope", "prompt": "the instrument a doctor uses to listen to your heartbeat", "image": "" },
+        { "answer": "tweezers", "prompt": "the small pincers used to pull out a splinter", "image": "" },
+        { "answer": "accordion", "prompt": "a musical instrument played by squeezing and pulling its folded sides", "image": "" },
+        { "answer": "harmonica", "prompt": "a small instrument played by blowing and drawing air through a row of holes", "image": "" },
+        { "answer": "sundial", "prompt": "an old device that tells the time from the shadow the sun casts", "image": "" }
+      ],
+      "es": [],
+      "fr": [],
+      "de": []
+    }
+  },
   "categories": {
     "_note": "The five FWT semantic categories (parallel across languages). words[i] belongs to categories[i]; the cue shown for delayed cued recall is the category label. PLACEHOLDER content pending clinician + localization review.",
     "en": ["an animal", "a vehicle", "a fruit", "a tool", "a building"],
