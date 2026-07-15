@@ -1,0 +1,10 @@
+{
+  "version": "0.1.0",
+  "status": "placeholder",
+  "_note": "Prognostic MONITORING-RISK stratifier — the universal/longitudinal layer (Brief constraints 7-8: within-person, monitor the worried-well safely), NOT the cross-sectional screening tier. It answers 'among people who look normal NOW, how closely should we monitor?' and returns a RELATIVE stratum (low / typical / elevated), NEVER an absolute probability. CLINICIAN-ONLY: it rides in the firewalled screening result (the patient never sees the result) and drives ONLY the re-screen CADENCE. Motivated + validated by the NACC longitudinal conversion analysis (a baseline screen stratifies future conversion ~6x, held-out AUC 0.72; docs/nacc-mapping.md §9): the DIRECTION (all baseline domains + age contribute, age strongest) informs these placeholder WEIGHTS, but the exact weights/thresholds/cadence are SHADOW pending clinical sign-off + calibration on our OWN population's outcomes (NACC's enriched cohort does not transport its absolute rates). Applies ONLY to rule-out screens. Do NOT surface an absolute risk % to anyone; the fairness/subgroup check gates any patient-facing use.",
+  "weights": { "age": 1.5, "executive": 1.1, "memory": 1.0, "fluency": 0.9, "speed": 0.9 },
+  "age_risk_by_band": { "55-59": -1.0, "60-64": -0.5, "65-69": 0.0, "70-74": 0.5, "75-79": 1.0, "80-84": 1.5, "85+": 2.0 },
+  "memory": { "ref_mean": 4.5, "sd": 1.0 },
+  "strata": { "typical_at": 0.4, "elevated_at": 1.0 },
+  "cadence_factor": { "low": 1.25, "typical": 1.0, "elevated": 0.6 }
+}

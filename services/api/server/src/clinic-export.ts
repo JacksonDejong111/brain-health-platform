@@ -85,6 +85,8 @@ const CORE: Array<[string, Getter]> = [
   ["naming_total", (r) => nested(obj(r, "result"), "naming").total],
   ["naming_z", (r) => nested(obj(r, "result"), "naming").z],
   ["naming_band", (r) => nested(obj(r, "result"), "naming").band],
+  // Prognostic monitoring-risk stratum (clinician-only; drives re-screen cadence; rule-out screens only).
+  ["monitoring_risk", (r) => nested(obj(r, "result"), "monitoringRisk").stratum],
   ["mood_phq2", (r) => nested(obj(r, "result"), "mood").phq2],
   ["mood_positive", (r) => bool(nested(obj(r, "result"), "mood").positive)],
 ];

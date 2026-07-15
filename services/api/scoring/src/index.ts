@@ -49,6 +49,12 @@ export {
   type FitOptions,
 } from "./calibration.js";
 export {
+  computePrognosis,
+  type PrognosisInputs,
+  type Prognosis,
+  type PrognosisStratum,
+} from "./prognosis.js";
+export {
   explainScreening,
   explainMultiplier,
   type ScreeningTrace,

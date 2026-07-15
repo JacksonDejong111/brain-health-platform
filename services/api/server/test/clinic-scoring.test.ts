@@ -418,3 +418,21 @@ describe("clinic naming domain (supplementary, NOT fused)", () => {
     expect(withWrong.fusionSignals).toEqual(base.fusionSignals); // naming never enters the fusion
   });
 });
+
+describe("prognostic monitoring risk (clinician-only, rule-out only, drives cadence — not the tier)", () => {
+  it("attaches a RELATIVE stratum for a rule-out screen; uses only the administered domains + age", () => {
+    const r = scoreQuestionnaire(worriedWell(), "65-69", TOKEN);
+    expect(r.zone).toBe("rule_out");
+    expect(r.monitoringRisk).not.toBeNull();
+    expect(["low", "typical", "elevated"]).toContain(r.monitoringRisk!.stratum);
+    // worriedWell has no stage-2 speed/trail -> those domains are omitted (never imputed); age + memory + fluency remain.
+    expect(r.monitoringRisk!.componentsUsed).toEqual(["age", "memory", "fluency"]);
+    expect(r.monitoringRisk).not.toHaveProperty("probability"); // relative stratum, never an absolute risk %
+  });
+
+  it("is NULL when the screen does not rule out (monitoring risk is only for people who look normal now)", () => {
+    const r = scoreQuestionnaire(impairedRecall(), "75-79", TOKEN);
+    expect(r.testPositive).toBe(true);
+    expect(r.monitoringRisk).toBeNull();
+  });
+})

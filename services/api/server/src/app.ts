@@ -28,7 +28,7 @@ import {
   type LlmMessage,
   type SafetyClassifier,
 } from "@dp/conversation";
-import { ACTIVE_VERSION, getAdaptationConfig, getClinicConsentCopy, getCognitiveTasksConfig, getConsentCopy, getFormSafetyConfig, getGovernanceConfig, getInstrumentsConfig, getMonitoringConfig, getScoringConfig } from "@dp/config";
+import { ACTIVE_VERSION, getAdaptationConfig, getClinicConsentCopy, getCognitiveTasksConfig, getConsentCopy, getFormSafetyConfig, getGovernanceConfig, getInstrumentsConfig, getMonitoringConfig, getPrognosisConfig, getScoringConfig } from "@dp/config";
 import type {
   AgeBand,
   AuditStore,
@@ -275,8 +275,14 @@ function dueInfo(p: import("@dp/db").PatientSummary, now = Date.now()) {
   if (!lc || !lc.completedAt) {
     return { nextDue: null, dueStatus: "awaiting_first" as const, intervalDays: p.intervalDays };
   }
-  const tier = (lc.result as { tier?: number } | null)?.tier;
-  const interval = Math.max(cfg.minIntervalDays, p.intervalDays ?? cfg.intervalDaysByBand[bandOf(tier)]);
+  const result = lc.result as { tier?: number; monitoringRisk?: { stratum?: string } } | null;
+  const tier = result?.tier;
+  const baseInterval = p.intervalDays ?? cfg.intervalDaysByBand[bandOf(tier)];
+  // Prognostic monitoring risk (clinician-only) personalizes the cadence for rule-out screens: a higher
+  // baseline-risk stratum shortens the re-screen interval. A clinician's manual override always wins.
+  const stratum = result?.monitoringRisk?.stratum;
+  const factor = p.intervalDays == null && stratum ? getPrognosisConfig().cadence_factor[stratum] ?? 1 : 1;
+  const interval = Math.max(cfg.minIntervalDays, Math.round(baseInterval * factor));
   const next = new Date(lc.completedAt);
   next.setDate(next.getDate() + interval);
   // An outstanding re-invite (newer than the last completed) means a screening is already pending.

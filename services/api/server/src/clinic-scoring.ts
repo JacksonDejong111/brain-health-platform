@@ -21,12 +21,14 @@
  */
 import {
   computePostTest,
+  computePrognosis,
   explainScreening,
   insightDiscrepancy,
+  type Prognosis,
   type ScreeningTrace,
 } from "@dp/scoring";
 import { assessFormSafety } from "@dp/safety";
-import { getFwtConfig, getInstrumentsConfig } from "@dp/config";
+import { getFwtConfig, getInstrumentsConfig, getPrognosisConfig } from "@dp/config";
 import type { AgeBand, CardiometabolicCode, FusionSignal, InsightDiscrepancy, Intake, SafetyAssessment, Tier, Zone } from "@dp/contracts";
 
 export interface QuestionnaireAnswers {
@@ -163,6 +165,14 @@ export interface QuestionnaireResult {
     z: number;
     band: "within" | "borderline" | "below";
   } | null;
+  /**
+   * Prognostic MONITORING risk (universal/longitudinal layer) — a RELATIVE stratum (low/typical/elevated)
+   * for people who screen NORMAL, used to personalize the re-screen CADENCE. CLINICIAN-ONLY (rides in the
+   * firewalled result; never patient-facing), never a probability or diagnosis. null unless the screen ruled
+   * out. SHADOW/placeholder pending clinical sign-off + calibration on our own outcomes; approach validated
+   * by the NACC longitudinal conversion analysis (docs/nacc-mapping.md §9).
+   */
+  monitoringRisk: Prognosis | null;
   mood: { phq2: number; positive: boolean };
   /**
    * Rule-based safety assessment of the form responses (deterministic; NOT the LLM). Fired flags persist
@@ -940,6 +950,22 @@ export function scoreQuestionnaire(
   };
   const post = computePostTest(intake, testPositive, fusionOptions);
   const trace = explainScreening(intake, { testPositive, ...fusionOptions });
+
+  // ---- Prognostic MONITORING risk (universal/longitudinal layer) — ONLY for a rule-out ("you look normal
+  // now; how closely should we monitor?"). A RELATIVE stratum, never a probability/diagnosis; CLINICIAN-ONLY
+  // (rides in the firewalled result) and drives only the re-screen cadence. Missing domains omitted, never
+  // imputed. SHADOW/placeholder pending sign-off + own-data calibration (approach validated on NACC). ----
+  let monitoringRisk: Prognosis | null = null;
+  if (post.zone === "rule_out" && !testPositive) {
+    const pg = getPrognosisConfig();
+    monitoringRisk = computePrognosis({
+      ageRisk: ageBand != null ? pg.age_risk_by_band[ageBand] ?? 0 : 0,
+      memoryRisk: (pg.memory.ref_mean - totalRecall) / pg.memory.sd,
+      fluencyRisk: fluency ? -fluency.z : undefined,
+      speedRisk: speedDomain ? -speedDomain.z : undefined,
+      executiveRisk: executiveDomain && executiveDomain.z != null ? executiveDomain.z : undefined,
+    });
+  }
   const phq2 = (answers.phq2LittleInterest ?? 0) + (answers.phq2Down ?? 0);
   const moodPositive = phq2 >= PHQ2_POSITIVE_CUTOFF;
 
@@ -1008,6 +1034,7 @@ export function scoreQuestionnaire(
     memory: { encoding, freeRecall, totalRecall, cuedRecovery, cueingBenefit, cueingIndex, intrusions, recognitionMinusRecall, max: target.length, pattern },
     fluency,
     naming,
+    monitoringRisk,
     mood: { phq2, positive: moodPositive },
     safety,
     moodLikelyExplanation,

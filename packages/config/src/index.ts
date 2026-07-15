@@ -11,6 +11,7 @@ import rawCrisisResourcesV0_1 from "./crisis-resources.v0_1.json" with { type: "
 import rawCognitiveTasksV0_1 from "./cognitive-tasks.v0_1.json" with { type: "json" };
 import rawInstrumentsV0_1 from "./instruments.v0_1.json" with { type: "json" };
 import rawMonitoringV0_1 from "./monitoring.v0_1.json" with { type: "json" };
+import rawPrognosisV0_1 from "./prognosis.v0_1.json" with { type: "json" };
 import rawFwtV0_1 from "./fwt.v0_1.json" with { type: "json" };
 import rawEligibilityCopyV0_1 from "./eligibility-copy.v0_1.json" with { type: "json" };
 import type { ScoringConfig } from "./schema.js";
@@ -383,6 +384,28 @@ const MONITORING_CONFIGS: Record<string, MonitoringConfig> = {
 export function getMonitoringConfig(version: string = "0.1.0"): MonitoringConfig {
   const config = MONITORING_CONFIGS[version];
   if (!config) throw new Error(`Unknown monitoring config version: ${version}`);
+  return config;
+}
+
+/** Prognostic monitoring-risk stratifier — the universal/longitudinal layer (NOT the screening tier).
+ *  Relative stratum only, clinician-only, drives re-screen cadence. All placeholders pending sign-off +
+ *  own-data calibration (validated approach: NACC longitudinal conversion analysis, docs/nacc-mapping.md §9). */
+export interface PrognosisConfig {
+  version: string;
+  status: string;
+  _note?: string;
+  weights: { age: number; executive: number; memory: number; fluency: number; speed: number };
+  age_risk_by_band: Record<string, number>;
+  memory: { ref_mean: number; sd: number };
+  strata: { typical_at: number; elevated_at: number };
+  cadence_factor: Record<string, number>;
+}
+const PROGNOSIS_CONFIGS: Record<string, PrognosisConfig> = {
+  "0.1.0": rawPrognosisV0_1 as PrognosisConfig,
+};
+export function getPrognosisConfig(version: string = "0.1.0"): PrognosisConfig {
+  const config = PROGNOSIS_CONFIGS[version];
+  if (!config) throw new Error(`Unknown prognosis config version: ${version}`);
   return config;
 }
 
