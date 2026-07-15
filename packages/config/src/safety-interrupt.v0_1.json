@@ -50,6 +50,13 @@
         "vision\\s+(went|going)\\s+(black|dark)"
       ]
     },
+    "rapid_onset": {
+      "_note": "PROPORTIONATE onset gate (added per product decision): a reported SUDDEN onset of a cognitive/memory change (the structured-form `acuteOnset` item) warrants PROMPT evaluation — but on its own it is NOT an acute emergency, so it routes to urgent care (see a doctor soon), NOT 911. It carries a built-in safety net: the copy tells the patient to treat it as an emergency IF acute focal signs are also present. The most acute signs still route to `acute_neuro` (911) via the free-text patterns above and, if ever added, a focal-signs form item. Priority 2.5 keeps it just below acute_neuro, so a message with genuine focal signs still wins the emergency response. stop_intake:true only means the form shows this message as its final screen (rapid_onset has no free-text patterns, so it never fires in chat). COPY is PLACEHOLDER pending clinician + crisis-specialist sign-off (release blocker), like every other safety string.",
+      "priority": 2.5,
+      "stop_intake": true,
+      "copy": "Thank you for telling me. Because you mentioned this came on suddenly, it's worth being checked soon — please contact your doctor or an urgent care clinic within the next day or two, and mention that it started suddenly. This is a precaution, not a diagnosis. But if it comes with sudden weakness, numbness, trouble speaking, changes in your vision, or a severe headache, treat that as an emergency and call emergency services right away. Your responses are saved for your care team.",
+      "patterns": []
+    },
     "operating_safety": {
       "priority": 3,
       "stop_intake": false,

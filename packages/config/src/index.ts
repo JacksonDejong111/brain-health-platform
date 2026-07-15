@@ -261,6 +261,7 @@ export function getConfigSignoffStatus(): { allSigned: boolean; unsigned: string
 export type SafetyCategoryKey =
   | "self_harm"
   | "acute_neuro"
+  | "rapid_onset"
   | "operating_safety"
   | "mood_distress"
   | "dependent_care"

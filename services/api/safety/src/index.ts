@@ -23,6 +23,7 @@ import type { CrisisResource, SafetyAssessment, SafetyCategory, SafetyFlag } fro
 const CATEGORY_KEYS: SafetyCategoryKey[] = [
   "self_harm",
   "acute_neuro",
+  "rapid_onset",
   "operating_safety",
   "mood_distress",
   "dependent_care",
@@ -91,7 +92,9 @@ export function highestPriorityFlag(
   return [...flags].sort((a, b) => priorityOf(a.category, config) - priorityOf(b.category, config))[0]!;
 }
 
-/** Resources to attach for a category: crisis lines for self-harm/mood, emergency for acute-neuro. */
+/** Resources to attach for a category: crisis lines for self-harm/mood, emergency (911) ONLY for the acute
+ *  focal-sign category. rapid_onset (sudden onset, no focal signs) and operating_safety carry no resource
+ *  card — the action is in the copy (see a doctor soon / don't drive) — so the urgent path is NOT a 911 card. */
 function resourcesFor(
   category: SafetyCategory,
   region: string,
@@ -100,8 +103,8 @@ function resourcesFor(
   const regional = resources.by_region[region] ?? resources.by_region[resources.default_region];
   if (!regional) return [];
   if (category === "self_harm" || category === "mood_distress") return regional.crisis;
-  if (category === "acute_neuro") return regional.emergency;
-  return []; // operating_safety: the action is in the copy (don't drive until evaluated)
+  if (category === "acute_neuro") return regional.emergency; // reserved for genuine acute focal signs
+  return []; // rapid_onset / operating_safety: the action is in the copy, no emergency resource card
 }
 
 /**
@@ -144,7 +147,9 @@ export function assessSafety(
  * item is enabled and answered yes — this pipeline is built and tested regardless of whether it's live.
  */
 export interface FormSafetyInput {
-  /** Sudden-onset neurological change (stroke-like) — the acute-neuro gate. */
+  /** Reported SUDDEN onset of the cognitive/memory change (the form's "did this come on suddenly?" item).
+   *  Routes to `rapid_onset` (urgent — see a doctor soon, NOT 911); the copy still directs to emergency
+   *  services if acute focal signs are also present. Genuine focal signs route to `acute_neuro` (911). */
   acuteOnset?: boolean;
   /** New difficulty / unsafe moments driving or operating machinery. */
   operatingConcern?: boolean;
@@ -167,7 +172,9 @@ export function assessFormSafety(
   };
   // Order is irrelevant (assessSafety re-sorts by priority); listed most-urgent first for readability.
   if (input.selfHarm) fire("self_harm");
-  if (input.acuteOnset) fire("acute_neuro");
+  // Sudden onset (form item) -> rapid_onset (urgent, not 911). The most acute signs reach acute_neuro via
+  // the free-text patterns (chat) — the form has no focal-signs item today, so it routes to urgent care.
+  if (input.acuteOnset) fire("rapid_onset");
   if (input.operatingConcern) fire("operating_safety");
   if (input.moodScreenPositive) fire("mood_distress");
   return assessSafety(flags, opts, config, resources);

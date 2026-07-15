@@ -282,12 +282,13 @@ describe("multi-domain assessment — fusion is additive, capped, and back-compa
 });
 
 describe("form safety — deterministic, parallel to the score (never changes the tier)", () => {
-  it("acute-onset fires acute_neuro on the result and stops, without changing the memory tier/zone", () => {
+  it("acute-onset fires rapid_onset (urgent, no 911 card) on the result, without changing the memory tier/zone", () => {
     const withOnset = scoreQuestionnaire(impairedRecall({ acuteOnset: true }), "75-79", TOKEN);
     const without = scoreQuestionnaire(impairedRecall({ acuteOnset: false }), "75-79", TOKEN);
-    expect(withOnset.safety.flags.map((f) => f.category)).toContain("acute_neuro");
+    expect(withOnset.safety.flags.map((f) => f.category)).toContain("rapid_onset");
     expect(withOnset.safety.stopIntake).toBe(true);
-    expect(withOnset.safety.response?.category).toBe("acute_neuro");
+    expect(withOnset.safety.response?.category).toBe("rapid_onset");
+    expect(withOnset.safety.response?.resources).toHaveLength(0); // urgent care, not an emergency 911 card
     // Safety is orthogonal to scoring: identical tier + zone with or without the flag.
     expect(withOnset.tier).toBe(without.tier);
     expect(withOnset.zone).toBe(without.zone);

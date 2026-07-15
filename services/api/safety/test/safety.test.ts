@@ -163,13 +163,21 @@ describe("highestPriorityFlag + mergeFlags", () => {
  * categories, deterministically, with NO free text and NO LLM. Routes identically to the chat path.
  */
 describe("assessFormSafety — structured-form safety (deterministic, field-driven)", () => {
-  it("sudden-onset -> acute_neuro (stops) with emergency resources; source is deterministic", () => {
+  it("sudden-onset (form) -> rapid_onset: urgent (surfaces a final message) but NOT a 911 card", () => {
     const a = assessFormSafety({ acuteOnset: true }, { region: "US" });
-    expect(a.flags.map((f) => f.category)).toContain("acute_neuro");
-    expect(a.stopIntake).toBe(true);
+    expect(a.flags.map((f) => f.category)).toContain("rapid_onset");
+    expect(a.response!.category).toBe("rapid_onset");
+    expect(a.stopIntake).toBe(true); // shows the urgent message as the form's final screen
+    expect(a.response!.resources).toHaveLength(0); // no emergency (911) resource card — action is in the copy
+    expect(a.response!.message).not.toMatch(/911/); // the copy names emergency services only conditionally
+    expect(a.flags.every((f) => f.source === "deterministic")).toBe(true);
+  });
+
+  it("genuine acute focal signs (free text) STILL reach acute_neuro with the 911 emergency card", () => {
+    // The emergency path is reserved, not removed: the most acute presentations still route to 911.
+    const a = assessSafety(detectSafety("the left side of my face is drooping and I can't speak right"), { region: "US" });
     expect(a.response!.category).toBe("acute_neuro");
     expect(a.response!.resources[0]!.contact).toMatch(/911/);
-    expect(a.flags.every((f) => f.source === "deterministic")).toBe(true);
   });
 
   it("driving concern -> operating_safety (does NOT stop) with no crisis line", () => {
