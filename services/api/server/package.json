@@ -14,7 +14,8 @@
     "sweep:nacc": "tsx src/nacc-cutoff-sweep-cli.ts",
     "incremental:nacc": "tsx src/nacc-incremental-cli.ts",
     "conversion:nacc": "tsx src/nacc-conversion-cli.ts",
-    "executive:nacc": "tsx src/nacc-executive-cli.ts"
+    "executive:nacc": "tsx src/nacc-executive-cli.ts",
+    "subtype:nacc": "tsx src/nacc-subtype-cli.ts"
   },
   "dependencies": {
     "@dp/config": "*",

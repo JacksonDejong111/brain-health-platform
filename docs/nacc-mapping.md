@@ -239,3 +239,39 @@ battery already sits at ~0.88 — the stratified rescue (LR+ 5.19) is the decisi
 - **Still sign-off gated:** the LR magnitude is a placeholder pending clinical review + calibration on our own
   clinician-confirmed outcomes (like every other fusion LR). What is now WIRED is the plumbing + the norm, not a
   validated number.
+
+## 11. Can our domains estimate STAGE or TYPE? — `npm run subtype:nacc`
+The honesty check *before* building any clinician-facing "cognitive profile" panel: with the domains our deployed
+battery captures (memory recall, naming, fluency, processing speed, executive/Trails-B, visuospatial/Benson), can we
+legitimately estimate **how advanced** (stage) or **what type** (AD vs vascular vs LBD vs FTLD) the impairment is —
+or does any apparent separation just reflect "sicker people score worse on everything" (the severity confound)?
+`nacc-subtype-cli.ts` → `data/nacc-subtype.json`. Reference labels are NACC's own: `CDRGLOB`/`CDRSUM` (stage),
+`NACCETPR` primary etiology among dementia cases (type). Held-out, subject-level, latest visit. **Never outputs a
+diagnosis** — it measures separability (AUC) only. Run N=57,038 subjects.
+
+- **STAGING — weak/not defensible as a label.** MCI-level (CDR 0.5) vs dementia-range (CDR ≥1): AUC **0.824**, but
+  this is **circular** (CDR is scored partly *from* cognition + informant/function) so it is inflated. Fine staging —
+  mild (CDR 1) vs moderate-severe (CDR ≥2): AUC **0.668**. So we can crudely say "more vs less impaired" (unsurprising,
+  and circular), but we cannot finely stage. **Verdict: do NOT emit a stage label.** The one legitimate stage-adjacent
+  signal we already collect is the functional-difficulty item (MCI-vs-dementia is fundamentally a functional-
+  independence call) — and that is the clinician's to make, not ours.
+- **TYPE — the profile SHAPE separates AD from non-AD *beyond severity* (a genuine, if hedged, green light).**
+  Dementia cases: AD 16,664 / FTLD 2,343 / LBD 1,549 / Vascular 581. Pairwise held-out AUC vs a severity-only
+  (CDR-SB + global MoCA) comparator:
+  - AD vs Vascular: profile **0.835** vs severity 0.637 → **profile adds +0.198**
+  - AD vs LBD:      profile **0.841** vs severity 0.632 → **+0.209**
+  - AD vs FTLD:     profile **0.762** vs severity 0.624 → **+0.138**
+  - AD vs rest (deployment-realistic one-vs-rest): profile **0.713** vs severity 0.636.
+  The **severity-confound test passes**: the profile beats severity-only by +0.14 to +0.21 AUC, so the separation is
+  **shape, not just how-bad**. The mean-profile-by-etiology table is clinically coherent (AD = worst memory /
+  amnestic-predominant; FTLD = memory-*spared* but worst naming; Vascular + LBD = slowest Trails / most dysexecutive),
+  which validates the domain→NACC mapping.
+
+**Verdict:** a **hedged, clinician-only "cognitive profile" panel** — framed as *"pattern more consistent with a
+cortical-amnestic (AD-like) profile vs a subcortical/dysexecutive profile"* — is **defensible on this evidence**, as
+**decision support, never a subtype diagnosis or a stage.** Caveats that gate it: (1) NACC is AD-dominant + memory-
+clinic enriched, so the class MIX will not transport (discrimination transports better than base mix), and the
+rare classes (Vascular n=581) are observed thinly — we can't honestly name a class we barely see; (2) the honest
+deployment framing is a **coarse 2-way lean** (AD vs rest, AUC ~0.71), not a confident 4-way subtype; (3) Trail-B
+non-completion correlates with severity, so complete-case models lean toward the less impaired. All of it stays
+**clinical-sign-off gated** (brief constraints 2 + 5: router never gatekeeper, no diagnostic language). SHADOW, never applied.
