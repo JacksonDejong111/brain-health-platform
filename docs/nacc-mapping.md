@@ -186,3 +186,24 @@ we already collect? Two views (writes `data/nacc-incremental.json`, gitignored):
 - **Stratified conditional LR** (naming's LR+ within each cognition×fluency stratum): in the (normal, normal) stratum — the ~8,914 people both other tests clear, 11% still cases — naming LR+ is **3.24**, so it *does* flag a small slice of otherwise-missed cases; other strata 1.3–2.2.
 
 **Verdict:** naming is **largely redundant** — statistically detectable but a **~0 AUC gain**, and it **vanishes once the full battery is present**. Its only real added value is narrow (rescuing part of the small "cleared by memory AND fluency" group). This is the textbook "significant-but-negligible incremental validity" pattern, and it **validates keeping naming supplementary (not fused)** — the marginal 7.5 did not survive conditioning. Caveats: this is MINT (visual) as a proxy for our description task; NACC is enriched/spectrum-biased; re-check on our own outcomes before a final call.
+
+## 9. Does a baseline screen predict CONVERSION? — `npm run conversion:nacc`
+The early-detection question — the product's actual claim. Uses NACC's LONGITUDINAL structure (the other runners
+used one snapshot): baseline-visit signals are the predictors; NACC's incidence flags (`NACCIDEM` progressed to
+dementia / `NACCMCII` progressed to MCI) are the outcome. Held-out (train/test, subject-level) so nothing is
+inflated. `nacc-conversion-cli.ts` → `data/nacc-conversion.json`.
+
+- **Cohort:** 18,287 people **NORMAL at baseline** with follow-up; **23.9% converted** to MCI/dementia over a
+  median **5 years**.
+- **Per-signal AUC for conversion** (all > 0.5 → every baseline signal carries early-detection signal): age 0.66,
+  cognitive/MoCA 0.64, executive/TMT-B 0.64, memory 0.62, fluency 0.61, speed 0.61.
+- **Combined baseline model — held-out AUC 0.72** (beats age-alone 0.66, so the cognitive signals add *beyond*
+  demographics).
+- **Risk stratification (held-out):** conversion rate by predicted-risk quartile — **4.8% / 7.7% / 16.9% / 29.5%**
+  → the highest-risk quartile converted **6.1× more often** than the lowest.
+
+**Verdict:** a baseline screen — even among people who screened NORMAL — meaningfully predicts who converts and
+stratifies future risk ~6-fold. This is the strongest in-repo evidence for the **early-detection / monitoring**
+premise. Caveats: predicting the future is intrinsically modest (~0.7 is good); age contributes (but cognition
+adds on top); NACC is enriched/spectrum-biased so absolute rates don't transport — the **direction** does; and this
+is the signal-model, not the deployed engine's exact posterior (a natural follow-up, as is a time-to-event model).
