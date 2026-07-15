@@ -9,7 +9,10 @@
     "dev": "tsx watch src/server.ts",
     "start": "tsx src/server.ts",
     "db:migrate": "tsx src/migrate-cli.ts",
-    "calibrate": "tsx src/calibrate-cli.ts"
+    "calibrate": "tsx src/calibrate-cli.ts",
+    "calibrate:nacc": "tsx src/nacc-calibrate-cli.ts",
+    "sweep:nacc": "tsx src/nacc-cutoff-sweep-cli.ts",
+    "incremental:nacc": "tsx src/nacc-incremental-cli.ts"
   },
   "dependencies": {
     "@dp/config": "*",

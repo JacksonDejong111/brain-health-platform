@@ -5,9 +5,19 @@ investigator CSV arrives it wires straight into the calibration pipeline. Every 
 Researcher's Data Dictionary (`uds4-rdd.csv`).
 
 **Executable form:** [`services/api/server/src/nacc-sample.ts`](../services/api/server/src/nacc-sample.ts)
-(`mapNaccRows` → `CalibrationSample[]` → the existing `fitCalibration`). It ships **`verified: false`**: the
-missing-value codes and cutoffs below are placeholders and the mapper **refuses to emit** until they are
-reconciled with the RDD and signed off (per `docs/analysis-plan.md`). Do not flip `verified` without that review.
+(`mapNaccRows` → `CalibrationSample[]` → the existing `fitCalibration`). It ships **`verified: false`** and the
+mapper **refuses to emit** until the outstanding items below are signed off (per `docs/analysis-plan.md`).
+
+**Reconciliation status.**
+- ✅ **Missing-value codes reconciled against `uds4-rdd.csv`** and made *per-variable* (a signal's fallback can be a
+  different instrument on a different scale, so codes + cutoff are per-variable, not shared):
+  `NACCMOCA` → `[-4, 88, 99]`, `UDSBENTC` → `[-4, 95, 96, 97, 98]`, `TRAILA` → `[-4, 995, 996, 997, 998]`
+  (3-digit sentinels, so an 88-second Trail time is a **real** value). `NACCUDSD=8` (behavioral-only) now excluded explicitly.
+- ⏳ **Still blocking `verified:true` (needs sign-off):** (1) the Benson-copy (`<15`) and TMT-A (`>78s`) **cutoffs** are
+  decision-analytic placeholders — only `NACCMOCA<26` (Nasreddine 2005) is a published cutoff; (2) the **MMSE fallback**
+  codes+cutoff are *conventional*, because the RDD row for `NACCMMSE` has **blank** `allowable_codes`; (3) the **labelMode**
+  (which etiologies count as a case — esp. whether vascular `NACCETPR=8` is a target) is a clinical decision.
+Do not flip `verified` without that review.
 
 ## About the file
 - One flat table, **one row per participant-visit** (longitudinal → multiple rows per person). **Split by
@@ -105,15 +115,74 @@ v1 label (`labelMode: "binary_udsd"`): normal = non-case, MCI|dementia = case, *
 ## 5. Questionnaire changes this implies
 - **No change needed for most signals** — we calibrate OUTCOMES at cutoffs, not raw instruments. The memory
   ladder (free→cued→recognition + intrusions), fluency, Trail A **and B**, clock/visuospatial, and the mood
-  gate already exist and map at the outcome level.
-- **Naming (MINT/anomia)** is the one genuine domain we lack. Adding a naming task is optional new clinical
-  content → **clinical sign-off gated**, not auto-added.
+  gate already exist and map at the outcome level. The signal map now emits `cognitive`, `clock`, `speed`,
+  `fluency`, `executive` (Trail B), `naming`, and the compound `memory_pattern` (storage vs retrieval).
+- **Naming (MINT/anomia)** is the one genuine domain we lack — and the UDS4 fit shows it is worth it (see §7).
+  An engine-side **scaffold** is in place (placeholder open stimuli in `cognitive-tasks.v0_1.json` + `scoreNaming`
+  in `@dp/scoring`, NOT fused into the tier). Real stimuli (MINT/BNT are copyrighted → need an open/licensed
+  set) + live-flow integration + fusion are **clinical + licensing sign-off gated**.
 - **APOE** is deliberately NOT added (constraint above).
 
 ## 6. Cautions
-- **Subject-level split** (participant, not visit) — non-negotiable; `mapNaccRows` enforces the dedupe.
+- **Subject-level split** (participant, not visit) — non-negotiable; the runner dedupes to one visit per subject.
 - NACC is memory-clinic-**enriched** → higher impairment prevalence than the deployment population. Fit LRs
   here, keep a community prior, and **recompute PPV/NPV at the real deployment prevalence** (`fitCalibration`
-  emits the enriched-prevalence warning).
+  emits the enriched-prevalence warning). Also **spectrum bias**: NACC cases/normals are cleaner than the
+  worried-well, so magnitudes may be optimistic — validate on a community sample.
 - Decode NACC missing codes **per variable** before modeling.
 - No speech signal here — the speech branch stays with DementiaBank/ADReSS.
+
+## 7. Running it — `npm run calibrate:nacc`
+`services/api/server/src/nacc-calibrate-cli.ts` streams the (DUA-restricted, out-of-repo) investigator CSV,
+maps each participant-visit via `nacc-sample.ts`, dedupes to one visit per subject, and runs the real
+`fitCalibration`. Only a **de-identified aggregate** is written (`data/nacc-calibration.json`, gitignored).
+
+```
+npm run calibrate:nacc -w @dp/api -- "/path/to/investigator_nacc74.csv"
+```
+
+**First run (UDS4 v74, n=47,030 subjects, 57.7% cases, 5,919 autopsy-confirmed) — PROVISIONAL** (placeholder
+cutoffs except MoCA<26; LRs may be optimistic for a community spectrum):
+
+| signal | LR+ | LR− | sens | spec | note |
+|---|---|---|---|---|---|
+| speed (TMT-A>78s) | 13.2 | 0.74 | 27% | 98% | cutoff too high — very specific, insensitive; sweep it |
+| naming (MINT<26) | 7.5 | 0.70 | 33% | 96% | strongest signal we DON'T yet collect → motivates the naming task |
+| executive (TMT-B>180s) | 6.9 | 0.59 | 45% | 94% | strong; not yet fused (would double-count speed) |
+| fluency (animals<15) | 5.0 | 0.37 | 68% | 86% | good all-rounder |
+| cognitive (MoCA<26/MMSE<24) | 3.1 | 0.39 | 70% | 78% | the primary fused signal, refreshed |
+| memory_pattern (storage) | 3.0 | 0.59 | 51% | 83% | **low N (~350)** — CERAD J6/J7 recognition is optional/sparse; add Rey/MoCA ladders to raise coverage |
+| clock (Benson<15) | 2.4 | 0.66 | 47% | 80% | weakest, as expected for a copy task alone |
+
+These are **shadow candidates** — compare to the `/packages/config` placeholders, get clinician sign-off on
+the cutoffs, then bump the config version. Never auto-applied.
+
+### Cutoff sweep — `npm run sweep:nacc`
+`nacc-cutoff-sweep-cli.ts` holds each signal's RAW value + label and sweeps candidate thresholds (sens/spec/LR+
+per cutoff), so a clinician picks a **specificity-first** operating point instead of inheriting a placeholder.
+Writes `data/nacc-cutoff-sweep.json` (gitignored). The headline: **most signals want two cutoffs** — a sensitive
+*rule-out* (clear the worried-well) and a specific *rule-in* (refer) — which is exactly the two-cutoff routing.
+
+| signal (var, dir) | current | rule-in (spec≥95%) | rule-out (sens≥90%) | takeaway |
+|---|---|---|---|---|
+| cognitive (MoCA, <) | 26 = sens 89%/spec 68% | **23** (spec 90%, LR+ 7.1) | **27** (sens 93%) | MoCA<26 is a rule-OUT, not rule-in; use ~23 for referral |
+| naming (MINT, <) | 26 = sens 33%/spec 96% | **26** (LR+ 7.5) | — (max 68% @ 30) | already at a good rule-in; naming rarely reaches rule-out sens |
+| executive (TMT-B, >) | 180 = sens 45%/spec 94% | **210** (LR+ 8.8) | — | strong specific signal |
+| fluency (animals, <) | 15 = sens 68%/spec 86% | **12** (LR+ 11.8) | **21** (sens 92%) | flexible; good at both ends |
+| speed (TMT-A, >) | 78 = sens 27%/spec 98% | **70** (LR+ 10.4) | — | deep specific end; lower it if you want more sensitivity |
+| clock (Benson, <) | 15 = sens 47%/spec 80% | **13** (spec 97%) | — | weak alone (as expected); keep down-weighted |
+
+Ceiling artifacts: the top TMT-A (150) / TMT-B (300) candidates read sens 0%/spec 100% (nothing exceeds the max
+value) — degenerate endpoints, ignore. These are **shadow candidates** for cutoff sign-off; never auto-applied.
+
+## 8. Does naming EARN a place in the fusion? — `npm run incremental:nacc`
+The marginal naming LR+ (~7.5) is **misleading**: it's inflated by naming co-varying with the other impairments
+(severity confound). `nacc-incremental-cli.ts` asks the decision-relevant question — does naming add *beyond* what
+we already collect? Two views (writes `data/nacc-incremental.json`, gitignored):
+
+- **Logistic ΔAUC (continuous, cutoff-free)** on complete cases:
+  - beyond {cognition, fluency} (n=22,785): AUC **0.895 → 0.896 (ΔAUC +0.000)**; naming coef significant (Wald z −2.82, LR χ² 8.1, p<0.01) but the discrimination gain is negligible.
+  - beyond the FULL battery (n=19,836): AUC **0.878 → 0.878 (ΔAUC +0.000)**; naming **n.s.** (χ² 3.2).
+- **Stratified conditional LR** (naming's LR+ within each cognition×fluency stratum): in the (normal, normal) stratum — the ~8,914 people both other tests clear, 11% still cases — naming LR+ is **3.24**, so it *does* flag a small slice of otherwise-missed cases; other strata 1.3–2.2.
+
+**Verdict:** naming is **largely redundant** — statistically detectable but a **~0 AUC gain**, and it **vanishes once the full battery is present**. Its only real added value is narrow (rescuing part of the small "cleared by memory AND fluency" group). This is the textbook "significant-but-negligible incremental validity" pattern, and it **validates keeping naming supplementary (not fused)** — the marginal 7.5 did not survive conditioning. Caveats: this is MINT (visual) as a proxy for our description task; NACC is enriched/spectrum-biased; re-check on our own outcomes before a final call.
