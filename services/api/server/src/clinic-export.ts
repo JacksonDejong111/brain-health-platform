@@ -46,6 +46,11 @@ const CORE: Array<[string, Getter]> = [
   ["memory_free_recall", (r) => nested(obj(r, "result"), "memory").freeRecall],
   ["memory_total_recall", (r) => nested(obj(r, "result"), "memory").totalRecall],
   ["memory_cued_recovery", (r) => nested(obj(r, "result"), "memory").cuedRecovery],
+  // FCSRT-style discriminating features (Priority 2): cueing benefit/index, intrusions, recall-vs-recognition gap.
+  ["memory_cueing_benefit", (r) => nested(obj(r, "result"), "memory").cueingBenefit],
+  ["memory_cueing_index", (r) => nested(obj(r, "result"), "memory").cueingIndex],
+  ["memory_intrusions", (r) => nested(obj(r, "result"), "memory").intrusions],
+  ["memory_recognition_minus_recall", (r) => nested(obj(r, "result"), "memory").recognitionMinusRecall],
   ["memory_max", (r) => nested(obj(r, "result"), "memory").max],
   ["memory_pattern", (r) => nested(obj(r, "result"), "memory").pattern],
   // Memory recognition trial + the storage/retrieval FUSION pattern (brief v3 / research SYNTHESIS).
@@ -69,6 +74,14 @@ const CORE: Array<[string, Getter]> = [
   ["speed_z", (r) => domain(r, "processingSpeed").z],
   ["speed_outcome", (r) => domain(r, "processingSpeed").fusionOutcome],
   ["speed_elapsed_ms", (r) => domain(r, "processingSpeed").elapsedMs],
+  // Trail Making (executive / set-shifting) — scored + shown to the clinician (supplementary, not fused).
+  ["executive_administered", (r) => bool(domain(r, "executive").administered)],
+  ["executive_a_seconds", (r) => domain(r, "executive").aSeconds],
+  ["executive_b_seconds", (r) => domain(r, "executive").bSeconds],
+  ["executive_b_minus_a", (r) => domain(r, "executive").bMinusA],
+  ["executive_b_errors", (r) => domain(r, "executive").bErrors],
+  ["executive_z", (r) => domain(r, "executive").z],
+  ["executive_outcome", (r) => domain(r, "executive").fusionOutcome],
   // Cross-domain coherence + the exact fusion signals that updated the model (source:LR pairs).
   ["coherent_profile", (r) => bool(domains(r).coherentProfile)],
   ["fusion_signals", (r) => {
@@ -87,6 +100,13 @@ const CORE: Array<[string, Getter]> = [
   ["naming_band", (r) => nested(obj(r, "result"), "naming").band],
   // Prognostic monitoring-risk stratum (clinician-only; drives re-screen cadence; rule-out screens only).
   ["monitoring_risk", (r) => nested(obj(r, "result"), "monitoringRisk").stratum],
+  // Rule-based safety (deterministic; orthogonal to the score): which categories fired + the surfaced one.
+  ["safety_flags", (r) => {
+    const f = nested(obj(r, "result"), "safety").flags;
+    return Array.isArray(f) ? (f as Array<{ category?: unknown }>).map((x) => String(x.category)).join("; ") : "";
+  }],
+  ["safety_response_category", (r) => nested(nested(obj(r, "result"), "safety"), "response").category],
+  ["safety_stop", (r) => bool(nested(obj(r, "result"), "safety").stopIntake)],
   ["mood_phq2", (r) => nested(obj(r, "result"), "mood").phq2],
   ["mood_positive", (r) => bool(nested(obj(r, "result"), "mood").positive)],
 ];

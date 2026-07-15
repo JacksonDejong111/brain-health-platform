@@ -379,9 +379,17 @@ describe("clinical product — register patient, screen by link, review analysis
     expect(res.headers["content-type"]).toContain("text/csv");
     const [header, ...dataLines] = res.body.replace(/^﻿/, "").split("\r\n");
     const cols = header.split(",");
-    for (const col of ["patient_id", "mrn", "tier", "memory_total_recall", "fluency_count", "recommendation", "consent_secondary_use"]) {
+    for (const col of [
+      "patient_id", "mrn", "tier", "memory_total_recall", "memory_intrusions", "memory_recognition_minus_recall",
+      "fluency_count", "naming_count", "naming_band", "executive_administered", "executive_z", "executive_outcome",
+      "monitoring_risk", "safety_flags", "safety_response_category", "recommendation", "consent_secondary_use",
+    ]) {
       expect(cols).toContain(col);
     }
+    // This screen ruled out, so the clinician-only monitoring-risk stratum is populated in its row.
+    const idx = cols.indexOf("monitoring_risk");
+    const dataRow = dataLines.find((l) => l.includes("MRN-CSV"))!.split(",");
+    expect(["low", "typical", "elevated"]).toContain(dataRow[idx]);
     // Dynamically-flattened answer columns (would auto-extend if the questionnaire adds fields).
     expect(cols).toContain("answer_memoryConcern");
     expect(cols).toContain("answer_educationYears");

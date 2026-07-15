@@ -254,7 +254,7 @@ function clinicDetail(row: import("@dp/db").ClinicScreening) {
 
 function briefOut(b: import("@dp/db").ScreeningBrief | null) {
   if (!b) return null;
-  const r = (b.result ?? null) as { tier?: number; zone?: string; postTestProb?: number; memory?: { pattern?: string } } | null;
+  const r = (b.result ?? null) as { tier?: number; zone?: string; postTestProb?: number; memory?: { pattern?: string }; monitoringRisk?: { stratum?: string } } | null;
   return {
     id: b.id,
     status: b.status,
@@ -262,7 +262,8 @@ function briefOut(b: import("@dp/db").ScreeningBrief | null) {
     completedAt: b.completedAt,
     token: b.token,
     path: `/screen?token=${b.token}`,
-    result: r ? { tier: r.tier, zone: r.zone, postTestProb: r.postTestProb, memoryPattern: r.memory?.pattern ?? null } : null,
+    // monitoringRisk: the clinician-only prognostic stratum (rule-out screens only) — for the dashboard badge.
+    result: r ? { tier: r.tier, zone: r.zone, postTestProb: r.postTestProb, memoryPattern: r.memory?.pattern ?? null, monitoringRisk: r.monitoringRisk?.stratum ?? null } : null,
   };
 }
 

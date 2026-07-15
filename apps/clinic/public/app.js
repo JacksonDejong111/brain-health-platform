@@ -280,6 +280,15 @@ function dueBadge(p) {
   return `<button class="due due--${cls}" type="button" data-interval="${esc(p.id)}" title="${esc(t("setCadence"))}">${esc(label)}</button>`;
 }
 
+// Prognostic monitoring-risk badge (clinician-only) — shown only for the actionable strata (elevated /
+// typical) on a rule-out screen; it explains why the re-screen interval was shortened. Never a diagnosis.
+function monBadge(p) {
+  const lc = p.latestCompleted;
+  const s = lc && lc.result ? lc.result.monitoringRisk : null;
+  if (s !== "elevated" && s !== "typical") return ""; // low / null -> no badge (keep the list clean)
+  return `<span class="monbadge monbadge--${esc(s)}" title="${esc(t("monitorRiskHint"))}">${esc(t("monitorRisk_" + s))}</span>`;
+}
+
 // A patient row: latest COMPLETED screening drives risk/last-screened; a pending invite shows as such.
 function rowHtml(p) {
   const lc = p.latestCompleted;
@@ -300,7 +309,7 @@ function rowHtml(p) {
     <div class="cell cell--patient"><div class="ptile">${initials(p.label)}</div><div class="pcol"><div class="pname">${esc(p.label)}</div><div class="psub">${p.mrn ? esc(t("mrnLabel", { mrn: p.mrn })) + " · " : ""}${esc(t("screeningsN", { n: p.screeningCount }))}</div></div></div>
     <div class="cell cell--detail"><span class="detail-when">${lastScreened}</span></div>
     <div class="cell">${risk}</div>
-    <div class="cell cell--due">${dueBadge(p)}</div>
+    <div class="cell cell--due">${dueBadge(p)}${monBadge(p)}</div>
     <div class="cell cell--status">${status}${action}</div>
   </div>`;
 }

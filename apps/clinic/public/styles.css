@@ -647,6 +647,10 @@ button.cal__cell:not(.cal__cell--today):not(.cal__cell--sel):hover { background:
 .sflags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .sflag { font: 600 12px var(--sans); padding: 4px 10px; border-radius: 999px; background: rgba(183, 121, 31, 0.12); color: #8a5a12; white-space: nowrap; }
 .safetycard--urgent .sflag--self_harm, .safetycard--urgent .sflag--acute_neuro { background: rgba(192, 57, 43, 0.12); color: #a5281c; }
+/* Prognostic monitoring-risk badge (clinician-only) — shown next to the re-screen due badge in the list. */
+.monbadge { display: inline-block; margin-top: 6px; font: 600 11px var(--sans); padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+.monbadge--elevated { background: rgba(183, 121, 31, 0.14); color: #8a5a12; }
+.monbadge--typical { background: rgba(100, 116, 139, 0.14); color: #475569; }
 
 /* Informant AD8 (clinician-entered) — supplementary card. */
 .ad8saved { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
