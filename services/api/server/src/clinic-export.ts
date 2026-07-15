@@ -74,7 +74,8 @@ const CORE: Array<[string, Getter]> = [
   ["speed_z", (r) => domain(r, "processingSpeed").z],
   ["speed_outcome", (r) => domain(r, "processingSpeed").fusionOutcome],
   ["speed_elapsed_ms", (r) => domain(r, "processingSpeed").elapsedMs],
-  // Trail Making (executive / set-shifting) — scored + shown to the clinician (supplementary, not fused).
+  // Trail Making (executive / set-shifting). Raw-B cols (z/outcome) are supplementary display only; the
+  // FUSED executive signal is the B-minus-A CONTRAST (contrast_z / contrast_outcome).
   ["executive_administered", (r) => bool(domain(r, "executive").administered)],
   ["executive_a_seconds", (r) => domain(r, "executive").aSeconds],
   ["executive_b_seconds", (r) => domain(r, "executive").bSeconds],
@@ -82,6 +83,9 @@ const CORE: Array<[string, Getter]> = [
   ["executive_b_errors", (r) => domain(r, "executive").bErrors],
   ["executive_z", (r) => domain(r, "executive").z],
   ["executive_outcome", (r) => domain(r, "executive").fusionOutcome],
+  ["executive_expected_b_minus_a", (r) => domain(r, "executive").expectedBMinusASeconds],
+  ["executive_contrast_z", (r) => domain(r, "executive").contrastZ],
+  ["executive_contrast_outcome", (r) => domain(r, "executive").contrastOutcome],
   // Cross-domain coherence + the exact fusion signals that updated the model (source:LR pairs).
   ["coherent_profile", (r) => bool(domains(r).coherentProfile)],
   ["fusion_signals", (r) => {

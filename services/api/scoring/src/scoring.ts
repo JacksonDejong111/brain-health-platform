@@ -168,6 +168,13 @@ export function computePostTest(
     memoryPattern?: "storage" | "retrieval";
     clock?: "pos" | "neg";
     speed?: "pos" | "neg";
+    /**
+     *   executive — set-shifting from the Trail-Making B-minus-A CONTRAST (not raw Trail B, which would
+     *     double-count the `speed` signal). NACC UDS4 incremental validity (docs/nacc-mapping.md §10) showed
+     *     this adds decisively beyond the fused memory+speed set and rescues executive/vascular cases those
+     *     screens clear. "pos" = disproportionate set-shifting cost for age. Down-weighted placeholder LR.
+     */
+    executive?: "pos" | "neg";
     coherentProfile?: boolean;
   } = {},
 ): PostTestResult {
@@ -201,6 +208,9 @@ export function computePostTest(
   }
   if (options.speed) {
     signals.push({ source: "processing_speed", lr: config.fusion.lr_speed[options.speed] });
+  }
+  if (options.executive) {
+    signals.push({ source: "executive", lr: config.fusion.lr_executive[options.executive] });
   }
   if (options.coherentProfile) {
     signals.push({ source: "profile", lr: config.fusion.lr_profile });

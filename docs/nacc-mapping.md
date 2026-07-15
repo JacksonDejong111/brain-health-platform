@@ -222,6 +222,20 @@ set-shifting from raw speed) — add BEYOND the already-fused {cognition, memory
 **Verdict:** the executive signal — specifically the **B-A contrast** — **EARNS a place in the fusion** (opposite of
 naming). Highly significant beyond the fused set AND the full battery; the contrast adds as much as raw Trail B (so
 fuse the **contrast**, not raw B, to avoid double-counting speed); and it rescues LR+ 5.19 of the cases memory+speed
-clear. **Next step:** fuse the B-A contrast as a signal with a calibrated LR — **sign-off gated**. Caveats: in NACC
-"speed" = Trail A (deployed fused speed = SDMT, which overlaps); ΔAUC is modest because the battery already sits
-at ~0.88 — the stratified rescue (LR+ 5.19) is the decision-relevant number.
+clear. Caveats: in NACC "speed" = Trail A (deployed fused speed = SDMT, which overlaps); ΔAUC is modest because the
+battery already sits at ~0.88 — the stratified rescue (LR+ 5.19) is the decision-relevant number.
+
+**WIRED (2026-07-15).** The B-A contrast is now a fused §2 signal, `executive`, in the deterministic engine:
+- Config: `fusion.lr_executive { pos: 2.3, neg: 0.7 }` in `scoring.v0_1.json` (a **down-weighted PLACEHOLDER** — the
+  magnitude is not calibrated; it fuses the CONTRAST, not raw B); a `contrast` norm block
+  (`expected_b_minus_a_seconds_by_age`, `sd_seconds: 14`, `positive_if_z_at_least: 1.0`) added to
+  `fwt.v0_1.json` `trail_making`.
+- Engine: `computePostTest({ executive })` pushes the `executive` fusion signal (bounded by `FUSION_MULTIPLIER_CAP`),
+  `explainScreening` traces it ("Set-shifting task (Trails B vs A)").
+- Clinic scoring: `scoreTrailMaking` computes the age-normed `contrastZ`/`contrastOutcome` (requires BOTH parts done
+  validly + B completed; null otherwise, never imputed) and `scoreQuestionnaire` fuses `contrastOutcome`. The raw-B
+  `z`/`fusionOutcome` stay **supplementary display only** (their speed component overlaps SDMT). CSV export gains
+  `executive_expected_b_minus_a`, `executive_contrast_z`, `executive_contrast_outcome`.
+- **Still sign-off gated:** the LR magnitude is a placeholder pending clinical review + calibration on our own
+  clinician-confirmed outcomes (like every other fusion LR). What is now WIRED is the plumbing + the norm, not a
+  validated number.

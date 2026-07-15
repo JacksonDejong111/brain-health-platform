@@ -284,10 +284,12 @@ export interface QuestionnaireResult {
       fusionOutcome: "pos" | "neg" | null;
     } | null;
     /**
-     * Trail Making Test (executive / set-shifting). Null when not administered. SUPPLEMENTARY — captured,
-     * scored, and shown to the clinician, but NOT fused into the tier: its speed component would
-     * double-count the SDMT processing-speed signal. Fusing the B-minus-A executive contrast needs
-     * calibrated LRs + sign-off (a one-line change once resolved).
+     * Trail Making Test (executive / set-shifting). Null when not administered. The FUSED executive signal
+     * is the B-minus-A CONTRAST (`contrastOutcome`), which isolates set-shifting from raw speed so it does
+     * NOT double-count the SDMT processing-speed signal — NACC UDS4 incremental validity showed it adds
+     * decisively beyond the fused memory+speed set (docs/nacc-mapping.md §10). The raw-Trail-B interpretation
+     * (`z` / `fusionOutcome`) stays supplementary display only (its speed component overlaps SDMT).
+     * The fused contrast LR is a DOWN-WEIGHTED placeholder pending calibration + clinical sign-off.
      */
     executive: {
       administered: boolean;
@@ -298,8 +300,11 @@ export interface QuestionnaireResult {
       bErrors: number;
       completedB: boolean;
       expectedBSeconds: number; // age/education-normed expected TMT-B time
-      z: number | null; // (bSeconds - expected) / sd — higher = slower = worse
-      fusionOutcome: "pos" | "neg" | null; // supplementary only (never fused)
+      z: number | null; // raw TMT-B: (bSeconds - expected) / sd — higher = slower = worse
+      fusionOutcome: "pos" | "neg" | null; // raw-B interpretation — supplementary display only (never fused)
+      expectedBMinusASeconds: number | null; // age-normed expected B-A contrast time
+      contrastZ: number | null; // (bMinusA - expected) / sd — the executive contrast, isolated from speed
+      contrastOutcome: "pos" | "neg" | null; // the FUSED executive signal (null when B not completed)
     } | null;
     /** Cross-domain coherence feature: multiple domains impaired in a consistent way (more specific than any one). */
     coherentProfile: boolean;
@@ -793,10 +798,23 @@ function scoreTrailMaking(
       : Math.max(tm.education_adj_clamp_min, Math.min(tm.education_adj_clamp_max, (eduYears - tm.reference_education_years) * tm.education_adj_per_year));
   const expectedBSeconds = Math.round((base + eduAdj) * 10) / 10;
   const z = b.seconds !== null ? Math.round(((b.seconds - expectedBSeconds) / tm.sd_seconds) * 10) / 10 : null;
-  // Supplementary (NOT fused): "pos" (impaired) when B reached enough targets AND is slow for age/edu;
-  // "neg" when completed at normal speed; null when too few targets reached to interpret (never imputed).
+  // Raw-B interpretation — supplementary display only (never fused; its speed component overlaps SDMT):
+  // "pos" (impaired) when B reached enough targets AND is slow for age/edu; "neg" when normal; null when
+  // too few targets reached to interpret (never imputed).
   const fusionOutcome: "pos" | "neg" | null =
     b.reached < tm.min_targets_valid || z === null ? null : z >= tm.positive_if_z_at_least ? "pos" : "neg";
+
+  // The FUSED executive signal: the B-minus-A CONTRAST z (set-shifting cost isolated from raw speed, so it
+  // does not double-count SDMT). Requires BOTH parts done validly and a real contrast; null otherwise.
+  const c = tm.contrast;
+  const expectedBMinusASeconds = ageBand
+    ? c.expected_b_minus_a_seconds_by_age[ageBand] ?? c.expected_b_minus_a_seconds_by_age["55-59"]!
+    : c.expected_b_minus_a_seconds_by_age["55-59"]!;
+  const contrastValid =
+    bMinusA !== null && a.reached >= tm.min_targets_valid && b.reached >= tm.min_targets_valid && b.completed;
+  const contrastZ = contrastValid ? Math.round(((bMinusA! - expectedBMinusASeconds) / c.sd_seconds) * 10) / 10 : null;
+  const contrastOutcome: "pos" | "neg" | null =
+    contrastZ === null ? null : contrastZ >= c.positive_if_z_at_least ? "pos" : "neg";
 
   return {
     administered: true,
@@ -809,6 +827,9 @@ function scoreTrailMaking(
     expectedBSeconds,
     z,
     fusionOutcome,
+    expectedBMinusASeconds: contrastValid ? expectedBMinusASeconds : null,
+    contrastZ,
+    contrastOutcome,
   };
 }
 
@@ -920,9 +941,11 @@ export function scoreQuestionnaire(
   const speedDomain = answers.speed ? scoreProcessingSpeed(answers.speed, token, ageBand, eduYears) : null;
   const speedOutcome = speedDomain?.fusionOutcome ?? undefined;
 
-  // ---- Trail Making (executive / set-shifting): the domain SDMT speed + memory miss. SUPPLEMENTARY —
-  // captured + scored + shown to the clinician, but NOT folded into the tier (would double-count speed). ----
+  // ---- Trail Making (executive / set-shifting): the domain SDMT speed + memory miss. The B-minus-A
+  // CONTRAST is FUSED (isolates set-shifting from raw speed, so no double-count with SDMT) — NACC UDS4
+  // incremental validity earned it (docs/nacc-mapping.md §10). Raw-B stays supplementary display only. ----
   const executiveDomain = answers.trail ? scoreTrailMaking(answers.trail, ageBand, eduYears) : null;
+  const executiveContrast = executiveDomain?.contrastOutcome ?? undefined;
 
   // ---- Cross-domain coherence feature: memory impaired AND another domain impaired = a consistent
   // (non-random) multi-domain profile — more specific to real disease than any single low score. ----
@@ -955,6 +978,7 @@ export function scoreQuestionnaire(
     ...(fusionPattern ? { memoryPattern: fusionPattern } : {}),
     ...(clockOutcome ? { clock: clockOutcome } : {}),
     ...(speedOutcome ? { speed: speedOutcome } : {}),
+    ...(executiveContrast ? { executive: executiveContrast } : {}),
     ...(coherentProfile ? { coherentProfile: true } : {}),
   };
   const post = computePostTest(intake, testPositive, fusionOptions);

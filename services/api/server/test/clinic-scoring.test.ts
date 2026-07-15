@@ -332,10 +332,12 @@ describe("form safety — deterministic, parallel to the score (never changes th
   });
 });
 
-describe("Trail Making Test (executive / set-shifting) — engine-scored, SUPPLEMENTARY (never fused)", () => {
+describe("Trail Making Test (executive / set-shifting) — B-minus-A CONTRAST is FUSED; raw-B supplementary", () => {
   const ORDER_A = ["1", "2", "3", "4", "5", "6", "7", "8"];
   const ORDER_B = ["1", "A", "2", "B", "3", "C", "4", "D"];
   const perfect = (order: string[], msPerTap: number) => order.map((id, i) => ({ id, t: i * msPerTap }));
+  const execSignal = (r: ReturnType<typeof scoreQuestionnaire>) =>
+    r.fusionSignals.find((s) => s.source === "executive");
 
   it("layout spec yields the required orders and one position per target", () => {
     const spec = trailSpecForToken(TOKEN);
@@ -345,24 +347,32 @@ describe("Trail Making Test (executive / set-shifting) — engine-scored, SUPPLE
     expect([...spec.b.targets.map((t) => t.id)].sort()).toEqual([...ORDER_B].sort());
   });
 
-  it("a completed, fast TMT-B is within range (neg) — and is NOT among the fusion signals", () => {
-    const trail = { a: { taps: perfect(ORDER_A, 1000) }, b: { taps: perfect(ORDER_B, 2000) } }; // B ≈ 14s
+  it("a fast trail: the B-minus-A contrast is within range (neg) and fuses as a NEG executive signal", () => {
+    const trail = { a: { taps: perfect(ORDER_A, 1000) }, b: { taps: perfect(ORDER_B, 2000) } }; // A≈7s, B≈14s, B-A≈7s
     const r = scoreQuestionnaire(worriedWell({ trail }), "65-69", TOKEN);
     expect(r.domains.executive?.administered).toBe(true);
     expect(r.domains.executive?.completedB).toBe(true);
     expect(r.domains.executive?.bErrors).toBe(0);
-    expect(r.domains.executive?.fusionOutcome).toBe("neg");
-    expect(r.fusionSignals.map((s) => s.source)).not.toContain("executive");
+    expect(r.domains.executive?.fusionOutcome).toBe("neg"); // raw-B interpretation (supplementary)
+    expect(r.domains.executive?.contrastOutcome).toBe("neg"); // the FUSED contrast
+    // The contrast IS fused now, as a down-weighted negative signal (< 1.0).
+    const sig = execSignal(r);
+    expect(sig).toBeDefined();
+    expect(sig!.lr).toBeLessThan(1);
   });
 
-  it("a slow TMT-B is impaired (pos) but STILL not fused, and does not change the tier/zone", () => {
-    const trail = { a: { taps: perfect(ORDER_A, 1000) }, b: { taps: perfect(ORDER_B, 12000) } }; // B ≈ 84s
+  it("a slow trail: the B-minus-A contrast is impaired (pos), fuses as a POS signal, and raises the post-test probability", () => {
+    const trail = { a: { taps: perfect(ORDER_A, 1000) }, b: { taps: perfect(ORDER_B, 12000) } }; // A≈7s, B≈84s, B-A≈77s
     const withTrail = scoreQuestionnaire(worriedWell({ trail }), "65-69", TOKEN);
     const without = scoreQuestionnaire(worriedWell(), "65-69", TOKEN);
-    expect(withTrail.domains.executive?.fusionOutcome).toBe("pos");
-    expect(withTrail.fusionSignals.map((s) => s.source)).not.toContain("executive");
-    expect(withTrail.tier).toBe(without.tier);
-    expect(withTrail.zone).toBe(without.zone);
+    expect(withTrail.domains.executive?.fusionOutcome).toBe("pos"); // raw-B (supplementary)
+    expect(withTrail.domains.executive?.contrastOutcome).toBe("pos"); // the FUSED contrast
+    const sig = execSignal(withTrail);
+    expect(sig).toBeDefined();
+    expect(sig!.lr).toBeGreaterThan(1); // a positive executive signal
+    // Fusing a positive independent signal must move the post-test probability up vs. no trail at all.
+    expect(withTrail.postTestProb).toBeGreaterThan(without.postTestProb);
+    expect(without.fusionSignals.map((s) => s.source)).not.toContain("executive");
   });
 
   it("counts a sequencing error and still completes; reports B-minus-A", () => {
@@ -376,11 +386,14 @@ describe("Trail Making Test (executive / set-shifting) — engine-scored, SUPPLE
     expect(r.domains.executive?.bMinusA).not.toBeNull();
   });
 
-  it("too few targets reached -> not interpretable (null), never imputed", () => {
+  it("too few targets reached -> contrast not interpretable (null), never imputed, and NOT fused", () => {
     const trail = { a: { taps: perfect(ORDER_A, 1000) }, b: { taps: [{ id: "1", t: 0 }, { id: "A", t: 500 }] } };
     const r = scoreQuestionnaire(worriedWell({ trail }), "65-69", TOKEN);
     expect(r.domains.executive?.completedB).toBe(false);
     expect(r.domains.executive?.fusionOutcome).toBeNull();
+    expect(r.domains.executive?.contrastZ).toBeNull();
+    expect(r.domains.executive?.contrastOutcome).toBeNull();
+    expect(r.fusionSignals.map((s) => s.source)).not.toContain("executive"); // null contrast is never fused
   });
 
   it("omits the executive domain entirely when not administered", () => {

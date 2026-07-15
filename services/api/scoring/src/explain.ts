@@ -32,6 +32,7 @@ const SIGNAL_LABELS: Record<string, string> = {
   memory_pattern: "Memory pattern (recall vs recognition)",
   clock: "Clock-drawing task",
   processing_speed: "Processing-speed task",
+  executive: "Set-shifting task (Trails B vs A)",
   profile: "Consistent cross-domain pattern",
   confirmatory: "Confirmatory test",
 };
@@ -87,6 +88,7 @@ export function explainScreening(
     memoryPattern?: "storage" | "retrieval";
     clock?: "pos" | "neg";
     speed?: "pos" | "neg";
+    executive?: "pos" | "neg";
     coherentProfile?: boolean;
   } = {},
 ): ScreeningTrace {
@@ -113,6 +115,7 @@ export function explainScreening(
       memoryPattern: options.memoryPattern,
       clock: options.clock,
       speed: options.speed,
+      executive: options.executive,
       coherentProfile: options.coherentProfile,
     });
     trace.signals = post.signals.map((s) => ({ source: s.source, label: SIGNAL_LABELS[s.source] ?? s.source, lr: Math.round(s.lr * 100) / 100 }));

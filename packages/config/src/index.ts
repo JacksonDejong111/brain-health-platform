@@ -521,6 +521,13 @@ export interface FwtConfig {
     education_adj_clamp_min: number;
     education_adj_clamp_max: number;
     expected_b_seconds_by_age: Record<string, number>;
+    /** B-minus-A executive CONTRAST norm — the FUSED executive signal (isolated from raw speed; NACC §10). */
+    contrast: {
+      expected_b_minus_a_seconds_by_age: Record<string, number>;
+      sd_seconds: number;
+      positive_if_z_at_least: number;
+      _note?: string;
+    };
     _note?: string;
   };
   /** Confrontation/responsive NAMING (anomia) — supplementary, NOT fused. Normed like fluency; items are

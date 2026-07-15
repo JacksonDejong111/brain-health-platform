@@ -73,6 +73,16 @@ describe("multi-domain fusion (brief v3)", () => {
     expect(onNegMemory.signals.map((s) => s.source)).toContain("processing_speed");
   });
 
+  it("the executive contrast (Trails B-minus-A) fuses independently, even on a negative memory test", () => {
+    const pos = computePostTest(intake, true, { executive: "pos" });
+    const neg = computePostTest(intake, true, { executive: "neg" });
+    expect(pos.signals.map((s) => s.source)).toContain("executive");
+    expect(pos.postTestProb).toBeGreaterThan(neg.postTestProb);
+    // Like speed, it catches cases a memory test misses — so it fuses on a negative memory result too.
+    const onNegMemory = computePostTest(intake, false, { executive: "pos" });
+    expect(onNegMemory.signals.map((s) => s.source)).toContain("executive");
+  });
+
   it("the storage contrast is weighted more strongly than the other domain features", () => {
     expect(config.fusion.lr_memory_pattern.storage).toBeGreaterThan(config.fusion.lr_clock.pos);
     expect(config.fusion.lr_memory_pattern.storage).toBeGreaterThan(config.fusion.lr_profile);
@@ -85,9 +95,9 @@ describe("multi-domain fusion (brief v3)", () => {
   });
 
   it("stacked domain signals never exceed the fusion cap (no runaway from gating)", () => {
-    const r = computePostTest(intake, true, { memoryPattern: "storage", clock: "pos", speed: "pos", coherentProfile: true, speech: "pos" });
+    const r = computePostTest(intake, true, { memoryPattern: "storage", clock: "pos", speed: "pos", executive: "pos", coherentProfile: true, speech: "pos" });
     expect(r.fusedLikelihoodRatio).toBeLessThanOrEqual(config.fusion.FUSION_MULTIPLIER_CAP + 1e-9);
-    expect(r.signals.map((s) => s.source)).toEqual(["cognitive", "speech", "memory_pattern", "clock", "processing_speed", "profile"]);
+    expect(r.signals.map((s) => s.source)).toEqual(["cognitive", "speech", "memory_pattern", "clock", "processing_speed", "executive", "profile"]);
   });
 
   it("omitted domains are simply not fused (single-task screening unchanged)", () => {

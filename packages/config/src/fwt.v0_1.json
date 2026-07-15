@@ -91,6 +91,12 @@
       "75-79": 40,
       "80-84": 48,
       "85+": 56
+    },
+    "contrast": {
+      "_note": "B-minus-A executive CONTRAST norm (set-shifting cost isolated from raw speed). This is the signal the NACC incremental-validity analysis showed adds beyond memory+speed and should be FUSED (docs/nacc-mapping.md §10) — it feeds lr_executive in scoring.v0_1.json. Expected B-A seconds RISES with age; a contrast z at/above the cutoff = executive impairment. Fusing the CONTRAST (not raw Trail B) avoids double-counting the SDMT speed signal. Only interpretable when BOTH parts completed. ALL PLACEHOLDER pending calibration + clinical sign-off.",
+      "expected_b_minus_a_seconds_by_age": { "55-59": 12, "60-64": 14, "65-69": 16, "70-74": 20, "75-79": 25, "80-84": 30, "85+": 36 },
+      "sd_seconds": 14,
+      "positive_if_z_at_least": 1.0
     }
   },
   "naming": {

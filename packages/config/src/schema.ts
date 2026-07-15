@@ -39,6 +39,9 @@ export interface ScoringConfig {
     lr_clock: { pos: number; neg: number };
     /** Processing-speed task (SDMT-style) — the vascular/subcortical/mixed detector, gaming-resistant. */
     lr_speed: { pos: number; neg: number };
+    /** Executive / set-shifting = the Trail-Making B-minus-A CONTRAST (isolated from raw speed). Fused
+     *  per the NACC incremental-validity analysis (docs/nacc-mapping.md §10). Placeholder LR pending sign-off. */
+    lr_executive: { pos: number; neg: number };
     lr_profile: number;
     FUSION_MULTIPLIER_CAP: number;
   };

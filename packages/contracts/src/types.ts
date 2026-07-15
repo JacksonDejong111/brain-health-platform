@@ -19,6 +19,7 @@ export interface FusionSignal {
    * Which signal. cognitive = the primary memory-recall test; memory_pattern = the recognition-trial
    * storage-vs-retrieval refinement; clock = the clock-drawing task (visuospatial + executive, one
    * observation); processing_speed = the SDMT-style speeded task (vascular/subcortical detector);
+   * executive = the Trail-Making B-minus-A CONTRAST (set-shifting isolated from raw speed);
    * profile = the cross-domain coherence feature (brief v3 multi-domain assessment); plus consented
    * passive speech and eye-tracking. Informant is in the prior, not fused.
    */
@@ -30,6 +31,7 @@ export interface FusionSignal {
     | "memory_pattern"
     | "clock"
     | "processing_speed"
+    | "executive"
     | "profile";
   lr: number;
 }
