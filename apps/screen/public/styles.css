@@ -151,6 +151,11 @@ body { margin: 0; min-height: 100dvh; display: flex; flex-direction: column; bac
 .namingItem { margin-bottom: 18px; }
 .namingImg { display: block; max-width: 220px; max-height: 220px; margin: 0 auto 10px; border-radius: var(--r-patient); }
 .namingPrompt { display: block; font: 500 17px var(--sans); color: var(--patient-strong); line-height: 1.5; margin-bottom: 8px; }
+/* "Begin" button on a timed task's ready screen — start the clock only when the patient is ready. */
+.beginrow { display: flex; justify-content: center; margin: 32px 0 8px; }
+.beginbtn { font: 600 18px var(--sans); color: #fff; background: var(--primary); border: none; border-radius: var(--r-patient); padding: 16px 52px; cursor: pointer; transition: background 0.12s; }
+.beginbtn:hover { background: #26405e; }
+.beginbtn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
 /* ---- Nav buttons (56px, not pills) ---- */
 .nav { display: flex; gap: 14px; margin-top: 20px; }

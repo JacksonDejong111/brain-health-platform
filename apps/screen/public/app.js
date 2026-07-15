@@ -65,6 +65,11 @@ const state = {
   fluencyDone: false,
   speedDone: false,
   trailDone: false,
+  // A timed task shows its instructions with a "Begin" button first; the timer starts only on Begin, so
+  // reading the instructions never eats into the clock. Not persisted — a reload re-shows the ready screen.
+  fluencyStarted: false,
+  speedStarted: false,
+  trailStarted: false,
   freeRecallStart: 0, // timestamp when the delayed free-recall step opened (for lookup-timing validity)
   encodeEndAt: 0, // timestamp when encoding finished (leaving immediate recall) — for the delay measure
   timing: {}, // per-task { shownAt, firstAt } for the response-latency capture (Priority 3)
@@ -210,6 +215,24 @@ function stopSpeedTimer() {
   }
 }
 
+// Trail Making has no countdown (it ends when the targets are tapped), but since Continue is disabled during
+// a timed task, a patient who cannot finish would be stuck — so a generous safety cap auto-advances it. This
+// is a UX safeguard only; the ENGINE still scores from whatever taps were captured (partial-attempt aware).
+const TRAIL_CAP_SECONDS = 120;
+let trailTimer = null;
+function stopTrailTimer() {
+  if (trailTimer) {
+    clearTimeout(trailTimer);
+    trailTimer = null;
+  }
+}
+function startTrailCap() {
+  stopTrailTimer();
+  trailTimer = setTimeout(() => {
+    if (!state.trailDone) { state.trailDone = true; commitTrail(); render(); }
+  }, TRAIL_CAP_SECONDS * 1000);
+}
+
 function nextLabel(step) {
   if (step.kind === "fwtEncode") return t("gotThem");
   if (state.i === STEPS.length - 1) return t("submit"); // the last step submits
@@ -241,6 +264,7 @@ function render() {
   const body = $("stepBody");
   if (step.kind !== "fluency") stopFluencyTimer();
   if (step.kind !== "speed") stopSpeedTimer();
+  if (step.kind !== "trail") stopTrailTimer();
   const flowLen = state.stage === 2 ? STEPS.length : stage2Start();
   $("bar").style.width = `${Math.round((state.i / flowLen) * 100)}%`;
   // Plain "Step X of Y" throughout — a concrete count is far less anxiety-provoking than a vague "just a
@@ -510,8 +534,14 @@ function renderTrail(body) {
   const aDone = trailReached(trailState.aTaps, spec.a.order) >= spec.a.order.length;
   const bDone = trailReached(trailState.bTaps, spec.b.order) >= spec.b.order.length;
   if (aDone && bDone) state.trailDone = true;
+  $("nextBtn").disabled = !state.trailDone; // no skipping a timed task
   if (state.trailDone) {
+    stopTrailTimer();
     body.innerHTML = `<h1 class="h1">${esc(t("trailTitle"))}</h1><p class="lead">${esc(t("trailDoneMsg"))}</p>`;
+    return;
+  }
+  if (!state.trailStarted) {
+    renderTaskReady(body, "trailTitle", "trailLeadA", () => { state.trailStarted = true; startTrailCap(); render(); });
     return;
   }
   trailState.round = aDone ? "b" : "a";
@@ -964,8 +994,25 @@ function readAloudToggle() {
   } catch { readingAloud = false; updateListenBtn(); }
 }
 
+// A timed task's READY screen: the instructions + a "Begin" button. The timer/clock only starts when the
+// patient taps Begin (onBegin), so reading time never counts against them. Continue stays disabled here.
+function renderTaskReady(body, titleKey, leadKey, onBegin) {
+  body.innerHTML = `<h1 class="h1">${esc(t(titleKey))}</h1>
+    <p class="lead">${esc(t(leadKey))}</p>
+    <div class="beginrow"><button type="button" class="beginbtn" id="beginBtn">${esc(t("beginTask"))}</button></div>`;
+  const btn = $("beginBtn");
+  btn.addEventListener("click", onBegin);
+  btn.focus();
+}
+
 // ---- Timed category fluency ----
 function renderFluency(body) {
+  // A timed task cannot be skipped with Continue — it's enabled only once the task has finished.
+  $("nextBtn").disabled = !state.fluencyDone;
+  if (!state.fluencyDone && !state.fluencyStarted) {
+    renderTaskReady(body, "fluencyTitle", "fluencyLead", () => { state.fluencyStarted = true; render(); });
+    return;
+  }
   if (state.fluencyDone) {
     const list = (state.answers.fluencyAnimals || []).join(", ") || "—";
     body.innerHTML = `<h1 class="h1">${esc(t("fluencyTitle"))}</h1>
@@ -1066,6 +1113,11 @@ function renderSpeed(body) {
   if (!spec || !Array.isArray(spec.symbols) || !spec.symbols.length) {
     // Older server / dev fallback: no spec -> skip gracefully (the step just explains and continues).
     body.innerHTML = `<h1 class="h1">${esc(t("speedTitle"))}</h1><p class="lead">${esc(t("speedUnavailable"))}</p>`;
+    return;
+  }
+  $("nextBtn").disabled = !state.speedDone; // no skipping a timed task
+  if (!state.speedDone && !state.speedStarted) {
+    renderTaskReady(body, "speedTitle", "speedLead", () => { state.speedStarted = true; render(); });
     return;
   }
   if (state.speedDone) {
@@ -1408,6 +1460,7 @@ function safetyScreen(resp) {
   clearProgress();
   stopFluencyTimer();
   stopSpeedTimer();
+  stopTrailTimer();
   $("bar").style.width = "100%";
   $("backBtn").hidden = true;
   $("nextBtn").hidden = true;
@@ -1428,6 +1481,7 @@ function thanks() {
   clearProgress(); // completed — no resume state to keep
   stopFluencyTimer();
   stopSpeedTimer();
+  stopTrailTimer();
   $("bar").style.width = "100%";
   $("backBtn").hidden = true;
   $("nextBtn").hidden = true;
