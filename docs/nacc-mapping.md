@@ -207,3 +207,21 @@ stratifies future risk ~6-fold. This is the strongest in-repo evidence for the *
 premise. Caveats: predicting the future is intrinsically modest (~0.7 is good); age contributes (but cognition
 adds on top); NACC is enriched/spectrum-biased so absolute rates don't transport — the **direction** does; and this
 is the signal-model, not the deployed engine's exact posterior (a natural follow-up, as is a time-to-event model).
+
+## 10. Should the executive (Trail B) signal be FUSED? — `npm run executive:nacc`
+The OPPOSITE question to naming (§8): does Trail B — specifically the **B-minus-A contrast** (which isolates
+set-shifting from raw speed) — add BEYOND the already-fused {cognition, memory, speed}? `nacc-executive-cli.ts`
+→ `data/nacc-executive.json`.
+
+- **Logistic (continuous, cutoff-free):**
+  - Trail B beyond {cognition, memory, speed} (n=20,513): AUC 0.872 → 0.877; coef Wald z **17.5**, LR χ² **321** → **p<0.001**.
+  - beyond the FULL battery {cognition, memory, fluency, clock, speed} (n=20,063): AUC 0.882 → 0.885; z 13.8, χ² 196 → **p<0.001** — it **still adds** (naming vanished here).
+  - **the B-A contrast** beyond {cognition, memory, speed}: same gain (ΔAUC +0.006, χ² 321) — confirming the added value is the **executive** part, not the speed part (Trail A/speed is already in the baseline).
+- **Stratified:** in the (normal cognition, normal speed) cell — the ~9,600 people BOTH the memory *and* speed screens clear, 12% still cases — Trail B LR+ is **5.19**. It rescues the executive/vascular cases the fused signals miss.
+
+**Verdict:** the executive signal — specifically the **B-A contrast** — **EARNS a place in the fusion** (opposite of
+naming). Highly significant beyond the fused set AND the full battery; the contrast adds as much as raw Trail B (so
+fuse the **contrast**, not raw B, to avoid double-counting speed); and it rescues LR+ 5.19 of the cases memory+speed
+clear. **Next step:** fuse the B-A contrast as a signal with a calibrated LR — **sign-off gated**. Caveats: in NACC
+"speed" = Trail A (deployed fused speed = SDMT, which overlaps); ΔAUC is modest because the battery already sits
+at ~0.88 — the stratified rescue (LR+ 5.19) is the decision-relevant number.
