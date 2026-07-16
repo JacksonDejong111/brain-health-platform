@@ -275,3 +275,32 @@ rare classes (Vascular n=581) are observed thinly — we can't honestly name a c
 deployment framing is a **coarse 2-way lean** (AD vs rest, AUC ~0.71), not a confident 4-way subtype; (3) Trail-B
 non-completion correlates with severity, so complete-case models lean toward the less impaired. All of it stays
 **clinical-sign-off gated** (brief constraints 2 + 5: router never gatekeeper, no diagnostic language). SHADOW, never applied.
+
+## 12. Is the engine's PROBABILITY calibrated (not just discriminative)? — `npm run probcal:nacc`
+Every prior runner measured DISCRIMINATION (AUC — can it rank a case above a non-case?). This one measures
+CALIBRATION: when the engine says "60%", are ~60% of those people actually cases? It runs the REAL engine
+(`computePostTest`: age-anchored prior × fused {cognitive, memory-pattern, clock, speed, cross-domain profile};
+executive excluded — NACC gives raw Trail-B, the engine fuses the B-A contrast) over each subject and compares
+the predicted probability to NACC's label (binary_udsd). `nacc-probcal-cli.ts` → `data/nacc-probcal.json`.
+Run N=42,795 subjects.
+
+- **Discrimination:** AUC **0.782** (consistent with the other analyses — the ranking is good).
+- **Calibration slope 0.444** → **over-confident**: the placeholder LRs are ~2× too strong on the log-odds
+  scale. The reliability diagram is monotonic (predicted rises with observed) but the predicted log-odds move
+  ~2.25× more than they should. Calibration intercept 1.94 (base-rate/label-breadth — NOT transported).
+- **Held-out recalibration proves the fix generalizes:** fit slope+intercept on a train split, apply to the
+  held-out test split → Brier **0.383 → 0.181**, ECE **0.420 → 0.033** (≈13× lower calibration error).
+
+**What transports vs what doesn't (the crux):** NACC is memory-clinic ENRICHED (58.9% cases vs a community few
+%), and the label spans MCI|dementia while the prior anchors to community DEMENTIA prevalence — so the overall
+LEVEL (mean predicted 16.2% vs observed 58.9%) is an expected offset that lives in the INTERCEPT and is
+**re-anchored to the community prior at deployment, never read off NACC**. The calibration **SLOPE** is a
+property of the evidence-weighting and DOES transport: it says our LRs are too extreme.
+
+**Verdict + shadow recommendation:** the engine discriminates well but is **over-confident** — the deployed
+probabilities should be **shrunk** (a ~0.44 factor on the fused log-odds update) and the level re-anchored to the
+community prevalence. This is the number that turns "we have LRs" into "we have a *validated* probability." It
+is SHADOW, never auto-applied; the shrinkage magnitude is entangled with the enriched sample + placeholder
+cutoffs, so the calibrated correction is itself a **placeholder pending clinical sign-off + calibration on our
+own outcomes**. The transportable takeaway: *the placeholder LRs are too aggressive — the model needs
+tempering, not sharpening.*

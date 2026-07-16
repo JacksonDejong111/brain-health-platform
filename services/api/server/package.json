@@ -15,7 +15,8 @@
     "incremental:nacc": "tsx src/nacc-incremental-cli.ts",
     "conversion:nacc": "tsx src/nacc-conversion-cli.ts",
     "executive:nacc": "tsx src/nacc-executive-cli.ts",
-    "subtype:nacc": "tsx src/nacc-subtype-cli.ts"
+    "subtype:nacc": "tsx src/nacc-subtype-cli.ts",
+    "probcal:nacc": "tsx src/nacc-probcal-cli.ts"
   },
   "dependencies": {
     "@dp/config": "*",
