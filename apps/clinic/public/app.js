@@ -2165,11 +2165,14 @@ async function showMfa(step) {
     $("mfaSub").textContent = t("mfaEnrollSub");
     $("mfaEnroll").hidden = false;
     try {
-      const { factorId, qrSvg, secret } = await enrollMfa();
+      const { factorId, qrSvg, secret, uri } = await enrollMfa();
       mfaFactorId = factorId;
       // qrSvg is a trusted SVG (or data URI) from our own Supabase project.
       $("mfaQr").innerHTML = qrSvg.startsWith("data:") ? `<img src="${qrSvg}" alt="Authenticator QR code">` : qrSvg;
       $("mfaSecret").textContent = secret;
+      // On a phone, tapping the otpauth:// link hands off directly to the installed authenticator app.
+      const openEl = $("mfaOpen");
+      if (uri) { openEl.href = uri; openEl.hidden = false; } else openEl.hidden = true;
     } catch (err) {
       $("mfaError").textContent = (err && err.message) || t("mfaFailed");
     }

@@ -194,10 +194,12 @@ async function showMfa(step) {
     document.getElementById("mfaSub").textContent = "Set up two-factor authentication to continue.";
     document.getElementById("mfaEnroll").hidden = false;
     try {
-      const { factorId, qrSvg, secret } = await enrollMfa();
+      const { factorId, qrSvg, secret, uri } = await enrollMfa();
       mfaFactorId = factorId;
       document.getElementById("mfaQr").innerHTML = qrSvg.startsWith("data:") ? `<img src="${qrSvg}" alt="Authenticator QR code">` : qrSvg;
       document.getElementById("mfaSecret").textContent = secret;
+      const openEl = document.getElementById("mfaOpen");
+      if (uri) { openEl.href = uri; openEl.hidden = false; } else openEl.hidden = true;
     } catch (err) { document.getElementById("mfaError").textContent = (err && err.message) || "Verification failed."; }
   } else {
     document.getElementById("mfaSub").textContent = "Enter the 6-digit code from your authenticator app.";

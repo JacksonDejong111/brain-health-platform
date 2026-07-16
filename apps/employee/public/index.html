@@ -45,8 +45,9 @@
         <h2 class="login__title">Two-factor authentication</h2>
         <p class="login__lead" id="mfaSub">Enter the 6-digit code from your authenticator app.</p>
         <div id="mfaEnroll" hidden>
-          <p class="login__lead">Scan this with an authenticator app (Google Authenticator, Authy, Microsoft Authenticator), then enter the 6-digit code it shows.</p>
+          <p class="login__lead">In your authenticator app (Google Authenticator, Authy, Microsoft Authenticator), tap Add / +, choose "Scan a QR code", and point it at this. Your phone's camera app won't open it — this is not a web link.</p>
           <div id="mfaQr" class="mfa__qr" role="img" aria-label="Authenticator QR code"></div>
+          <a id="mfaOpen" href="#" hidden style="display:block;margin:0 0 12px;font-size:13px">On your phone? Tap to open in your authenticator app</a>
           <p class="login__lead">Can't scan? Enter this key manually:<br /><code id="mfaSecret"></code></p>
         </div>
         <form id="mfaForm" class="login__form">
