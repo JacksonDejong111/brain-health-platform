@@ -163,8 +163,8 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .main { flex: 1; min-width: 0; padding: 26px 30px; }
 
 /* ---- Header ---- */
-.head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
-.head__actions { display: flex; align-items: center; gap: 12px; }
+.head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+.head__actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
 .h1 { font: 600 25px var(--sans); letter-spacing: -0.015em; color: var(--ink); margin: 0 0 5px; }
 .sub { font: 400 14px var(--sans); color: var(--text-muted); max-width: 520px; margin: 0; }
 
@@ -457,7 +457,7 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .linkbox__row { display: flex; gap: 10px; margin: 12px 0 14px; }
 .linkbox__input { flex: 1; height: 38px; padding: 0 12px; font-size: 12px; color: var(--text-dim); background: var(--inset); border: var(--hairline); border-radius: var(--r-control); }
 
-.dhead__actions { display: flex; align-items: center; gap: 12px; }
+.dhead__actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
 
 /* ================= Workstation layout (patient list) ================= */
 /* Sidebar: grouped nav + sub-items + bottom logout */
@@ -637,6 +637,11 @@ button.cal__cell:not(.cal__cell--today):not(.cal__cell--sel):hover { background:
   /* Stack the rail below the table so the patient columns always have full width. */
   .ws { grid-template-columns: 1fr; }
   .rail { order: 2; }
+  /* Below the width where all six columns fit, the table scrolls horizontally INSIDE its panel rather
+     than clipping columns (panel is overflow:hidden) or overflowing the page. Every column stays
+     reachable for the clinician on a tablet/phone; the grid/card view remains an option too. */
+  .wsmain .panel { overflow-x: auto; }
+  .wsmain .thead, .wsmain .trow { min-width: 680px; }
 }
 
 /* ---- Print / Save-as-PDF: clean one-page screening summary ---- */
@@ -696,10 +701,19 @@ button.cal__cell:not(.cal__cell--today):not(.cal__cell--sel):hover { background:
   .dgrid { grid-template-columns: 1fr; }
   .stats { grid-template-columns: repeat(2, 1fr); }
   .topbar__who { display: none; }
-  /* Mobile: keep checkbox · Name · Next (the key indicator); hide last-screened, risk, status. */
-  .thead, .trow { grid-template-columns: 24px minmax(0,1fr) 132px; column-gap: 12px; }
-  .thead span:nth-child(3), .thead span:nth-child(4), .thead span:nth-child(6),
-  .cell--detail, .trow .cell:nth-child(4), .cell--status { display: none; }
+  /* Table keeps all columns here — it scrolls horizontally inside its panel (see the ≤1180 rule), so
+     nothing is clipped. Patients who want a compact view can switch to the grid/card layout. */
+}
+
+/* Phone polish: tighter page/topbar edge padding + domain-profile rows that fit a narrow screen so the
+   detail view never overflows sideways. */
+@media (max-width: 560px) {
+  .page { padding: 18px 14px 30px; }
+  .topbar { padding: 12px 16px; gap: 12px; }
+  .prof__hd, .prow { grid-template-columns: minmax(78px, 1fr) minmax(48px, 1.2fr) 60px; gap: 10px; }
+  .prow__z { width: 26px; }
+  /* Calibration table scrolls within its card on a phone rather than pushing the page sideways. */
+  .calib { display: block; overflow-x: auto; }
 }
 
 /* --- Accessibility (WCAG 2.1 AA) --- */
