@@ -1371,12 +1371,9 @@ function profileChart(cp) {
   let body;
   if (lean) {
     const pos = Math.max(0, Math.min(100, lean.position * 100));
-    const bandL = Math.max(0, pos - 14).toFixed(0);
-    const bandR = Math.max(0, 100 - pos - 14).toFixed(0);
     body = `<div class="lean">
         <div class="lean__poles"><span class="amn">${esc(t("profPoleAmn"))}</span><span class="dys">${esc(t("profPoleDys"))}</span></div>
         <div class="lean__track">
-          <div class="lean__band" style="left:${bandL}%; right:${bandR}%"></div>
           <div class="lean__marker" data-left="${pos.toFixed(0)}%" style="left:50%"></div>
         </div>
         <div class="lean__scale"><span>${esc(t("profScaleAmn"))}</span><span>${esc(t("profScaleMid"))}</span><span>${esc(t("profScaleDys"))}</span></div>

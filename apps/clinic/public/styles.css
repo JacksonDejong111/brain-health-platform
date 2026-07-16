@@ -352,9 +352,9 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .lean__poles .amn { color: var(--amnestic); }
 .lean__poles .dys { color: var(--dysexec); }
 .lean__track { position: relative; height: 13px; border-radius: 7px;
-  background: linear-gradient(90deg, var(--amnestic) 0%, var(--risk-track) 44%, var(--risk-track) 56%, var(--dysexec) 100%); }
-.lean__band { position: absolute; top: -3px; bottom: -3px; border-radius: 8px; background: var(--surface); opacity: 0.34; border: 1px dashed var(--border-strong); }
-.lean__marker { position: absolute; top: -5px; width: 4px; height: 23px; border-radius: 2px; background: var(--ink); transform: translateX(-2px); }
+  /* Solid pole blocks at each end, fading to a neutral middle — so the poles read as real colour, not a wash. */
+  background: linear-gradient(90deg, var(--amnestic) 0%, var(--amnestic) 12%, var(--risk-track) 42%, var(--risk-track) 58%, var(--dysexec) 88%, var(--dysexec) 100%); }
+.lean__marker { position: absolute; top: -5px; width: 4px; height: 23px; border-radius: 2px; background: var(--ink); box-shadow: 0 0 0 1.5px var(--surface); transform: translateX(-2px); }
 /* Fill-in animations (match the rest of the page): the lean marker slides to its position, the domain bars
    grow from 0 — both gated by .anim-on so search / language re-renders settle instantly. */
 .anim-on .lean__marker { transition: left 0.85s cubic-bezier(0.2, 0.8, 0.2, 1); }
