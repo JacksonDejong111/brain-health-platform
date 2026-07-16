@@ -355,6 +355,11 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
   background: linear-gradient(90deg, var(--amnestic) 0%, var(--risk-track) 44%, var(--risk-track) 56%, var(--dysexec) 100%); }
 .lean__band { position: absolute; top: -3px; bottom: -3px; border-radius: 8px; background: var(--surface); opacity: 0.34; border: 1px dashed var(--border-strong); }
 .lean__marker { position: absolute; top: -5px; width: 4px; height: 23px; border-radius: 2px; background: var(--ink); transform: translateX(-2px); }
+/* Fill-in animations (match the rest of the page): the lean marker slides to its position, the domain bars
+   grow from 0 — both gated by .anim-on so search / language re-renders settle instantly. */
+.anim-on .lean__marker { transition: left 0.85s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.anim-on .prow__fill { transition: width 0.9s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@media (prefers-reduced-motion: reduce) { .anim-on .lean__marker, .anim-on .prow__fill { transition: none; } }
 .lean__scale { display: flex; justify-content: space-between; margin-top: 7px; font: 600 10px var(--mono); letter-spacing: 0.03em; text-transform: uppercase; color: var(--text-faint); }
 .lean__read { display: flex; align-items: baseline; gap: 10px; margin-top: 15px; flex-wrap: wrap; }
 .lean__verdict { font: 600 16px var(--sans); color: var(--ink); }

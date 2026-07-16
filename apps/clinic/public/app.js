@@ -77,15 +77,17 @@ function finalizeEl(el) {
   if (el.matches("[data-count]")) runCount(el, true);
   else if (el.matches("[data-grow]")) applyGrow(el);
   else if (el.matches(".gaugearc__val[data-fill]")) el.style.strokeDashoffset = el.getAttribute("data-fill");
+  else if (el.matches("[data-left]")) el.style.left = el.getAttribute("data-left"); // slide-in marker (cognitive-profile lean)
   else if (el.matches("[data-reveal]")) el.classList.add("is-in");
 }
 function animateEl(el) {
   if (el.matches("[data-count]")) runCount(el, false);
   else if (el.matches("[data-grow]")) applyGrow(el);
   else if (el.matches(".gaugearc__val[data-fill]")) el.style.strokeDashoffset = el.getAttribute("data-fill");
+  else if (el.matches("[data-left]")) el.style.left = el.getAttribute("data-left");
   else if (el.matches("[data-reveal]")) { el.classList.add("donut--anim"); requestAnimationFrame(() => el.classList.add("is-in")); }
 }
-const ANIM_SEL = "[data-count],[data-grow],.gaugearc__val[data-fill],[data-reveal]";
+const ANIM_SEL = "[data-count],[data-grow],.gaugearc__val[data-fill],[data-left],[data-reveal]";
 
 let viewObserver = null;
 // Settle a freshly-rendered view. animate=true -> each number counts up / each chart fills the moment
@@ -1375,7 +1377,7 @@ function profileChart(cp) {
         <div class="lean__poles"><span class="amn">${esc(t("profPoleAmn"))}</span><span class="dys">${esc(t("profPoleDys"))}</span></div>
         <div class="lean__track">
           <div class="lean__band" style="left:${bandL}%; right:${bandR}%"></div>
-          <div class="lean__marker" style="left:${pos.toFixed(0)}%"></div>
+          <div class="lean__marker" data-left="${pos.toFixed(0)}%" style="left:50%"></div>
         </div>
         <div class="lean__scale"><span>${esc(t("profScaleAmn"))}</span><span>${esc(t("profScaleMid"))}</span><span>${esc(t("profScaleDys"))}</span></div>
         <div class="lean__read"><span class="lean__verdict">${esc(t("profLean_" + lean.label))}</span><span class="lean__conf">${esc(t("profConf_" + lean.confidence))}</span></div>
@@ -1399,8 +1401,8 @@ function profileDetail(cp) {
     const w = Math.max(0, Math.min(100, (d.z / 3) * 100));
     return `<div class="prow">
         <div class="prow__l"><div class="prow__name">${esc(t("profDomain_" + d.key))}</div><div class="prow__tag ${poleClass[d.pole]}">${esc(t("profPole_" + d.pole))}</div></div>
-        <div class="prow__bar"><div class="prow__fill" style="width:${w.toFixed(0)}%; background:${poleFill[d.pole]}"></div></div>
-        <div class="prow__r"><span class="prow__z mono">${d.z.toFixed(1)}</span><span class="sev sev--${d.severity}">${esc(t("profSev_" + d.severity))}</span></div>
+        <div class="prow__bar"><div class="prow__fill" data-grow="w:${w.toFixed(0)}" style="width:0; background:${poleFill[d.pole]}"></div></div>
+        <div class="prow__r"><span class="prow__z mono" data-count="${d.z.toFixed(1)}" data-count-dec="1">0.0</span><span class="sev sev--${d.severity}">${esc(t("profSev_" + d.severity))}</span></div>
       </div>`;
   }).join("");
   // A slim toggle LINE; the domain detail expands in a card BELOW it (like the demo). Reuses the app's
