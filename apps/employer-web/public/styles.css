@@ -167,3 +167,9 @@ html, body {
   color: var(--muted);
   font-size: 0.85rem;
 }
+
+/* MFA (two-factor) QR + code */
+.mfa__qr { display: grid; place-items: center; margin: 4px auto 12px; width: 184px; height: 184px; background: #fff; border: 1px solid #d9d4ca; border-radius: 8px; padding: 8px; }
+.mfa__qr svg, .mfa__qr img { width: 100%; height: 100%; display: block; }
+#mfaSecret { font-family: ui-monospace, Consolas, monospace; font-weight: 600; word-break: break-all; }
+#mfaCode { text-align: center; letter-spacing: 0.25em; font-family: ui-monospace, Consolas, monospace; }

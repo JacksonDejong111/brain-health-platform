@@ -97,3 +97,81 @@ export async function authHeaders() {
   const token = await freshAccessToken();
   return token ? { Authorization: `Bearer ${token}` } : null;
 }
+
+// ---- Multi-factor authentication (TOTP authenticator app) — hospital-grade step-up to aal2 ----
+// A password alone is aal1; PHI roles must reach aal2 (the server rejects aal1 when REQUIRE_MFA=1).
+// Uses Supabase/GoTrue's MFA REST endpoints directly (no supabase-js). Enrollment needs MFA enabled in
+// the Supabase dashboard (Authentication -> Providers/MFA). Dev-shim mode has no MFA (skipped).
+
+function decodeJwt(token) {
+  try { return JSON.parse(atob(String(token).split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); } catch { return {}; }
+}
+// Assurance level of the CURRENT stored session: "aal1" (password only) or "aal2" (password + MFA).
+export function currentAal() {
+  const t = localStorage.getItem(LS.access);
+  return t ? (decodeJwt(t).aal || "aal1") : null;
+}
+async function mfaErr(res, fallback) {
+  try { const e = await res.json(); return e.msg || e.error_description || e.error || fallback; } catch { return fallback; }
+}
+async function authedFetch(path, init = {}) {
+  const { supabaseUrl, supabaseAnonKey } = _config;
+  const token = await freshAccessToken();
+  return fetch(`${supabaseUrl}${path}`, {
+    ...init,
+    headers: { apikey: supabaseAnonKey, authorization: `Bearer ${token}`, "content-type": "application/json", ...(init.headers || {}) },
+  });
+}
+
+// What the signed-in user must do to reach aal2: "none" (already there / dev), "challenge" (has a verified
+// authenticator), or "enroll" (must set one up). Enforced because every PHI role requires aal2.
+export async function mfaStep() {
+  if (!isLive()) return "none";
+  if (currentAal() === "aal2") return "none";
+  try {
+    const res = await authedFetch("/auth/v1/user", { method: "GET" });
+    if (!res.ok) return "enroll";
+    const u = await res.json();
+    const verified = (u.factors || []).some((f) => f.factor_type === "totp" && f.status === "verified");
+    return verified ? "challenge" : "enroll";
+  } catch { return "enroll"; }
+}
+
+// The id of the user's verified TOTP factor (for the challenge path). null if none.
+export async function verifiedFactorId() {
+  const res = await authedFetch("/auth/v1/user", { method: "GET" });
+  if (!res.ok) return null;
+  const u = await res.json();
+  const f = (u.factors || []).find((x) => x.factor_type === "totp" && x.status === "verified");
+  return f ? f.id : null;
+}
+
+// Enroll a NEW authenticator factor -> { factorId, qrSvg, secret, uri }. The user scans the QR (or types the
+// secret) into Google Authenticator / Authy / etc., then verifies a code to activate it + reach aal2.
+export async function enrollMfa() {
+  const res = await authedFetch("/auth/v1/factors", {
+    method: "POST",
+    body: JSON.stringify({ factor_type: "totp", friendly_name: `dementIA ${new Date().toISOString().slice(0, 10)}` }),
+  });
+  if (!res.ok) throw new Error(await mfaErr(res, "Couldn't start authenticator setup. Contact your administrator."));
+  const d = await res.json();
+  const totp = d.totp || {};
+  return { factorId: d.id, qrSvg: totp.qr_code || "", secret: totp.secret || "", uri: totp.uri || "" };
+}
+
+// Start a verification challenge for a factor -> challengeId.
+export async function challengeMfa(factorId) {
+  const res = await authedFetch(`/auth/v1/factors/${factorId}/challenge`, { method: "POST", body: "{}" });
+  if (!res.ok) throw new Error(await mfaErr(res, "Couldn't start verification. Try again."));
+  return (await res.json()).id;
+}
+
+// Verify a 6-digit code against a challenge. On success GoTrue returns a fresh aal2 session, which we store.
+export async function verifyMfa(factorId, challengeId, code) {
+  const res = await authedFetch(`/auth/v1/factors/${factorId}/verify`, {
+    method: "POST",
+    body: JSON.stringify({ challenge_id: challengeId, code: String(code || "").replace(/\s/g, "") }),
+  });
+  if (!res.ok) throw new Error(await mfaErr(res, "That code didn't match. Enter the current 6-digit code from your app."));
+  storeSession(await res.json()); // new session is aal2
+}

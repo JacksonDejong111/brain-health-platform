@@ -6,7 +6,8 @@
 // Auth: real Supabase login in LIVE mode (Bearer token), dev-shim fallback in DEV mode. The
 // employer-admin role comes from the token's app_role claim, not from this client.
 
-import { authHeaders, isLive, isLoggedIn, loadConfig, login, logout } from "./auth.js";
+import { authHeaders, isLive, isLoggedIn, loadConfig, login, logout,
+  mfaStep, enrollMfa, challengeMfa, verifyMfa, verifiedFactorId } from "./auth.js";
 
 const metricsEl = document.getElementById("metrics");
 const refreshBtn = document.getElementById("refresh");
@@ -85,9 +86,42 @@ function showDash() {
 
 function showLogin() {
   dashSection.hidden = true;
+  document.getElementById("mfa").hidden = true;
   logoutBtn.hidden = true;
   loginSection.hidden = false;
   document.getElementById("email").focus();
+}
+
+// --- Two-factor (MFA) step-up: password is aal1; PHI/aggregate roles must reach aal2. ---
+let mfaFactorId = null;
+async function showMfa(step) {
+  loginSection.hidden = true;
+  dashSection.hidden = true;
+  document.getElementById("mfa").hidden = false;
+  document.getElementById("mfaError").textContent = "";
+  document.getElementById("mfaCode").value = "";
+  mfaFactorId = null;
+  if (step === "enroll") {
+    document.getElementById("mfaSub").textContent = "Set up two-factor authentication to continue.";
+    document.getElementById("mfaEnroll").hidden = false;
+    try {
+      const { factorId, qrSvg, secret } = await enrollMfa();
+      mfaFactorId = factorId;
+      document.getElementById("mfaQr").innerHTML = qrSvg.startsWith("data:") ? `<img src="${qrSvg}" alt="Authenticator QR code">` : qrSvg;
+      document.getElementById("mfaSecret").textContent = secret;
+    } catch (err) { document.getElementById("mfaError").textContent = (err && err.message) || "Verification failed."; }
+  } else {
+    document.getElementById("mfaSub").textContent = "Enter the 6-digit code from your authenticator app.";
+    document.getElementById("mfaEnroll").hidden = true;
+    mfaFactorId = await verifiedFactorId();
+  }
+  document.getElementById("mfaCode").focus();
+}
+async function proceedAfterAuth() {
+  if (!isLive()) { showDash(); return; }
+  const step = await mfaStep();
+  if (step === "none") showDash();
+  else await showMfa(step);
 }
 
 loginForm.addEventListener("submit", async (e) => {
@@ -97,13 +131,28 @@ loginForm.addEventListener("submit", async (e) => {
   try {
     await login(document.getElementById("email").value.trim(), document.getElementById("password").value);
     document.getElementById("password").value = "";
-    showDash();
+    await proceedAfterAuth();
   } catch (err) {
     loginError.textContent = (err && err.message) || "Sign-in failed.";
   } finally {
     loginBtn.disabled = false;
   }
 });
+
+document.getElementById("mfaForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const err = document.getElementById("mfaError"), btn = document.getElementById("mfaBtn");
+  err.textContent = ""; btn.disabled = true;
+  try {
+    if (!mfaFactorId) mfaFactorId = await verifiedFactorId();
+    if (!mfaFactorId) throw new Error("No authenticator is set up. Sign out and try again.");
+    const challengeId = await challengeMfa(mfaFactorId);
+    await verifyMfa(mfaFactorId, challengeId, document.getElementById("mfaCode").value);
+    document.getElementById("mfaCode").value = "";
+    showDash();
+  } catch (e2) { err.textContent = (e2 && e2.message) || "Verification failed."; } finally { btn.disabled = false; }
+});
+document.getElementById("mfaSignout").addEventListener("click", () => { logout(); showLogin(); });
 
 logoutBtn.addEventListener("click", () => {
   logout();
@@ -114,7 +163,7 @@ async function init() {
   await loadConfig();
   if (isLive()) {
     note.textContent = "Signed in securely with Supabase. Aggregate metrics only — never individual data.";
-    if (isLoggedIn()) showDash();
+    if (isLoggedIn()) await proceedAfterAuth();
     else showLogin();
   } else {
     note.textContent = "Prototype — dev mode (no authentication).";

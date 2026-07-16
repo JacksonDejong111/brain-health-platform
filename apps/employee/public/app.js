@@ -6,7 +6,8 @@
 // token; in DEV mode (server has no Supabase config) it falls back to the dev shim. All of
 // that lives in auth.js — this file just calls authHeaders() and shows/hides the login.
 
-import { authHeaders, isLive, isLoggedIn, loadConfig, login, logout, startIdleLogout } from "./auth.js";
+import { authHeaders, isLive, isLoggedIn, loadConfig, login, logout, startIdleLogout,
+  mfaStep, enrollMfa, challengeMfa, verifyMfa, verifiedFactorId } from "./auth.js";
 
 const thread = document.getElementById("thread");
 const form = document.getElementById("composer");
@@ -527,6 +528,7 @@ function startIdle() {
 function showWelcome() {
   loginSection.hidden = true;
   chatSection.hidden = true;
+  document.getElementById("mfa").hidden = true;
   welcomeSection.hidden = false;
   logoutBtn.hidden = !isLive();
   startIdle();
@@ -613,9 +615,44 @@ function showLogin() {
   stopIdle();
   chatSection.hidden = true;
   welcomeSection.hidden = true;
+  document.getElementById("mfa").hidden = true;
   logoutBtn.hidden = true;
   loginSection.hidden = false;
   document.getElementById("email").focus();
+}
+
+// --- Two-factor (MFA) step-up: a password is aal1; PHI roles must reach aal2. ---
+let mfaFactorId = null;
+async function showMfa(step) {
+  stopIdle();
+  loginSection.hidden = true;
+  welcomeSection.hidden = true;
+  chatSection.hidden = true;
+  document.getElementById("mfa").hidden = false;
+  document.getElementById("mfaError").textContent = "";
+  document.getElementById("mfaCode").value = "";
+  mfaFactorId = null;
+  if (step === "enroll") {
+    document.getElementById("mfaSub").textContent = "Set up two-factor authentication to continue.";
+    document.getElementById("mfaEnroll").hidden = false;
+    try {
+      const { factorId, qrSvg, secret } = await enrollMfa();
+      mfaFactorId = factorId;
+      document.getElementById("mfaQr").innerHTML = qrSvg.startsWith("data:") ? `<img src="${qrSvg}" alt="Authenticator QR code">` : qrSvg;
+      document.getElementById("mfaSecret").textContent = secret;
+    } catch (err) { document.getElementById("mfaError").textContent = (err && err.message) || "Verification failed."; }
+  } else {
+    document.getElementById("mfaSub").textContent = "Enter the 6-digit code from your authenticator app.";
+    document.getElementById("mfaEnroll").hidden = true;
+    mfaFactorId = await verifiedFactorId();
+  }
+  document.getElementById("mfaCode").focus();
+}
+async function proceedAfterAuth() {
+  if (!isLive()) { showWelcome(); return; }
+  const step = await mfaStep();
+  if (step === "none") showWelcome();
+  else await showMfa(step);
 }
 
 loginForm.addEventListener("submit", async (e) => {
@@ -627,13 +664,28 @@ loginForm.addEventListener("submit", async (e) => {
   try {
     await login(email, password);
     document.getElementById("password").value = "";
-    showWelcome();
+    await proceedAfterAuth();
   } catch (err) {
     loginError.textContent = (err && err.message) || "Sign-in failed.";
   } finally {
     loginBtn.disabled = false;
   }
 });
+
+document.getElementById("mfaForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const err = document.getElementById("mfaError"), btn = document.getElementById("mfaBtn");
+  err.textContent = ""; btn.disabled = true;
+  try {
+    if (!mfaFactorId) mfaFactorId = await verifiedFactorId();
+    if (!mfaFactorId) throw new Error("No authenticator is set up. Sign out and try again.");
+    const challengeId = await challengeMfa(mfaFactorId);
+    await verifyMfa(mfaFactorId, challengeId, document.getElementById("mfaCode").value);
+    document.getElementById("mfaCode").value = "";
+    showWelcome();
+  } catch (e2) { err.textContent = (e2 && e2.message) || "Verification failed."; } finally { btn.disabled = false; }
+});
+document.getElementById("mfaSignout").addEventListener("click", () => { logout(); showLogin(); });
 
 logoutBtn.addEventListener("click", () => {
   logout();
@@ -650,7 +702,7 @@ async function init() {
   await loadConfig();
   if (isLive()) {
     note.textContent = "Private and secure. Your employer can never see this.";
-    if (isLoggedIn()) showWelcome();
+    if (isLoggedIn()) await proceedAfterAuth();
     else showLogin();
   } else {
     note.textContent = "Prototype — dev mode.";

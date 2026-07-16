@@ -27,6 +27,22 @@
         <p id="loginError" class="login__error" aria-live="polite"></p>
       </section>
 
+      <section id="mfa" class="login" hidden>
+        <h2 class="login__lead" style="font-weight:700">Two-factor authentication</h2>
+        <p class="login__lead" id="mfaSub">Enter the 6-digit code from your authenticator app.</p>
+        <div id="mfaEnroll" hidden>
+          <p class="login__lead">Scan this with an authenticator app (Google Authenticator, Authy, Microsoft Authenticator), then enter the 6-digit code it shows.</p>
+          <div id="mfaQr" class="mfa__qr" role="img" aria-label="Authenticator QR code"></div>
+          <p class="login__lead">Can't scan? Enter this key manually:<br /><code id="mfaSecret"></code></p>
+        </div>
+        <form id="mfaForm" class="login__form">
+          <input id="mfaCode" class="login__input" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]*" maxlength="7" placeholder="6-digit code" required />
+          <button id="mfaBtn" class="login__btn" type="submit">Verify</button>
+        </form>
+        <button id="mfaSignout" type="button" style="background:none;border:none;color:inherit;text-decoration:underline;cursor:pointer;margin-top:10px">← Sign out</button>
+        <p id="mfaError" class="login__error" aria-live="polite"></p>
+      </section>
+
       <section id="portal" class="portal" hidden>
         <section id="referrals" class="referrals" aria-live="polite">
           <p class="loading">Loading…</p>
