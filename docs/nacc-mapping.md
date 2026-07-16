@@ -339,3 +339,34 @@ and the coarse 0–5 scales attenuate reliability (restricted range) — so thes
 re-validated on OUR instruments + population. "Stable-normal" is a proxy for "no true change" (some pre-symptomatic
 decliners slip in), which slightly inflates the change SD → a slightly *conservative* (safe-direction) RCI. SHADOW,
 never applied.
+
+## 14. Decision-curve / net-benefit — does model-based routing avoid over-testing? — `npm run netbenefit:nacc`
+The product's whole thesis: spare the low-risk worried-well from expensive, escalatable diagnostics (MRI/PET/LP/
+specialist) without missing the genuinely concerning. Decision-curve analysis (Vickers & Elkin 2006) is the
+standard proof. `nacc-netbenefit-cli.ts` → `data/nacc-netbenefit.json`. Run N=42,795, AUC 0.782.
+
+**Transport trick:** sensitivity + specificity are classifier properties and transport from NACC; net benefit
+depends on PREVALENCE, which does not (NACC is enriched). So sens/spec are read off NACC and net benefit is
+computed **analytically at a community prevalence** (a parameter — the gated screening population's rate is
+uncertain; base case 15%, range 8–25%). Predicted risk uses the §12-recalibrated engine so a threshold
+probability `p_t` (the risk at which a clinician would opt for the workup) is meaningful.
+
+Base case (community prevalence 15%) — the model is the **best strategy across the entire plausible threshold
+range (p_t 5–40%)**, beating both work-up-everyone and work-up-no-one:
+
+| p_t | sens | spec | % routed to workup | avoided workups / 100 (vs all) | missed cases / 1000 |
+|---|---|---|---|---|---|
+| 10% | 0.78 | 0.66 | 40% | 26.5 | 33 |
+| 15% | 0.71 | 0.76 | 31% | **39.9** | 43 |
+| 20% | 0.66 | 0.79 | 28% | 46.5 | 51 |
+| 25% | 0.55 | 0.85 | 21% | 52.7 | 67 |
+
+**The visit-reduction number, quantified:** at a 15% "route to workup" threshold, model-based routing **spares
+~40 expensive workups per 100 screened** vs working everyone up, at equal net benefit — the paired cost being
+~43 missed cases per 1000 (the within-person monitoring layer is the safety net for those, constraint 8). Useful-
+threshold range by prevalence: 8% → 5–25%, 15% → 5–40%, 25% → 7.5–40% — robust.
+
+**Caveats (sign-off gated):** community prevalence is a parameter (report a range, don't pin a single value); the
+underlying recalibration is itself a §12 shadow placeholder, so absolute net-benefit + avoided-workup counts move
+with the final calibration; the operating point (the deployed cutoff) must be re-derived on our own outcomes,
+specificity-first. SHADOW, never applied.
