@@ -6,6 +6,7 @@ import {
   authHeaders, isLive, isLoggedIn, loadConfig, login, logout,
   requestPasswordReset, recoveryToken, setPassword, startIdleLogout,
   ssoSignIn, sessionFromHash,
+  mfaStep, enrollMfa, challengeMfa, verifyMfa, verifiedFactorId,
 } from "./auth.js";
 import { t, getLang, setLang, LANGS, applyStatic } from "./i18n.js";
 
@@ -2113,6 +2114,7 @@ function showSignin() {
   stopIdle();
   app.hidden = true;
   reset.hidden = true;
+  $("mfa").hidden = true;
   signin.hidden = false;
   $("loginView").hidden = false;
   $("forgotView").hidden = true;
@@ -2123,6 +2125,7 @@ function showSignin() {
 function showApp() {
   signin.hidden = true;
   reset.hidden = true;
+  $("mfa").hidden = true;
   app.hidden = false;
   detail.hidden = true;
   currentDetail = null;
@@ -2145,6 +2148,44 @@ function showReset(rec) {
   app.hidden = true;
   reset.hidden = false;
   $("newPassword").focus();
+}
+
+// --- Two-factor (MFA) step-up: a password-only session (aal1) must reach aal2 before any PHI is shown. ---
+let mfaFactorId = null;
+async function showMfa(step) {
+  stopIdle();
+  signin.hidden = true;
+  reset.hidden = true;
+  app.hidden = true;
+  $("mfa").hidden = false;
+  $("mfaError").textContent = "";
+  $("mfaCode").value = "";
+  mfaFactorId = null;
+  if (step === "enroll") {
+    $("mfaSub").textContent = t("mfaEnrollSub");
+    $("mfaEnroll").hidden = false;
+    try {
+      const { factorId, qrSvg, secret } = await enrollMfa();
+      mfaFactorId = factorId;
+      // qrSvg is a trusted SVG (or data URI) from our own Supabase project.
+      $("mfaQr").innerHTML = qrSvg.startsWith("data:") ? `<img src="${qrSvg}" alt="Authenticator QR code">` : qrSvg;
+      $("mfaSecret").textContent = secret;
+    } catch (err) {
+      $("mfaError").textContent = (err && err.message) || t("mfaFailed");
+    }
+  } else {
+    $("mfaSub").textContent = t("mfaChallengeSub");
+    $("mfaEnroll").hidden = true;
+    mfaFactorId = await verifiedFactorId();
+  }
+  $("mfaCode").focus();
+}
+// After a valid password (or SSO / stored session): decide whether MFA is still owed before the app opens.
+async function proceedAfterAuth() {
+  if (!isLive()) { showApp(); return; } // dev shim has no MFA
+  const step = await mfaStep();
+  if (step === "none") showApp();
+  else await showMfa(step);
 }
 
 $("forgotLink").addEventListener("click", () => {
@@ -2204,12 +2245,35 @@ $("loginForm").addEventListener("submit", async (e) => {
   try {
     await login($("email").value.trim(), $("password").value);
     $("password").value = "";
-    showApp();
+    await proceedAfterAuth(); // password is only aal1 — step up to MFA if required
   } catch (err) {
     $("loginError").textContent = (err && err.message) || t("loginFailed");
   } finally {
     $("loginBtn").disabled = false;
   }
+});
+
+// Two-factor: verify the 6-digit code -> the session becomes aal2 and the app opens.
+$("mfaForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("mfaError").textContent = "";
+  $("mfaBtn").disabled = true;
+  try {
+    if (!mfaFactorId) mfaFactorId = await verifiedFactorId();
+    if (!mfaFactorId) throw new Error(t("mfaNoFactor"));
+    const challengeId = await challengeMfa(mfaFactorId);
+    await verifyMfa(mfaFactorId, challengeId, $("mfaCode").value);
+    $("mfaCode").value = "";
+    showApp();
+  } catch (err) {
+    $("mfaError").textContent = (err && err.message) || t("mfaFailed");
+  } finally {
+    $("mfaBtn").disabled = false;
+  }
+});
+$("mfaSignout").addEventListener("click", () => {
+  logout();
+  showSignin();
 });
 
 const ssoBtnEl = $("ssoBtn");
@@ -2264,11 +2328,11 @@ async function init() {
   }
   // Returning from an enterprise SSO redirect -> the session is in the URL hash.
   if (isLive() && sessionFromHash()) {
-    showApp();
+    await proceedAfterAuth();
     return;
   }
   if (isLive()) {
-    if (isLoggedIn()) showApp();
+    if (isLoggedIn()) await proceedAfterAuth(); // a stored aal1 session still owes MFA
     else showSignin();
   } else {
     showApp(); // dev shim

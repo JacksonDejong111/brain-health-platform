@@ -805,3 +805,12 @@ button.cal__cell:not(.cal__cell--today):not(.cal__cell--sel):hover { background:
 .rangebar__tag--min { transform: translateX(0); }
 .rangebar__tag--max { transform: translateX(-100%); }
 .rangebar__axis { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
+
+/* ---- MFA (two-factor authentication) sign-in step ---- */
+.mfa__title { font: 700 18px var(--sans); color: var(--ink); margin: 8px 0 4px; text-align: center; }
+.mfa__lead { font: 400 13px/1.5 var(--sans); color: var(--text-muted); margin: 0 0 14px; text-align: center; }
+.mfa__qr { display: grid; place-items: center; margin: 4px auto 14px; width: 188px; height: 188px; background: #fff; border: 1px solid var(--border-strong); border-radius: var(--r-control); padding: 8px; }
+.mfa__qr svg, .mfa__qr img { width: 100%; height: 100%; display: block; }
+.mfa__secret { font: 400 12px var(--sans); color: var(--text-muted); text-align: center; margin: 0 0 14px; line-height: 1.6; }
+.mfa__secret code { font: 600 13px var(--mono); color: var(--text); letter-spacing: 0.04em; word-break: break-all; }
+#mfaCode { text-align: center; letter-spacing: 0.28em; font-family: var(--mono); font-size: 18px; }

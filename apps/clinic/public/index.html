@@ -61,6 +61,30 @@
       </div>
     </section>
 
+    <!-- Two-factor authentication (TOTP) — step-up to aal2 before any PHI is shown -->
+    <section id="mfa" class="signin" hidden>
+      <div class="signin__card">
+        <div class="logo logo--lg">
+          <span class="logo__tile"><img class="logo__img" src="/clinic/logoIA.png" alt="" aria-hidden="true" /></span>
+          <span class="logo__word">dementIA</span>
+        </div>
+        <h2 class="mfa__title" data-i18n="mfaTitle">Two-factor authentication</h2>
+        <p class="signin__sub" id="mfaSub" data-i18n="mfaChallengeSub">Enter the 6-digit code from your authenticator app.</p>
+        <div id="mfaEnroll" hidden>
+          <p class="mfa__lead" data-i18n="mfaEnrollLead">Scan this with an authenticator app (Google Authenticator, Authy, Microsoft Authenticator), then enter the 6-digit code it shows.</p>
+          <div id="mfaQr" class="mfa__qr" role="img" aria-label="Authenticator QR code"></div>
+          <p class="mfa__secret"><span data-i18n="mfaSecretLabel">Can't scan? Enter this key manually:</span><br /><code id="mfaSecret" class="mono"></code></p>
+        </div>
+        <form id="mfaForm" class="form">
+          <label class="field"><span data-i18n="mfaCodeLabel">6-digit code</span>
+            <input id="mfaCode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]*" maxlength="7" required /></label>
+          <button id="mfaBtn" class="btn btn--primary btn--block" type="submit" data-i18n="mfaVerify">Verify</button>
+        </form>
+        <button id="mfaSignout" class="link signin__forgot" type="button" data-i18n="mfaBack">← Sign out</button>
+        <p id="mfaError" class="error" aria-live="polite"></p>
+      </div>
+    </section>
+
     <!-- App shell: dark sidebar + main -->
     <div id="app" class="shell" hidden>
       <aside class="side">
