@@ -373,7 +373,7 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 
 /* Domain profile bars (inside the collapsible) */
 .prof { display: flex; flex-direction: column; gap: 2px; margin-top: 14px; }
-.prof__hd, .prow { display: grid; grid-template-columns: 158px 1fr 132px; gap: 14px; align-items: center; }
+.prof__hd, .prow { display: grid; grid-template-columns: 158px 1fr 104px; gap: 14px; align-items: center; }
 .prof__hd { padding: 0 0 8px; }
 .prof__hd span { font: 600 11px var(--sans); color: var(--text-muted); }
 .prof__hd span:last-child { text-align: right; }
@@ -388,22 +388,22 @@ svg.ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-wi
 .prow__fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; }
 .prow__r { display: flex; align-items: center; justify-content: flex-end; gap: 9px; }
 .prow__z { font: 600 13px var(--mono); color: var(--text); width: 34px; text-align: right; }
-.sev { font: 600 11px var(--sans); padding: 3px 8px; border-radius: var(--r-chip); white-space: nowrap; width: 68px; text-align: center; }
-.sev--within { background: var(--chip-done-bg); color: var(--risk-low); }
-.sev--mild { background: rgba(176, 117, 34, 0.13); color: #8a5a12; }
-.sev--marked { background: rgba(168, 70, 47, 0.12); color: var(--risk-elevated); }
-[data-theme="dark"] .sev--mild { background: rgba(207, 146, 68, 0.16); color: #d8a24a; }
-[data-theme="dark"] .sev--marked { background: rgba(208, 106, 82, 0.16); color: #d8866f; }
+/* Severity = a solid traffic-light circle (green within / amber mild / red marked). The label rides in
+   title + aria-label so it stays accessible and hover-readable without on-screen text. */
+.sev { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.sev--within { background: var(--risk-low); }
+.sev--mild { background: var(--risk-some); }
+.sev--marked { background: var(--risk-elevated); }
 
 /* Interpretation + no-stage note + provenance (inside the collapsible) */
 .interp { margin-top: 18px; padding: 14px 16px; background: var(--inset); border: var(--hairline); border-radius: var(--r-control); }
-.interp p { margin: 0; font: 400 13px var(--sans); color: var(--text); line-height: 1.55; max-width: 80ch; }
+.interp p { margin: 0; font: 400 13px var(--sans); color: var(--text); line-height: 1.55; }
 .interp p + p { margin-top: 9px; }
 .interp strong { color: var(--ink); }
 .nostage { margin-top: 14px; display: flex; gap: 11px; align-items: flex-start; border-left: 3px solid var(--border-strong); padding-left: 12px; }
 .nostage__t { font: 600 13px var(--sans); color: var(--text); }
-.nostage__b { font: 400 12.5px var(--sans); color: var(--text-muted); margin-top: 2px; max-width: 78ch; }
-.prov { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--divider); font: 400 12px var(--sans); color: var(--text-faint); line-height: 1.55; max-width: 86ch; }
+.nostage__b { font: 400 12.5px var(--sans); color: var(--text-muted); margin-top: 2px; }
+.prov { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--divider); font: 400 12px var(--sans); color: var(--text-faint); line-height: 1.55; }
 
 .reco { display: flex; flex-direction: column; gap: 6px; border-left: 3px solid var(--primary); }
 .reco--low { border-left-color: var(--risk-low); }

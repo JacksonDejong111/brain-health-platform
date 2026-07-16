@@ -1402,7 +1402,7 @@ function profileDetail(cp) {
     return `<div class="prow">
         <div class="prow__l"><div class="prow__name">${esc(t("profDomain_" + d.key))}</div><div class="prow__tag ${poleClass[d.pole]}">${esc(t("profPole_" + d.pole))}</div></div>
         <div class="prow__bar"><div class="prow__fill" data-grow="w:${w.toFixed(0)}" style="width:0; background:${poleFill[d.pole]}"></div></div>
-        <div class="prow__r"><span class="prow__z mono" data-count="${d.z.toFixed(1)}" data-count-dec="1">0.0</span><span class="sev sev--${d.severity}">${esc(t("profSev_" + d.severity))}</span></div>
+        <div class="prow__r"><span class="prow__z mono" data-count="${d.z.toFixed(1)}" data-count-dec="1">0.0</span><span class="sev sev--${d.severity}" title="${esc(t("profSev_" + d.severity))}" aria-label="${esc(t("profSev_" + d.severity))}"></span></div>
       </div>`;
   }).join("");
   // A slim toggle LINE; the domain detail expands in a card BELOW it (like the demo). Reuses the app's
