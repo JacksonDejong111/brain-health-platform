@@ -304,3 +304,38 @@ is SHADOW, never auto-applied; the shrinkage magnitude is entangled with the enr
 cutoffs, so the calibrated correction is itself a **placeholder pending clinical sign-off + calibration on our
 own outcomes**. The transportable takeaway: *the placeholder LRs are too aggressive — the model needs
 tempering, not sharpening.*
+
+## 13. Within-person decline thresholds (RCI) — `npm run retest:nacc`
+The "Confirmed decline" flag compares a person to THEIR OWN past scores (longitudinal-data-model §10). The
+numbers behind it — test-retest reliability `r`, the practice effect, and the `expected_aging_slope` — are
+cold-start placeholders in `detection.v0_1.json`. This measures them from NACC's repeat testing.
+`nacc-retest-cli.ts` → `data/nacc-retest.json`. Reference = consecutive visit pairs where the person was
+NORMAL (NACCUDSD=1) at BOTH visits — the "no true decline" population for a Reliable Change Index.
+Run: 57,038 subjects, **79,496 stable-normal pairs**, median interval **1.11 yr** (confirms ~annual UDS spacing;
+NACCDAYS is a subject-total, so the per-visit interval is recovered as total-span ÷ visit-steps).
+
+| measure | n | measured r | placeholder r | practice (raw) | RCI±95 (raw) | empirical FP% |
+|---|---|---|---|---|---|---|
+| delayed_recall (MoCA) | 34,191 | **0.50** | 0.78 | +0.02 | 2.7 | 7.7% |
+| global MoCA | 27,576 | 0.65 | – | +0.03 | 4.1 | 4.2% |
+| fluency (animals) | 70,290 | 0.70 | – | −0.19 | 8.6 | 5.4% |
+| speed (Trail A) | 61,736 | 0.68 | – | +0.11 | 23.0 | 3.7% |
+| executive (Trail B) | 60,934 | 0.74 | – | +2.12 | 64.3 | 5.9% |
+| visuospatial (Benson) | 29,273 | **0.38** | 0.80 | −0.06 | 2.9 | 8.0% |
+
+- **Reliability is LOWER than the placeholders** (delayed_recall 0.50 vs 0.78; visuospatial 0.38 vs 0.80). Since
+  the RCI cutoff = 1.96·√2·SD·√(1−r), an over-stated `r` makes the cutoff too NARROW → the flag fires on normal
+  wobble. The measured values WIDEN it — i.e., the placeholder decline flag is currently too trigger-happy.
+- **The RCI method validates**: empirical false-positive rate ≈ 5% in stable-normal people (7–8% on the coarse
+  0–5 recall/Benson scales, where the normal approximation frays). This is the honesty check that the SEdiff-based
+  cutoff means what it claims.
+- **Aging slope + practice crossover**: `expected_aging_slope` now has per-band estimates that are clinically
+  coherent (fluency/speed/executive worsen monotonically with age; e.g. Trail-B +0.47 s/yr at 65-69 → +5.7 s/yr at
+  85+). Younger stable bands show a net *improvement* (practice > aging); older bands a net decline — the exact
+  tradeoff the practice-curve + aging-slope arms are meant to separate.
+
+**Caveats (sign-off gated):** NACC's instruments are NOT ours (MoCA 0–5 recall vs our FWT; Benson copy vs our clock),
+and the coarse 0–5 scales attenuate reliability (restricted range) — so these inform the placeholders but must be
+re-validated on OUR instruments + population. "Stable-normal" is a proxy for "no true change" (some pre-symptomatic
+decliners slip in), which slightly inflates the change SD → a slightly *conservative* (safe-direction) RCI. SHADOW,
+never applied.
