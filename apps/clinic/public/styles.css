@@ -641,12 +641,29 @@ button.cal__cell:not(.cal__cell--today):not(.cal__cell--sel):hover { background:
 
 /* ---- Print / Save-as-PDF: clean one-page screening summary ---- */
 @media print {
+  /* Always print a LIGHT, high-contrast palette regardless of the on-screen theme. Dark-theme text tokens
+     are near-white and all but vanish on paper — this was the washed-out PDF. Overriding the tokens makes
+     every card white, every heading near-black, and borders visible: a crisp clinical document. */
+  :root, :root[data-theme="dark"], :root[data-theme="light"] {
+    --bg: #ffffff; --surface: #ffffff;
+    --border: #c7c2b7; --border-strong: #a9a396; --divider: #d9d4ca; --row-divider: #e4dfd5;
+    --ink: #10171f; --text: #1e2733; --text-muted: #3c4550; --text-dim: #454d59; --text-faint: #545d6a; --text-disabled: #7b838d;
+    --primary: #1e2836; --on-primary: #ffffff; --avatar-bg: #e9eef4; --avatar-fg: #2f4a6b;
+    --risk-low: #2e6a49; --risk-some: #8a5a12; --risk-elevated: #9a3320; --risk-track: #e6e1d8;
+    --chip-done-bg: #e9f0ec; --chip-done-fg: #2e6a49; --chip-neutral-bg: #efece7; --chip-neutral-fg: #454d59;
+    --inset: #f7f5f1; --hover: #ffffff; --domain-tile: #eef2f7; --domain-fg: #2f4a6b;
+    --amnestic: #2f5aa0; --dysexec: #9c5a1f; --pole-neutral: #7b818b;
+  }
   .side, .topbar, .link--back, [data-print], #dashboard { display: none !important; }
   .shell { display: block !important; }
   .main { padding: 0 !important; background: #fff !important; }
   body { background: #fff !important; }
-  .card, .panel, .dstat, .stat { border-color: #cfcabf !important; }
-  .gaugearc__track, .gaugearc__val, .risk__fill, .riskband, .reco { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .card, .panel, .dstat, .stat { border-color: var(--border) !important; }
+  /* Print the coloured marks (browsers strip backgrounds by default): gauges, risk bars/pills, the
+     cognitive-profile track + marker + domain bars + severity circles, chips and badges. */
+  .gaugearc__track, .gaugearc__val, .risk__fill, .riskcell__fill, .riskband, .reco,
+  .lean__track, .lean__marker, .prow__bar, .prow__fill, .sev, .bd__step--final,
+  .chip, .due, .monbadge, .riskband, .wkchip, .sflag { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   /* Risk-range fill: the browser drops its (inline) risk-color background in print, leaving an
      invisible bar. Force a solid black that actually prints (print-color-adjust:exact). */
   .rangebar__fill { background: #000 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }

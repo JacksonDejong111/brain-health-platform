@@ -123,6 +123,9 @@ window.addEventListener("beforeprint", () => {
 const countSpan = (val, opts = "") => `<span data-count="${val}"${opts}>0</span>`;
 const initials = (s) =>
   String(s || "?").replace(/[^a-zA-Z ]/g, " ").trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase() || "?";
+// MRN label — but if the entered value already self-labels ("MRN-1005"), don't prepend another "MRN"
+// (the field placeholder suggests that format), so it never reads "MRN MRN-1005".
+const mrnText = (mrn) => (/mrn/i.test(String(mrn)) ? String(mrn) : t("mrnLabel", { mrn }));
 
 function riskBar(prob, b) {
   const p = Math.round((Number(prob) || 0) * 100);
@@ -308,7 +311,7 @@ function rowHtml(p) {
     : `<span class="chip chip--wait">${esc(t("chipAwaiting"))}</span>`;
   return `<div class="trow trow--click" data-patient="${esc(p.id)}">
     <div class="cell cell--cbx"><label class="cbx"><input type="checkbox" data-select="${esc(p.id)}" ${sel ? "checked" : ""} aria-label="Select" /></label></div>
-    <div class="cell cell--patient"><div class="ptile">${initials(p.label)}</div><div class="pcol"><div class="pname">${esc(p.label)}</div><div class="psub">${p.mrn ? esc(t("mrnLabel", { mrn: p.mrn })) + " · " : ""}${esc(t("screeningsN", { n: p.screeningCount }))}</div></div></div>
+    <div class="cell cell--patient"><div class="ptile">${initials(p.label)}</div><div class="pcol"><div class="pname">${esc(p.label)}</div><div class="psub">${p.mrn ? esc(mrnText(p.mrn)) + " · " : ""}${esc(t("screeningsN", { n: p.screeningCount }))}</div></div></div>
     <div class="cell cell--detail"><span class="detail-when">${lastScreened}</span></div>
     <div class="cell">${risk}</div>
     <div class="cell cell--due">${dueBadge(p)}${monBadge(p)}</div>
@@ -1021,11 +1024,11 @@ function printLetterhead(pt) {
   const p = loadProfile();
   const who = (p.fullName || "Clinician") + (p.credentials ? ", " + p.credentials : "");
   const lic = p.license ? ` · ${esc(t("licenseLbl"))} ${esc(p.license)}` : "";
-  const ptline = [esc(pt.label), pt.mrn ? esc(t("mrnLabel", { mrn: pt.mrn })) : "", pt.dob ? esc(t("detBorn")) + " " + fmtDate(pt.dob) : ""].filter(Boolean).join(" · ");
+  // Author + date + report title only. Patient identity lives in the .dhead banner just below — keeping it
+  // out of the letterhead avoids the duplicated name/MRN/DOB block the previous PDF showed.
   return `<div class="printonly letterhead">
     <div class="lh__row"><span class="lh__clinic">${esc(who)}</span><span class="lh__date">${esc(fmtDate(new Date().toISOString()))}</span></div>
     <div class="lh__title">${esc(t("printReportTitle"))}${lic}</div>
-    <div class="lh__pt">${ptline}</div>
   </div>`;
 }
 
@@ -1108,7 +1111,7 @@ function renderPatient() {
         <div class="ptile ptile--lg">${initials(pt.label)}</div>
         <div>
           <h1 class="h1">${esc(pt.label)}</h1>
-          <p class="dmeta">${pt.mrn ? esc(t("mrnLabel", { mrn: pt.mrn })) + " · " : ""}${esc(t("detBorn"))} ${fmtDate(pt.dob)} · ${esc(t("screeningsN", { n: pt.screeningCount }))}</p>
+          <p class="dmeta">${pt.mrn ? esc(mrnText(pt.mrn)) + " · " : ""}${esc(t("detBorn"))} ${fmtDate(pt.dob)} · ${esc(t("screeningsN", { n: pt.screeningCount }))}</p>
         </div>
       </div>
       <div class="dhead__actions">
