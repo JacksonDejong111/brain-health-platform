@@ -394,3 +394,36 @@ historically skews White + highly educated — so the group MIX and absolute per
 audit **must be repeated on our own representative population** with adequate subgroup Ns. Hispanic ethnicity was
 not in this extract (add it + intersectional cells when available). SHADOW/audit — it GATES patient-facing use, it
 does not tune the model.
+
+## 16. Accuracy benchmark — operating characteristics, ablation, criterion validity — `npm run benchmark:nacc`
+Benchmarks the engine against the accuracy-requirements checklist (§1 operating characteristics, §2 fusion
+ablation, §6 criterion validity). `nacc-benchmark-cli.ts` → `data/nacc-benchmark.json`. N=42,795. PPV/NPV at an
+assumed deployment prevalence of 15% (they do NOT transport from NACC's enriched rate).
+
+**§1 Operating characteristics (Youden-optimal point):**
+
+| target | AUC | sens | spec | LR+ | LR− | PPV@15% | NPV@15% | 80/80? |
+|---|---|---|---|---|---|---|---|---|
+| dementia vs normal | 0.833 | 81.3% | 75.6% | 3.33 | 0.25 | 37% | 96% | ✗ (spec <80) |
+| MCI vs normal | 0.694 | 60.5% | 71.3% | 2.11 | 0.55 | 27% | 91% | ✗ |
+| impaired vs normal | 0.782 | 71.4% | 75.6% | 2.92 | 0.38 | 34% | 94% | ✗ |
+
+MCI-vs-normal (0.69) is much harder than dementia-vs-normal (0.83) — exactly the checklist's "expect lower for
+MCI, don't over-claim." The current PLACEHOLDER cutoffs do not clear 80/80 (dementia is close: 81/76).
+
+**§2 Ablation — the fusion works, but a single cutoff is throwing away accuracy:**
+- FUSED engine (binary signals) AUC **0.782** — ✓ beats the best single BINARY signal (fluency 0.769, cognitive
+  0.734). So the fusion logic is sound (no bug; the checklist §2 check passes for the deployed binary architecture).
+- **BINARIZATION HEADROOM = 0.107 AUC.** The continuous MoCA alone scores **0.889**, but the engine binarizes it at
+  a single cutoff (MoCA<26 → pos/neg) before fusing, collapsing 0.889 → a 0.734 binary contribution. **Feeding a
+  GRADED / continuous cognitive likelihood ratio instead of one pos/neg cutoff is the single biggest available
+  accuracy gain** — and is likely what's needed to clear the 80/80 bar for impaired-vs-normal. (Same root cause as
+  the checklist §3 range-utilization point: a single cutoff on a 0–30 scale discards most of the range.)
+
+**§6 Criterion validity (Spearman, engine score vs external standard):** NACCMMSE ρ **−0.774**, NACCMOCA ρ **−0.769**
+(strong — higher engine risk ↔ lower cognition), CDR-global ρ **0.504** (moderate — CDR is a global function+cognition
+stage). Criterion validity is established.
+
+**Verdict:** discrimination is genuinely good (AUC 0.78–0.83) and criterion-valid, the fusion earns its keep, and
+MCI is honestly harder. The clear next accuracy lever is **graded (not binary) cognitive scoring** — worth ~0.1 AUC.
+All SHADOW / sign-off gated; PPV/NPV re-derive at the true screened-population prevalence.

@@ -19,7 +19,8 @@
     "probcal:nacc": "tsx src/nacc-probcal-cli.ts",
     "retest:nacc": "tsx src/nacc-retest-cli.ts",
     "netbenefit:nacc": "tsx src/nacc-netbenefit-cli.ts",
-    "fairness:nacc": "tsx src/nacc-fairness-cli.ts"
+    "fairness:nacc": "tsx src/nacc-fairness-cli.ts",
+    "benchmark:nacc": "tsx src/nacc-benchmark-cli.ts"
   },
   "dependencies": {
     "@dp/config": "*",
