@@ -90,6 +90,7 @@ export function explainScreening(
     speed?: "pos" | "neg";
     executive?: "pos" | "neg";
     coherentProfile?: boolean;
+    cognitiveScore?: number;
   } = {},
 ): ScreeningTrace {
   const target = options.target ?? "dementia";
@@ -117,6 +118,7 @@ export function explainScreening(
       speed: options.speed,
       executive: options.executive,
       coherentProfile: options.coherentProfile,
+      cognitiveScore: options.cognitiveScore,
     });
     trace.signals = post.signals.map((s) => ({ source: s.source, label: SIGNAL_LABELS[s.source] ?? s.source, lr: Math.round(s.lr * 100) / 100 }));
     trace.postTestPercent = pct(post.postTestProb);

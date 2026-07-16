@@ -993,8 +993,11 @@ export function scoreQuestionnaire(
     ...(executiveContrast ? { executive: executiveContrast } : {}),
     ...(coherentProfile ? { coherentProfile: true } : {}),
   };
-  const post = computePostTest(intake, testPositive, fusionOptions);
-  const trace = explainScreening(intake, { testPositive, ...fusionOptions });
+  // Graded cognitive scoring (checklist §3): feed the raw total-recall count so the primary cognitive LR
+  // is looked up by score band, not collapsed to pos/neg — recall 0 counts more than recall 3 though both
+  // are "positive". testPositive still gates the memory-pattern / coherent-profile features above.
+  const post = computePostTest(intake, testPositive, { ...fusionOptions, cognitiveScore: totalRecall });
+  const trace = explainScreening(intake, { testPositive, cognitiveScore: totalRecall, ...fusionOptions });
 
   // ---- Prognostic MONITORING risk (universal/longitudinal layer) — ONLY for a rule-out ("you look normal
   // now; how closely should we monitor?"). A RELATIVE stratum, never a probability/diagnosis; CLINICIAN-ONLY

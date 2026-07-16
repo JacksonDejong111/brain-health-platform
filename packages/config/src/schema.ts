@@ -18,7 +18,13 @@ export interface ScoringConfig {
    * group cap, not a per-factor multiplier.
    */
   multipliers: Record<string, number> & { cardiometabolic_cap: number };
-  lr: Record<Test, Partial<Record<Target, { pos: number; neg: number }>>>;
+  /**
+   * Cognitive-test likelihood ratios. `pos`/`neg` is the binary (single-cutoff) path, always present.
+   * Optional `bands` enables GRADED scoring: when the caller passes the raw score, the LR is looked up by
+   * score band (the first band whose `max_score` is ≥ the score) instead of collapsing to pos/neg — recovering
+   * the discrimination a single cutoff throws away (benchmark §16 / graded:nacc §18). Placeholder, sign-off gated.
+   */
+  lr: Record<Test, Partial<Record<Target, { pos: number; neg: number; score_max?: number; bands?: Array<{ max_score: number; lr: number }> }>>>;
   // --- Spec Amendments v3 (all placeholders pending calibration) ---
   zones: {
     RULE_OUT_CUT: number;

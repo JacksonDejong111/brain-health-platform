@@ -128,8 +128,20 @@ export function computePreTest(
 }
 
 /**
+ * Graded cognitive LR: the LR of the first band whose `max_score` is >= the score (bands ascending by
+ * max_score); a score above the top band clamps to the last band. Lets the engine use the full score
+ * instead of a single pos/neg cutoff. Falls back to 1.0 only if bands are empty (caller guards that).
+ */
+function gradedCognitiveLr(score: number, bands: Array<{ max_score: number; lr: number }>): number {
+  const sorted = [...bands].sort((a, b) => a.max_score - b.max_score);
+  for (const b of sorted) if (score <= b.max_score) return b.lr;
+  return sorted.length ? sorted[sorted.length - 1]!.lr : 1;
+}
+
+/**
  * Stage 2 — likelihood-ratio update once the cognitive test has run (spec §2, §9
- * step 4). Multiplies pre-test odds by LR+ (positive) or LR- (negative).
+ * step 4). Multiplies pre-test odds by LR+ (positive) or LR- (negative), or — when a raw cognitive
+ * score + a band table are supplied — a GRADED per-score LR (checklist §3 / graded:nacc §18).
  */
 export function computePostTest(
   intake: Intake,
@@ -176,6 +188,14 @@ export function computePostTest(
      */
     executive?: "pos" | "neg";
     coherentProfile?: boolean;
+    /**
+     * GRADED cognitive scoring (checklist §3): the raw cognitive score (e.g. Five-Word-Test total recall,
+     * 0-5). When provided AND the config has a `bands` table for this test, the cognitive LR is looked up by
+     * score band instead of the binary pos/neg — recovering the discrimination a single cutoff discards
+     * (graded:nacc §18: +0.064 AUC for the 0-5 recall). OMIT it and the engine uses pos/neg exactly as before
+     * (fully backward-compatible). `testPositive` still gates the memory-pattern / coherent-profile features.
+     */
+    cognitiveScore?: number;
   } = {},
 ): PostTestResult {
   const target = options.target ?? "dementia";
@@ -188,7 +208,13 @@ export function computePostTest(
   if (!lrPair) {
     throw new Error(`No likelihood ratio configured for test=${test}, target=${target}`);
   }
-  const likelihoodRatio = testPositive ? lrPair.pos : lrPair.neg;
+  // Graded path when a raw score + a band table are both present; else the binary pos/neg step (unchanged).
+  const likelihoodRatio =
+    options.cognitiveScore != null && lrPair.bands && lrPair.bands.length > 0
+      ? gradedCognitiveLr(options.cognitiveScore, lrPair.bands)
+      : testPositive
+        ? lrPair.pos
+        : lrPair.neg;
 
   // §2 multiplicative fusion of independent signals. Missing signals are omitted (×1.0),
   // never imputed. Two-or-more agreeing signals are what should push past RULE_IN_CUT.

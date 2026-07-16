@@ -21,7 +21,8 @@
     "netbenefit:nacc": "tsx src/nacc-netbenefit-cli.ts",
     "fairness:nacc": "tsx src/nacc-fairness-cli.ts",
     "benchmark:nacc": "tsx src/nacc-benchmark-cli.ts",
-    "ceiling:nacc": "tsx src/nacc-ceiling-cli.ts"
+    "ceiling:nacc": "tsx src/nacc-ceiling-cli.ts",
+    "graded:nacc": "tsx src/nacc-graded-cli.ts"
   },
   "dependencies": {
     "@dp/config": "*",

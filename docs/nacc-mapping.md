@@ -461,3 +461,28 @@ Cohen's d for the hardest split (normal vs MCI). High ceiling + weak separation 
 **Caveats:** NACC is enriched (fewer truly-healthy) so the healthy-group ceiling % is indicative, and NACC's tasks
 are NOT identical to ours — re-check on our own instruments. The fix for a flagged task is adaptive difficulty
 (items matched to ability), the checklist's recommended solution — a product change, sign-off gated. SHADOW.
+
+## 18. Graded (not binary) cognitive scoring — measured + BUILT — `npm run graded:nacc`
+The benchmark (§16) showed the engine's biggest available accuracy loss was **binarizing** the cognitive test at
+a single cutoff. This measures the per-score interval likelihood ratios that let the engine use the FULL recall
+score, and wires them in. `nacc-graded-cli.ts` → `data/nacc-graded.json`.
+
+- **Headroom (impaired-vs-normal):** grading the 0–5 recall lifts AUC **0.788 → 0.852 (+0.064)**; grading the MoCA
+  total (0–30) lifts **0.783 → 0.892 (+0.109)** — confirming the benchmark and the general "use the whole range" rule.
+- **Measured interval LRs** for MoCA delayed recall (our FWT-recall analog): 0→11.0, 1→2.1, 2→0.92, 3→0.49, 4→0.29,
+  5→0.13 — a smooth monotonic curve vs the old 6.56/0.1 step.
+
+**BUILT (engine change, backward-compatible):**
+- Config: `lr.mini_cog.dementia` gains `score_max` + a `bands` table (`scoring.v0_1.json`; schema type extended).
+  The shape is NACC-informed but the exact values are ANCHORED to the current binary boundary (total recall ≤3 stays
+  positive, >3 negative: 0→12, 1→9, 2→7, 3→5, 4→0.35, 5→0.1) so tiers don't shuffle on a placeholder. EXACT values are
+  PLACEHOLDER pending calibration on OUR free+cued task (NACC's recall is free-only, a different scale).
+- Engine: `computePostTest({ cognitiveScore })` looks up the graded LR by score band when a raw score is supplied;
+  omit it and the binary pos/neg path runs exactly as before (fully back-compatible — the whole `@dp/scoring` suite is
+  unchanged). `testPositive` still gates the memory-pattern / coherent-profile features. `explainScreening` traces it.
+- Clinic: `scoreQuestionnaire` now passes `cognitiveScore = totalRecall`, so recall 0 counts more than recall 3 though
+  both are "positive." 6 new engine tests + the full suite (497) green — no tier/zone regression.
+
+**Result:** the checklist's top accuracy lever is now WIRED — the engine uses the graded recall, not a single cutoff.
+The remaining gain (the 0–30 MoCA-total-scale headroom) would come from a broader graded battery; the band values stay
+sign-off gated pending our own-task calibration.

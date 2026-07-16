@@ -168,3 +168,45 @@ describe("zone routing (Amendments v3 §1)", () => {
     expect(neg.tier).toBe(0);
   });
 });
+
+/** Graded cognitive scoring (checklist §3): the raw score selects a per-band LR instead of pos/neg. */
+describe("graded cognitive scoring", () => {
+  const intake = baseIntake({ ageBand: "75-79", informant: "inf_concern", functional: "func_one", famhx: "famhx_yes" });
+  const bands = config.lr.mini_cog!.dementia!.bands!;
+  const lrAt = (score: number) => bands.find((b) => score <= b.max_score)!.lr;
+
+  it("is fully backward-compatible: no cognitiveScore -> the binary pos/neg LR (unchanged)", () => {
+    expect(computePostTest(intake, true).likelihoodRatio).toBeCloseTo(config.lr.mini_cog!.dementia!.pos, 5);
+    expect(computePostTest(intake, false).likelihoodRatio).toBeCloseTo(config.lr.mini_cog!.dementia!.neg, 5);
+  });
+
+  it("uses the per-score band LR when a raw cognitiveScore is supplied", () => {
+    for (const score of [0, 1, 2, 3, 4, 5]) {
+      const r = computePostTest(intake, score <= 3, { cognitiveScore: score });
+      expect(r.likelihoodRatio).toBeCloseTo(lrAt(score), 5);
+      expect(r.signals[0]!.source).toBe("cognitive");
+      expect(r.signals[0]!.lr).toBeCloseTo(lrAt(score), 5);
+    }
+  });
+
+  it("grades severity: worse recall -> higher post-test probability (monotonic)", () => {
+    const probs = [0, 1, 2, 3, 4, 5].map((s) => computePostTest(intake, s <= 3, { cognitiveScore: s }).postTestProb);
+    for (let i = 1; i < probs.length; i++) expect(probs[i]!).toBeLessThanOrEqual(probs[i - 1]! + 1e-9);
+    expect(probs[0]!).toBeGreaterThan(probs[3]!); // recall 0 clearly worse than recall 3
+    expect(probs[5]!).toBeLessThan(probs[4]!); // recall 5 more protective than recall 4
+  });
+
+  it("recovers information the single cutoff discards: recall 0 vs recall 3 differ though both are 'positive'", () => {
+    const worst = computePostTest(intake, true, { cognitiveScore: 0 }).postTestProb;
+    const borderline = computePostTest(intake, true, { cognitiveScore: 3 }).postTestProb;
+    const binaryBoth = computePostTest(intake, true).postTestProb; // no score -> both map to the same pos LR
+    expect(worst).toBeGreaterThan(borderline); // graded separates them
+    expect(worst).toBeGreaterThan(binaryBoth); // recall 0 is worse than the flat binary positive
+  });
+
+  it("still fuses the other signals on top of the graded cognitive LR", () => {
+    const r = computePostTest(intake, true, { cognitiveScore: 0, speed: "pos" });
+    expect(r.signals.map((s) => s.source)).toEqual(["cognitive", "processing_speed"]);
+    expect(r.signals[0]!.lr).toBeCloseTo(lrAt(0), 5);
+  });
+});
