@@ -943,10 +943,15 @@ export function scoreQuestionnaire(
 
   const eduYears = typeof answers.educationYears === "number" ? answers.educationYears : null;
 
-  // ---- Clock-drawing task (brief v3) ----
+  // ---- Clock-drawing task (brief v3) — SUPPLEMENTARY, NOT fused into the tier. The NACC accuracy audit
+  // retired it from fusion: visuospatial/Benson FAILS the test-retest reliability floor (ICC 0.38,
+  // docs/nacc-mapping.md §13), CEILINGS in both healthy and early-MCI (§17), and has the worst single-signal
+  // discrimination (AUC 0.63, §16) — and our clock isn't even properly scored yet (a coverage heuristic; real
+  // clock scoring is a deferred vision model). Fusing an unreliable, unscored, ceiling-prone signal adds false
+  // positives. It is still captured + shown to the clinician (like naming/fluency) and can re-earn fusion once a
+  // proper scorer + reliability validation on our own task exist. ----
   const clockDomain = answers.clock ? scoreClock(answers.clock) : null;
   if (clockDomain) clockDomain.targetTime = clockTimeForToken(token); // the (varied) time asked for — captured for the future scorer
-  const clockOutcome = clockDomain?.fusionOutcome ?? undefined;
 
   // ---- Processing-speed task (SDMT-style): the vascular/subcortical/mixed detector a memory test can't
   // see. Fuses INDEPENDENTLY of the memory result — its whole purpose is to catch cases memory misses. ----
@@ -960,8 +965,10 @@ export function scoreQuestionnaire(
   const executiveContrast = executiveDomain?.contrastOutcome ?? undefined;
 
   // ---- Cross-domain coherence feature: memory impaired AND another domain impaired = a consistent
-  // (non-random) multi-domain profile — more specific to real disease than any single low score. ----
-  const coherentProfile = testPositive && (clockOutcome === "pos" || speedOutcome === "pos");
+  // (non-random) multi-domain profile — more specific to real disease than any single low score. Uses the
+  // RELIABLE secondary domains (processing speed + the executive B-A contrast); the clock is excluded (it
+  // failed the reliability floor — see above). ----
+  const coherentProfile = testPositive && (speedOutcome === "pos" || executiveContrast === "pos");
 
   // ---- Category fluency vs age/education-adjusted norms (supplementary) ----
   let fluency: QuestionnaireResult["fluency"] = null;
@@ -988,7 +995,8 @@ export function scoreQuestionnaire(
 
   const fusionOptions = {
     ...(fusionPattern ? { memoryPattern: fusionPattern } : {}),
-    ...(clockOutcome ? { clock: clockOutcome } : {}),
+    // clock is deliberately NOT fused (supplementary — see the clock comment above); the engine still supports
+    // clock fusion for when a properly-scored, reliability-validated visuospatial task re-earns it.
     ...(speedOutcome ? { speed: speedOutcome } : {}),
     ...(executiveContrast ? { executive: executiveContrast } : {}),
     ...(coherentProfile ? { coherentProfile: true } : {}),

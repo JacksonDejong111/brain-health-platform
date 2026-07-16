@@ -197,22 +197,22 @@ describe("multi-domain assessment — memory recognition trial (storage vs retri
   });
 });
 
-describe("multi-domain assessment — clock-drawing task (visuospatial + executive)", () => {
-  it("a degenerate attempt fuses as a positive clock signal + a coherent cross-domain profile", () => {
+// The clock is SUPPLEMENTARY (not fused) — the NACC audit retired it: it fails the test-retest reliability
+// floor (ICC 0.38), ceilings in healthy AND early-MCI, and has the worst single-signal AUC. It's scored +
+// shown to the clinician, but does not drive the tier or the coherent-profile feature.
+describe("multi-domain assessment — clock-drawing task (visuospatial) — SUPPLEMENTARY, not fused", () => {
+  it("a degenerate attempt is scored (positive) but NOT fused, and does not by itself make a coherent profile", () => {
     const r = scoreQuestionnaire(impairedRecall({ clock: DEGENERATE_CLOCK }), "75-79", TOKEN);
     expect(r.domains.visuospatial?.attempted).toBe(true);
-    expect(r.domains.visuospatial?.fusionOutcome).toBe("pos");
-    expect(r.fusionSignals.map((s) => s.source)).toContain("clock");
-    // memory impaired + clock degenerate = a consistent multi-domain profile (specificity feature).
-    expect(r.domains.coherentProfile).toBe(true);
-    expect(r.fusionSignals.map((s) => s.source)).toContain("profile");
+    expect(r.domains.visuospatial?.fusionOutcome).toBe("pos"); // still scored + shown to the clinician
+    expect(r.fusionSignals.map((s) => s.source)).not.toContain("clock"); // but NOT in the tier (failed the reliability floor)
+    expect(r.domains.coherentProfile).toBe(false); // clock alone no longer drives the cross-domain profile
   });
 
-  it("a plausible attempt fuses as a negative clock signal and is NOT a coherent profile", () => {
+  it("a plausible attempt is scored (negative) and still not fused", () => {
     const r = scoreQuestionnaire(impairedRecall({ clock: PLAUSIBLE_CLOCK }), "75-79", TOKEN);
     expect(r.domains.visuospatial?.fusionOutcome).toBe("neg");
-    expect(r.domains.coherentProfile).toBe(false);
-    expect(r.fusionSignals.map((s) => s.source)).toContain("clock");
+    expect(r.fusionSignals.map((s) => s.source)).not.toContain("clock");
   });
 
   it("an unattempted clock is missing data (never imputed) and flags validity, not a low score", () => {
@@ -282,12 +282,12 @@ describe("multi-domain assessment — fusion is additive, capped, and back-compa
 
   it("stacked domain signals never exceed the fusion cap", () => {
     const r = scoreQuestionnaire(
-      impairedRecall({ recognition: [], clock: DEGENERATE_CLOCK }),
+      impairedRecall({ recognition: [], speed: speedAnswers(8) }), // memory storage + slowed speed -> a coherent profile
       "80-84", TOKEN,
     );
     const fused = r.fusionSignals.reduce((acc, s) => acc * s.lr, 1);
     // The engine caps the fused LR at 8.0; the raw product here exceeds it, so the model stays bounded.
-    expect(r.fusionSignals.map((s) => s.source)).toEqual(["cognitive", "memory_pattern", "clock", "profile"]);
+    expect(r.fusionSignals.map((s) => s.source)).toEqual(["cognitive", "memory_pattern", "processing_speed", "profile"]);
     expect(fused).toBeGreaterThan(8.0); // raw product; the engine's fusedLikelihoodRatio is the capped value
     expect(r.postTestProb).toBeLessThan(1);
   });

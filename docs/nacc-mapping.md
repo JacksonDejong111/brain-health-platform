@@ -486,3 +486,20 @@ score, and wires them in. `nacc-graded-cli.ts` → `data/nacc-graded.json`.
 **Result:** the checklist's top accuracy lever is now WIRED — the engine uses the graded recall, not a single cutoff.
 The remaining gain (the 0–30 MoCA-total-scale headroom) would come from a broader graded battery; the band values stay
 sign-off gated pending our own-task calibration.
+
+## 19. Acting on the audit: the clock/visuospatial signal RETIRED from fusion
+Three independent NACC analyses converged on the same verdict — the visuospatial/clock task is the weakest link:
+it FAILS the test-retest reliability floor (ICC 0.38, §13), CEILINGS in both healthy and early-MCI (d 0.44, §17),
+and has the worst single-signal discrimination (AUC 0.63, §16). On top of that, our clock isn't even properly
+scored yet (a coverage heuristic; real clock scoring is a deferred vision model). Fusing an unreliable, unscored,
+ceiling-prone signal only adds false positives at low prevalence — where specificity is the dominant concern.
+
+**Action (BUILT):** `scoreQuestionnaire` no longer fuses the clock into the tier. It is now **supplementary** —
+scored, captured, and shown to the clinician (like naming/fluency), but out of the fused probability. The
+cross-domain **coherent-profile** feature now keys off the *reliable* secondary domains (processing speed + the
+executive B-A contrast), not the clock. The engine still SUPPORTS clock fusion (the `lr_clock` config + the
+`computePostTest({ clock })` path are retained), so a properly-scored, reliability-validated visuospatial task can
+re-earn a place. This is the project's standard "a signal must earn fusion" discipline applied in reverse: the
+clock had it on a placeholder, the calibration evidence took it back. Full suite 497 green (clock tests rewritten
+to the supplementary behavior); no tier/zone regression. The proper fix — a graded, ceiling-resistant,
+engine-scorable visuospatial task (or real clock scoring) — remains a flagged design item.
