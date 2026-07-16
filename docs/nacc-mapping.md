@@ -427,3 +427,31 @@ stage). Criterion validity is established.
 **Verdict:** discrimination is genuinely good (AUC 0.78–0.83) and criterion-valid, the fusion earns its keep, and
 MCI is honestly harder. The clear next accuracy lever is **graded (not binary) cognitive scoring** — worth ~0.1 AUC.
 All SHADOW / sign-off gated; PPV/NPV re-derive at the true screened-population prevalence.
+
+## 17. Ceiling / floor audit — checklist §3 — `npm run ceiling:nacc`
+Does a task ceiling in the healthy group (and early-MCI), making it dead weight for early detection?
+`nacc-ceiling-cli.ts` → `data/nacc-ceiling.json`. Per task: % of each label group within 2 of the max, and
+Cohen's d for the hardest split (normal vs MCI). High ceiling + weak separation (|d| < 0.5) = flagged.
+
+| task | normal @ceiling | MCI @ceiling | d (normal vs MCI) | flag |
+|---|---|---|---|---|
+| memory recall — MoCA delayed (0–5) | 78% | 36% | 1.16 | ok (separates despite coarse scale) |
+| memory recall — CERAD delayed (0–10) | 45% | 7% | **1.57** | ok (finer scale separates best) |
+| global MoCA (0–30) | 39% | 6% | 1.31 | ok |
+| naming — MINT (0–32) | 70% | 42% | 0.72 | ok (borderline) |
+| **visuospatial — Benson copy (0–17)** | **80%** | **64%** | **0.44** | **⚠ ceiling** |
+| fluency / speed / executive (unbounded) | — | — | 0.70–0.94 | ok (no ceiling) |
+
+- **Benson/visuospatial (clock-type) is flagged**: healthy (80%) AND early-MCI (64%) both pile up near the top with
+  weak separation (d 0.44) — exactly the checklist's dead-weight case. It corroborates the other analyses (worst
+  reliability 0.38 in §13, worst binary AUC 0.63 in §16): the clock/visuospatial task is consistently the weakest
+  link and is the priority for **adaptive difficulty or replacement**.
+- **Memory recall works but the coarse 0–5 scale limits precision**: 78% of healthy sit within 2 of the ceiling on
+  the MoCA 0–5 recall, yet it still separates (d 1.16) because MCI drops off (36%). The finer CERAD 0–10 recall
+  separates best (d 1.57) — the argument for a longer word list + the recognition trial (which we have). This ties to
+  the coarse-scale reliability (r 0.50, §13) and the binarization headroom (§16): more range = more accuracy.
+- **Continuous tasks (fluency/speed/executive) are ceiling-free** and separate well (d 0.70–0.94).
+
+**Caveats:** NACC is enriched (fewer truly-healthy) so the healthy-group ceiling % is indicative, and NACC's tasks
+are NOT identical to ours — re-check on our own instruments. The fix for a flagged task is adaptive difficulty
+(items matched to ability), the checklist's recommended solution — a product change, sign-off gated. SHADOW.
