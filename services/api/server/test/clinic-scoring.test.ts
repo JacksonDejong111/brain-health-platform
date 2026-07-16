@@ -461,3 +461,40 @@ describe("prognostic monitoring risk (clinician-only, rule-out only, drives cade
     expect(r.monitoringRisk).toBeNull();
   });
 })
+
+describe("cognitive profile (clinician-only, decision support — the profile SHAPE, never a diagnosis)", () => {
+  const ORDER_A = ["1", "2", "3", "4", "5", "6", "7", "8"];
+  const ORDER_B = ["1", "A", "2", "B", "3", "C", "4", "D"];
+  const perfect = (order: string[], ms: number) => order.map((id, i) => ({ id, t: i * ms }));
+
+  it("an impaired amnestic screen (memory fails, executive preserved) gets a cortical-amnestic lean", () => {
+    const trail = { a: { taps: perfect(ORDER_A, 1000) }, b: { taps: perfect(ORDER_B, 2000) } }; // executive contrast preserved
+    const r = scoreQuestionnaire(impairedRecall({ trail }), "70-74", TOKEN);
+    expect(r.testPositive).toBe(true);
+    expect(r.cognitiveProfile).not.toBeNull();
+    expect(r.cognitiveProfile!.lean?.label).toBe("amnestic");
+    const mem = r.cognitiveProfile!.domains.find((d) => d.key === "memory");
+    expect(mem?.severity).toBe("marked"); // recall failed -> marked amnestic impairment
+    // The complement holds: an impaired screen has NO monitoring-risk stratum (that's for clean rule-outs).
+    expect(r.monitoringRisk).toBeNull();
+  });
+
+  it("a clean rule-out gets NO cognitive profile (monitoring-risk applies instead — the two are complementary)", () => {
+    const r = scoreQuestionnaire(worriedWell(), "65-69", TOKEN);
+    expect(r.testPositive).toBe(false);
+    expect(r.zone).toBe("rule_out");
+    expect(r.cognitiveProfile).toBeNull();
+    expect(r.monitoringRisk).not.toBeNull();
+  });
+
+  it("never emits a stage or a diagnosis field — only the lean + per-domain impairment", () => {
+    const trail = { a: { taps: perfect(ORDER_A, 1000) }, b: { taps: perfect(ORDER_B, 2000) } };
+    const cp = scoreQuestionnaire(impairedRecall({ trail }), "70-74", TOKEN).cognitiveProfile!;
+    expect(cp).not.toHaveProperty("stage");
+    expect(cp).not.toHaveProperty("diagnosis");
+    expect(cp).not.toHaveProperty("subtype");
+    expect(Object.keys(cp).sort()).toEqual(["domains", "lean"]);
+    expect(["amnestic", "dysexecutive", "indeterminate"]).toContain(cp.lean!.label);
+    expect(["low", "moderate"]).toContain(cp.lean!.confidence); // never 'high'
+  });
+})

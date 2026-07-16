@@ -12,6 +12,7 @@ import rawCognitiveTasksV0_1 from "./cognitive-tasks.v0_1.json" with { type: "js
 import rawInstrumentsV0_1 from "./instruments.v0_1.json" with { type: "json" };
 import rawMonitoringV0_1 from "./monitoring.v0_1.json" with { type: "json" };
 import rawPrognosisV0_1 from "./prognosis.v0_1.json" with { type: "json" };
+import rawCognitiveProfileV0_1 from "./cognitive-profile.v0_1.json" with { type: "json" };
 import rawFwtV0_1 from "./fwt.v0_1.json" with { type: "json" };
 import rawEligibilityCopyV0_1 from "./eligibility-copy.v0_1.json" with { type: "json" };
 import type { ScoringConfig } from "./schema.js";
@@ -406,6 +407,33 @@ const PROGNOSIS_CONFIGS: Record<string, PrognosisConfig> = {
 export function getPrognosisConfig(version: string = "0.1.0"): PrognosisConfig {
   const config = PROGNOSIS_CONFIGS[version];
   if (!config) throw new Error(`Unknown prognosis config version: ${version}`);
+  return config;
+}
+
+/** CLINICIAN-ONLY cognitive-profile read — where impairment falls (the profile SHAPE), NOT a diagnosis,
+ *  subtype, or stage. Decision support only; emitted for impaired screens. All placeholders pending sign-off
+ *  + own-data calibration (validated approach: NACC subtype-separability analysis, docs/nacc-mapping.md §11). */
+export interface CognitiveProfileConfig {
+  version: string;
+  status: string;
+  _note?: string;
+  /** Which domain keys inform each profile pole (amnestic vs dysexecutive) + the non-specific set. */
+  poles: { amnestic: string[]; dysexecutive: string[]; nonspecific: string[] };
+  /** Display order of domains in the detail table. */
+  domain_order: string[];
+  /** Delayed-recall impairment-z norm: z = (ref_mean - recall) / sd. */
+  memory: { ref_mean: number; sd: number; _note?: string };
+  /** Per-domain impairment-z severity bands (higher z = worse). */
+  severity: { mild_z_at_least: number; marked_z_at_least: number; _note?: string };
+  /** Two-way lean contrast thresholds. Confidence is capped at low/moderate (never high). */
+  lean: { scale: number; label_threshold: number; confident_at: number; min_domains_for_moderate: number; _note?: string };
+}
+const COGNITIVE_PROFILE_CONFIGS: Record<string, CognitiveProfileConfig> = {
+  "0.1.0": rawCognitiveProfileV0_1 as CognitiveProfileConfig,
+};
+export function getCognitiveProfileConfig(version: string = "0.1.0"): CognitiveProfileConfig {
+  const config = COGNITIVE_PROFILE_CONFIGS[version];
+  if (!config) throw new Error(`Unknown cognitive-profile config version: ${version}`);
   return config;
 }
 

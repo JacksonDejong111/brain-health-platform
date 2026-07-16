@@ -55,6 +55,17 @@ export {
   type PrognosisStratum,
 } from "./prognosis.js";
 export {
+  computeCognitiveProfile,
+  type CognitiveProfileInputs,
+  type CognitiveProfile,
+  type CognitiveProfileDomain,
+  type CognitiveProfileLean,
+  type ProfilePole,
+  type ProfileSeverity,
+  type ProfileLeanLabel,
+  type ProfileConfidence,
+} from "./cognitive-profile.js";
+export {
   explainScreening,
   explainMultiplier,
   type ScreeningTrace,

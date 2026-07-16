@@ -22,13 +22,15 @@
 import {
   computePostTest,
   computePrognosis,
+  computeCognitiveProfile,
   explainScreening,
   insightDiscrepancy,
   type Prognosis,
+  type CognitiveProfile,
   type ScreeningTrace,
 } from "@dp/scoring";
 import { assessFormSafety } from "@dp/safety";
-import { getFwtConfig, getInstrumentsConfig, getPrognosisConfig } from "@dp/config";
+import { getFwtConfig, getInstrumentsConfig, getPrognosisConfig, getCognitiveProfileConfig } from "@dp/config";
 import type { AgeBand, CardiometabolicCode, FusionSignal, InsightDiscrepancy, Intake, SafetyAssessment, Tier, Zone } from "@dp/contracts";
 
 export interface QuestionnaireAnswers {
@@ -173,6 +175,16 @@ export interface QuestionnaireResult {
    * by the NACC longitudinal conversion analysis (docs/nacc-mapping.md §9).
    */
   monitoringRisk: Prognosis | null;
+  /**
+   * CLINICIAN-ONLY cognitive-profile read — a description of WHERE the impairment falls (the profile SHAPE):
+   * a coarse two-way lean (cortical-amnestic vs subcortical/dysexecutive) + the per-domain impairment. NOT a
+   * diagnosis, subtype determination, or stage (Brief constraints 2 + 5); decision support to inform the
+   * clinician's differential. Rides in the firewalled result (never patient-facing). null unless the screen
+   * showed impairment (the complement of monitoringRisk, which applies to clean rule-outs). PLACEHOLDER
+   * pending clinical sign-off + own-data calibration; approach validated by the NACC subtype-separability
+   * analysis (docs/nacc-mapping.md §11).
+   */
+  cognitiveProfile: CognitiveProfile | null;
   mood: { phq2: number; positive: boolean };
   /**
    * Rule-based safety assessment of the form responses (deterministic; NOT the LLM). Fired flags persist
@@ -999,6 +1011,27 @@ export function scoreQuestionnaire(
       executiveRisk: executiveDomain && executiveDomain.z != null ? executiveDomain.z : undefined,
     });
   }
+
+  // ---- CLINICIAN-ONLY cognitive-profile read (the complement of monitoringRisk): for an IMPAIRED screen,
+  // describe WHERE the impairment falls — a coarse cortical-amnestic vs subcortical/dysexecutive LEAN + the
+  // per-domain impairment. NOT a diagnosis/subtype/stage; decision support only. Inputs are oriented so
+  // higher = worse (recall/naming/fluency/speed z's are performance-oriented -> negated; the executive
+  // CONTRAST z is already impairment-oriented). Missing domains omitted, never imputed. Approach validated by
+  // the NACC subtype-separability analysis (docs/nacc-mapping.md §11); all numbers PLACEHOLDER pending sign-off. ----
+  let cognitiveProfile: CognitiveProfile | null = null;
+  if (!(post.zone === "rule_out" && !testPositive)) {
+    const cp = getCognitiveProfileConfig();
+    cognitiveProfile = computeCognitiveProfile(
+      {
+        memory: (cp.memory.ref_mean - totalRecall) / cp.memory.sd,
+        naming: naming ? -naming.z : undefined,
+        fluency: fluency ? -fluency.z : undefined,
+        speed: speedDomain && speedDomain.z != null ? -speedDomain.z : undefined,
+        executive: executiveDomain && executiveDomain.contrastZ != null ? executiveDomain.contrastZ : undefined,
+      },
+      cp,
+    );
+  }
   const phq2 = (answers.phq2LittleInterest ?? 0) + (answers.phq2Down ?? 0);
   const moodPositive = phq2 >= PHQ2_POSITIVE_CUTOFF;
 
@@ -1068,6 +1101,7 @@ export function scoreQuestionnaire(
     fluency,
     naming,
     monitoringRisk,
+    cognitiveProfile,
     mood: { phq2, positive: moodPositive },
     safety,
     moodLikelyExplanation,

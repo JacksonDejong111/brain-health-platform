@@ -1,0 +1,28 @@
+{
+  "version": "0.1.0",
+  "status": "placeholder",
+  "_note": "CLINICIAN-ONLY cognitive-profile read — a description of WHERE the impairment falls (the profile SHAPE), NOT a diagnosis, subtype determination, or stage (Brief constraints 2 + 5: router never gatekeeper, no diagnostic language). It rides in the firewalled screening result (patient never sees it) and is offered as decision support to inform the clinician's differential. Emitted ONLY when there is impairment to characterize (a positive screen / non-rule-out); for a clean rule-out the monitoring-risk stratifier applies instead. Motivated + validated by the NACC UDS4 subtype-separability analysis (docs/nacc-mapping.md §11): the domain profile separated Alzheimer-type from non-Alzheimer dementia BEYOND severity (held-out AUC ~0.71-0.84 by contrast, shape not just how-bad), and the mean-profile-by-etiology pattern was clinically coherent (AD worst memory/naming; vascular+LBD most dysexecutive). The deployed read is a TRANSPARENT weighted contrast of the domain impairment z-scores (amnestic markers vs dysexecutive markers), NOT the NACC-fitted logistic — it is a coarse two-way LEAN, deliberately capped at low/moderate confidence, never a confident 4-way subtype. ALL numbers are PLACEHOLDER pending clinical sign-off + calibration on our OWN clinician-confirmed outcomes; NACC's enriched Alzheimer-dominant cohort does not transport its class mix. Rare types (Lewy body, FTLD, vascular) are NOT separately reported (too thin to name honestly). No stage estimate is emitted (our data cannot stage; the MCI-vs-dementia call rests on function = the clinician's).",
+  "poles": {
+    "amnestic": ["memory", "naming"],
+    "dysexecutive": ["speed", "executive"],
+    "nonspecific": ["fluency"]
+  },
+  "domain_order": ["memory", "naming", "fluency", "speed", "executive"],
+  "memory": {
+    "_note": "Impairment z for delayed recall = (ref_mean - recall) / sd. PLACEHOLDER norm (mirrors the prognosis memory norm) pending our own norming.",
+    "ref_mean": 4.5,
+    "sd": 1.0
+  },
+  "severity": {
+    "_note": "Impairment-z bands for the per-domain display (higher z = worse). PLACEHOLDER cutoffs.",
+    "mild_z_at_least": 1.0,
+    "marked_z_at_least": 1.75
+  },
+  "lean": {
+    "_note": "leanScore = mean(amnestic impairment z) - mean(dysexecutive impairment z); positive = leans amnestic. position 0..1 maps amnestic(0) -> dysexecutive(1) for the track. Confidence is deliberately capped: 'moderate' only when the contrast is clear AND enough domains are present; NEVER 'high'. A lean is computed ONLY when both poles have at least one administered domain (else null, never a bogus lean). PLACEHOLDER thresholds.",
+    "scale": 2.0,
+    "label_threshold": 0.5,
+    "confident_at": 1.0,
+    "min_domains_for_moderate": 3
+  }
+}

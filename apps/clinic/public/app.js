@@ -1357,6 +1357,74 @@ function informantCard(pt, sel) {
   </div>`;
 }
 
+// Cognitive-profile LEAN chart (clinician-only decision support) — sits in the model-risk card's empty
+// space. Shows which pattern the impairment resembles (cortical-amnestic vs subcortical/dysexecutive) with
+// an explicit low/moderate confidence. NEVER a diagnosis, subtype, or stage (Brief constraints 2 + 5).
+function profileChart(cp) {
+  const lean = cp.lean;
+  let body;
+  if (lean) {
+    const pos = Math.max(0, Math.min(100, lean.position * 100));
+    const bandL = Math.max(0, pos - 14).toFixed(0);
+    const bandR = Math.max(0, 100 - pos - 14).toFixed(0);
+    body = `<div class="lean">
+        <div class="lean__poles"><span class="amn">${esc(t("profPoleAmn"))}</span><span class="dys">${esc(t("profPoleDys"))}</span></div>
+        <div class="lean__track">
+          <div class="lean__band" style="left:${bandL}%; right:${bandR}%"></div>
+          <div class="lean__marker" style="left:${pos.toFixed(0)}%"></div>
+        </div>
+        <div class="lean__scale"><span>${esc(t("profScaleAmn"))}</span><span>${esc(t("profScaleMid"))}</span><span>${esc(t("profScaleDys"))}</span></div>
+        <div class="lean__read"><span class="lean__verdict">${esc(t("profLean_" + lean.label))}</span><span class="lean__conf">${esc(t("profConf_" + lean.confidence))}</span></div>
+      </div>`;
+  } else {
+    body = `<p class="reco__hint" style="margin-top:14px">${esc(t("profNoLean"))}</p>`;
+  }
+  return `<div class="profile">
+      <div class="profile__head"><span class="microlabel">${esc(t("profTitle"))}</span><span class="pill pill--ph">${esc(t("profPlaceholder"))}</span></div>
+      ${body}
+      <p class="reco__hint" style="margin-top:12px">${esc(t("profChartHint"))}</p>
+    </div>`;
+}
+
+// The collapsible domain detail under the model-risk card: per-domain impairment bars + interpretation +
+// the deliberate no-stage note + the NACC basis. Reuses the app's [data-disclosure] toggle mechanism.
+function profileDetail(cp) {
+  const poleClass = { amnestic: "amn", dysexecutive: "dys", nonspecific: "neu" };
+  const poleFill = { amnestic: "var(--amnestic)", dysexecutive: "var(--dysexec)", nonspecific: "var(--pole-neutral)" };
+  const rows = (cp.domains || []).map((d) => {
+    const w = Math.max(0, Math.min(100, (d.z / 3) * 100));
+    return `<div class="prow">
+        <div class="prow__l"><div class="prow__name">${esc(t("profDomain_" + d.key))}</div><div class="prow__tag ${poleClass[d.pole]}">${esc(t("profPole_" + d.pole))}</div></div>
+        <div class="prow__bar"><div class="prow__fill" style="width:${w.toFixed(0)}%; background:${poleFill[d.pole]}"></div></div>
+        <div class="prow__r"><span class="prow__z mono">${d.z.toFixed(1)}</span><span class="sev sev--${d.severity}">${esc(t("profSev_" + d.severity))}</span></div>
+      </div>`;
+  }).join("");
+  // A slim toggle LINE; the domain detail expands in a card BELOW it (like the demo). Reuses the app's
+  // [data-disclosure] mechanism: it toggles `.open` on the enclosing `.disclose` + the inner `.collapsible`.
+  return `<div class="disclose profdisc">
+      <button type="button" class="disclosure disclosure--line" data-disclosure aria-expanded="false"
+        data-label-expand="${esc(t("profDetailExpand"))}" data-label-collapse="${esc(t("profDetailCollapse"))}">
+        <span class="disclosure__chev" aria-hidden="true">▾</span>
+        <span class="disclosure__txt">${esc(t("profDetailExpand"))}</span>
+        <span class="profhint">${esc(t("profDetailHint"))}</span>
+      </button>
+      <div class="collapsible"><div class="collapsible__inner">
+        <div class="card profbody">
+          <div class="prof">
+            <div class="prof__hd"><span>${esc(t("profColDomain"))}</span><span>${esc(t("profColImpair"))}</span><span>${esc(t("profColZ"))}</span></div>
+            ${rows}
+          </div>
+          <div class="interp">
+            <p><strong>${esc(t("profInterpWhatT"))}</strong> ${esc(t("profInterpWhat"))}</p>
+            <p><strong>${esc(t("profInterpHowT"))}</strong> ${esc(t("profInterpHow"))}</p>
+          </div>
+          <div class="nostage"><div><div class="nostage__t">${esc(t("profNoStageT"))}</div><div class="nostage__b">${esc(t("profNoStage"))}</div></div></div>
+          <div class="prov">${esc(t("profBasis"))}</div>
+        </div>
+      </div></div>
+    </div>`;
+}
+
 function analysisCards(s) {
   const r = s.result || {};
   const b = bandOf(r.tier);
@@ -1435,14 +1503,19 @@ function analysisCards(s) {
     : "";
 
   return `
-    <div class="card est">
-      <div class="est__fig">${gaugeArc(r.postTestProb, b.color)}</div>
-      <div class="est__body">
-        <div class="microlabel">${esc(t("detEstTitle"))}</div>
-        <div class="est__line"><span class="riskband riskband--${b.cls}">${esc(b.label)}</span><span class="est__age">${esc(t("detAge"))}: ${esc(ageBand)}</span></div>
-        <p class="reco__hint" style="margin-top:8px">${esc(t("detEstSupporting"))}</p>
+    <div class="card est${r.cognitiveProfile ? " est--duo" : ""}">
+      <div class="est__main">
+        <div class="est__fig">${gaugeArc(r.postTestProb, b.color)}</div>
+        <div class="est__body">
+          <div class="microlabel">${esc(t("detEstTitle"))}</div>
+          <div class="est__line"><span class="riskband riskband--${b.cls}">${esc(b.label)}</span><span class="est__age">${esc(t("detAge"))}: ${esc(ageBand)}</span></div>
+          <p class="reco__hint" style="margin-top:8px">${esc(t("detEstSupporting"))}</p>
+        </div>
       </div>
+      ${r.cognitiveProfile ? `<div class="est__div"></div>${profileChart(r.cognitiveProfile)}` : ""}
     </div>
+
+    ${r.cognitiveProfile ? profileDetail(r.cognitiveProfile) : ""}
 
     ${ageCaution}
 

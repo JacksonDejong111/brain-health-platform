@@ -104,6 +104,13 @@ const CORE: Array<[string, Getter]> = [
   ["naming_band", (r) => nested(obj(r, "result"), "naming").band],
   // Prognostic monitoring-risk stratum (clinician-only; drives re-screen cadence; rule-out screens only).
   ["monitoring_risk", (r) => nested(obj(r, "result"), "monitoringRisk").stratum],
+  // Clinician-only cognitive-profile read (impaired screens only): coarse cortical-amnestic vs subcortical/
+  // dysexecutive LEAN + its confidence and the pole means. Decision support — NOT a diagnosis/subtype/stage.
+  ["profile_lean", (r) => nested(nested(obj(r, "result"), "cognitiveProfile"), "lean").label],
+  ["profile_lean_score", (r) => nested(nested(obj(r, "result"), "cognitiveProfile"), "lean").score],
+  ["profile_confidence", (r) => nested(nested(obj(r, "result"), "cognitiveProfile"), "lean").confidence],
+  ["profile_amnestic_z", (r) => nested(nested(obj(r, "result"), "cognitiveProfile"), "lean").amnesticMean],
+  ["profile_dysexecutive_z", (r) => nested(nested(obj(r, "result"), "cognitiveProfile"), "lean").dysexecutiveMean],
   // Rule-based safety (deterministic; orthogonal to the score): which categories fired + the surfaced one.
   ["safety_flags", (r) => {
     const f = nested(obj(r, "result"), "safety").flags;
