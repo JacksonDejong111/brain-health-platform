@@ -2,7 +2,18 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta id="vp" name="viewport" content="width=device-width, initial-scale=1" />
+    <script>
+      // Phones only: render the full desktop-width dashboard scaled to fit the screen (fixed 800px
+      // viewport), so the whole layout — top bar + every table column — is visible at a glance instead
+      // of overflowing off-screen. The icon sidebar (≤820px rules) still applies at this width. Tablets
+      // and desktop keep the normal responsive layout. Runs before first layout to avoid a reflow flash.
+      try {
+        if (window.matchMedia && window.matchMedia("(max-width: 500px), (max-height: 500px)").matches) {
+          document.getElementById("vp").setAttribute("content", "width=800");
+        }
+      } catch (e) { /* leave the default viewport */ }
+    </script>
     <meta name="theme-color" content="#1e2836" />
     <title>dementIA — Clinician Workspace</title>
     <link rel="stylesheet" href="/clinic/styles.css" />

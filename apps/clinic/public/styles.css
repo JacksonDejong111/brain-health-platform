@@ -641,7 +641,7 @@ button.cal__cell:not(.cal__cell--today):not(.cal__cell--sel):hover { background:
      than clipping columns (panel is overflow:hidden) or overflowing the page. Every column stays
      reachable for the clinician on a tablet/phone; the grid/card view remains an option too. */
   .wsmain .panel { overflow-x: auto; }
-  .wsmain .thead, .wsmain .trow { min-width: 680px; }
+  .wsmain .thead, .wsmain .trow { min-width: 640px; }
 }
 
 /* ---- Print / Save-as-PDF: clean one-page screening summary ---- */
@@ -695,6 +695,9 @@ button.cal__cell:not(.cal__cell--today):not(.cal__cell--sel):hover { background:
 
 @media (max-width: 820px) {
   .side { width: 64px; padding: 18px 8px; }
+  /* Icon rail: stack the logo + collapse button vertically and center them, so the collapse button sits
+     below the logo (fully visible) instead of clipping against the top bar in the 64px-wide rail. */
+  .side__head { flex-direction: column; align-items: center; gap: 12px; padding: 0 0 14px; }
   .logo__word, .side__label, .side__group, .navitem span:not(.ico), .navitem__caret, .side__sub, .side__langlabel { display: none; }
   .navitem { justify-content: center; }
   .side__logout span { display: none; }
