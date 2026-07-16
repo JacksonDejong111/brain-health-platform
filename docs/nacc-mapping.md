@@ -329,6 +329,12 @@ NACCDAYS is a subject-total, so the per-visit interval is recovered as total-spa
 - **The RCI method validates**: empirical false-positive rate ≈ 5% in stable-normal people (7–8% on the coarse
   0–5 recall/Benson scales, where the normal approximation frays). This is the honesty check that the SEdiff-based
   cutoff means what it claims.
+- **ICC + MDC (checklist §4):** the runner now reports **ICC(2,1)** (the proper test-retest reliability, which
+  penalizes the practice shift) alongside Pearson r, and labels the cutoff explicitly as the **MDC** (minimal
+  detectable change — the decline threshold must sit above it). Practice effects are small, so ICC ≈ r here.
+  Against the bars: **visuospatial ICC 0.38 FAILS the 0.5 floor**; delayed_recall 0.50 and speed/global sit at the
+  minimum floor (0.5–0.7); only executive (0.74) and fluency (0.70) reach the "good" bar. The visuospatial/clock
+  task failing the reliability floor matches its ceiling flag (§17) and worst AUC (§16) — it is the weakest link.
 - **Aging slope + practice crossover**: `expected_aging_slope` now has per-band estimates that are clinically
   coherent (fluency/speed/executive worsen monotonically with age; e.g. Trail-B +0.47 s/yr at 65-69 → +5.7 s/yr at
   85+). Younger stable bands show a net *improvement* (practice > aging); older bands a net decline — the exact

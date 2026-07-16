@@ -77,6 +77,26 @@ function pearson(a: number[], b: number[]): number {
   const den = Math.sqrt(da * db);
   return den === 0 ? 0 : num / den;
 }
+/**
+ * ICC(2,1), two-way random-effects, single-measurement, ABSOLUTE agreement — the correct test-retest
+ * reliability. Unlike Pearson r (which ignores a systematic visit-to-visit shift), ICC penalizes the
+ * practice effect, so ICC <= r. k=2 measurements (visit1, visit2) per subject over n subjects.
+ */
+function icc2_1(a: number[], b: number[]): number {
+  const n = a.length, k = 2;
+  if (n < 2) return 0;
+  const all = [...a, ...b];
+  const grand = mean(all);
+  let ssRows = 0; // between-subjects
+  for (let i = 0; i < n; i++) { const ri = (a[i]! + b[i]!) / 2; ssRows += (ri - grand) ** 2; }
+  ssRows *= k;
+  const ssCols = n * ((mean(a) - grand) ** 2 + (mean(b) - grand) ** 2); // between-visits (the practice shift)
+  const ssTotal = all.reduce((s, x) => s + (x - grand) ** 2, 0);
+  const ssErr = Math.max(0, ssTotal - ssRows - ssCols);
+  const msr = ssRows / (n - 1), msc = ssCols / (k - 1), mse = ssErr / ((n - 1) * (k - 1));
+  const denom = msr + (k - 1) * mse + (k / n) * (msc - mse);
+  return denom === 0 ? 0 : (msr - mse) / denom;
+}
 
 interface Visit { order: number; udsd: number | null; age: number | null; days: number | null; vals: Record<string, number | null> }
 
@@ -146,9 +166,11 @@ try {
     const sdBaseline = sd(v1s);
     const practiceRaw = mean(changes);
     const sdChange = sd(changes);
-    const sem = sdBaseline * Math.sqrt(Math.max(0, 1 - r)); // standard error of measurement
-    const seDiff = sem * Math.SQRT2; // standard error of the DIFFERENCE (Jacobson-Truax RCI denominator)
-    const rci95 = 1.96 * seDiff; // reliable change at 95% (two-sided)
+    const icc = icc2_1(v1s, v2s); // proper test-retest reliability (penalizes the practice shift; ICC <= r)
+    const iccBar = icc >= 0.7 ? "good (>=0.7)" : icc >= 0.5 ? "minimum floor (0.5-0.7)" : "FAILS floor (<0.5)";
+    const sem = sdBaseline * Math.sqrt(Math.max(0, 1 - icc)); // standard error of measurement (from ICC, not r)
+    const seDiff = sem * Math.SQRT2; // standard error of the DIFFERENCE (Jacobson-Truax RCI / MDC denominator)
+    const rci95 = 1.96 * seDiff; // MDC95 = minimal detectable change at 95% (two-sided) — the decline threshold must sit ABOVE this
     const rci90 = 1.645 * seDiff; // one-sided (matches detection Z_CRIT 1.645)
     // Empirical false-positive rate: of STABLE pairs, how many exceed the cutoff after removing practice?
     const centered = changes.map((c) => c - practiceRaw);
@@ -170,15 +192,16 @@ try {
 
     return {
       measure: m.name, variable: m.var, higherBetter: m.higherBetter, n,
-      testRetestReliability: round(r, 3),
+      icc: round(icc, 3), iccBar, // ICC(2,1) — the proper test-retest reliability + its bar (>=0.7 good / >=0.5 floor / <0.5 fails)
+      pearsonR: round(r, 3), // reported for comparison; ICC is the metric to use
       placeholderR: m.placeholderR,
       sdBaseline: round(sdBaseline, 2),
       practiceEffectRaw: round(practiceRaw, 3),
       practiceEffectSd: round(sdBaseline > 0 ? practiceRaw / sdBaseline : 0, 3),
       sem: round(sem, 3),
       seDiff: round(seDiff, 3),
-      rciCutoff95Raw: round(rci95, 2),
-      rciCutoff90Raw: round(rci90, 2),
+      mdc95Raw: round(rci95, 2), // MINIMAL DETECTABLE CHANGE (95%) — the decline threshold must sit above this
+      mdc90Raw: round(rci90, 2),
       empiricalFalsePositive95: round(fp95TwoSided, 3),
       empiricalDeclineFalsePositive90: round(fpDecline, 3),
       agingSlopePerYear,
@@ -211,18 +234,19 @@ try {
   console.log(`  Subjects: ${bySubject.size.toLocaleString()}   stable-normal consecutive pairs: ${stablePairs.length.toLocaleString()}   median interval ${medianIntervalYears ?? "?"} yr`);
   console.log("");
   console.log("  Per measure (stable-normal pairs = the 'no true decline' reference):");
-  console.log(`    ${"measure".padEnd(14)} ${"n".padStart(6)}  ${"r".padStart(5)} ${"(plc)".padStart(6)}  ${"practice".padStart(9)}  ${"RCI±95".padStart(7)}  ${"FP%".padStart(5)}`);
+  console.log(`    ${"measure".padEnd(14)} ${"n".padStart(6)}  ${"ICC".padStart(5)} ${"r".padStart(5)} ${"(plc)".padStart(6)}  ${"practice".padStart(9)}  ${"MDC95".padStart(6)}  ${"FP%".padStart(5)}  bar`);
   for (const m of measures as Array<Record<string, number | string | undefined>>) {
-    if (m.testRetestReliability === undefined) { console.log(`    ${String(m.measure).padEnd(14)} ${String(m.n).padStart(6)}  (too few pairs)`); continue; }
+    if (m.icc === undefined) { console.log(`    ${String(m.measure).padEnd(14)} ${String(m.n).padStart(6)}  (too few pairs)`); continue; }
     const plc = m.placeholderR == null ? "  –  " : Number(m.placeholderR).toFixed(2);
     console.log(
-      `    ${String(m.measure).padEnd(14)} ${String(m.n).padStart(6)}  ${Number(m.testRetestReliability).toFixed(2).padStart(5)} ${plc.padStart(6)}  ` +
-        `${Number(m.practiceEffectRaw).toFixed(2).padStart(9)}  ${Number(m.rciCutoff95Raw).toFixed(1).padStart(7)}  ${(Number(m.empiricalFalsePositive95) * 100).toFixed(1).padStart(5)}`,
+      `    ${String(m.measure).padEnd(14)} ${String(m.n).padStart(6)}  ${Number(m.icc).toFixed(2).padStart(5)} ${Number(m.pearsonR).toFixed(2).padStart(5)} ${plc.padStart(6)}  ` +
+        `${Number(m.practiceEffectRaw).toFixed(2).padStart(9)}  ${Number(m.mdc95Raw).toFixed(1).padStart(6)}  ${(Number(m.empiricalFalsePositive95) * 100).toFixed(1).padStart(5)}  ${m.iccBar}`,
     );
   }
   console.log("");
-  console.log("  r = measured test-retest reliability (plc = current placeholder); practice = mean change v1->v2 (raw units);");
-  console.log("  RCI±95 = reliable-change cutoff (raw units); FP% = empirical two-sided false-positive rate (should be ~5%).");
+  console.log("  ICC = ICC(2,1) test-retest reliability (the metric; penalizes practice shift), r = Pearson (for comparison),");
+  console.log("  plc = current placeholder r. MDC95 = minimal detectable change (decline threshold must sit ABOVE it);");
+  console.log("  FP% = empirical two-sided false-positive rate in stable people (should be ~5%).");
   console.log("");
   for (const p of out.provisional) console.log(`  • ${p}`);
   console.log("");
