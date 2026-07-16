@@ -370,3 +370,27 @@ threshold range by prevalence: 8% → 5–25%, 15% → 5–40%, 25% → 7.5–40
 underlying recalibration is itself a §12 shadow placeholder, so absolute net-benefit + avoided-workup counts move
 with the final calibration; the operating point (the deployed cutoff) must be re-derived on our own outcomes,
 specificity-first. SHADOW, never applied.
+
+## 15. Fairness / subgroup audit — the patient-facing GATE — `npm run fairness:nacc`
+Before the model's output is shown to a patient (the cognitive-profile + monitoring-risk features are already
+gated on it), it must not discriminate better for some groups than others. Per subgroup level: DISCRIMINATION
+(AUC) + CALIBRATION SLOPE, then the DISPARITY (AUC gap across a dimension's levels; >0.05 flagged to investigate).
+`nacc-fairness-cli.ts` → `data/nacc-fairness.json`. Run N=42,795, overall AUC 0.782.
+
+| dimension | AUC gap | read |
+|---|---|---|
+| **sex** | 0.020 | no concern (Female 0.789 / Male 0.769) |
+| **education** | 0.032 | minor (≤12yr 0.762 → 17+yr 0.794) |
+| **age band** | 0.084 ⚠ | better in the young (0.85 @ 55-59 → 0.77 @ 85+) — harder to separate where everyone declines |
+| **race** | 0.114 ⚠ | **worse for Black (0.729) and American Indian (0.692)** vs White (0.797) / Asian (0.806); calibration slope also worse (0.33 / 0.29 vs ~0.49) |
+
+**The gate did its job:** it caught a real **race disparity** (and a milder age one). This is a flag to
+INVESTIGATE and remediate before any patient-facing use — not a verdict that the model is irreparably biased:
+the gap can reflect true model bias, subgroup label noise, or case-mix, and must be disentangled. Thin groups
+(NH/Pacific Islander n=23, MENA n=13) are flagged low-power and not judged.
+
+**Caveats (why this is a gate, not a certificate):** AUC + slope transport from NACC, but NACC is enriched AND
+historically skews White + highly educated — so the group MIX and absolute performance do NOT transport, and the
+audit **must be repeated on our own representative population** with adequate subgroup Ns. Hispanic ethnicity was
+not in this extract (add it + intersectional cells when available). SHADOW/audit — it GATES patient-facing use, it
+does not tune the model.

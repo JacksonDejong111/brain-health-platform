@@ -18,7 +18,8 @@
     "subtype:nacc": "tsx src/nacc-subtype-cli.ts",
     "probcal:nacc": "tsx src/nacc-probcal-cli.ts",
     "retest:nacc": "tsx src/nacc-retest-cli.ts",
-    "netbenefit:nacc": "tsx src/nacc-netbenefit-cli.ts"
+    "netbenefit:nacc": "tsx src/nacc-netbenefit-cli.ts",
+    "fairness:nacc": "tsx src/nacc-fairness-cli.ts"
   },
   "dependencies": {
     "@dp/config": "*",
