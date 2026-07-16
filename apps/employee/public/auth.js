@@ -176,12 +176,26 @@ export async function verifiedFactorId() {
   return f ? f.id : null;
 }
 
+// The user's enrolled MFA factors (from the user object).
+async function listFactors() {
+  const res = await authedFetch("/auth/v1/user", { method: "GET" });
+  if (!res.ok) return [];
+  return (await res.json()).factors || [];
+}
 // Enroll a NEW authenticator factor -> { factorId, qrSvg, secret, uri }. The user scans the QR (or types the
 // secret) into Google Authenticator / Authy / etc., then verifies a code to activate it + reach aal2.
 export async function enrollMfa() {
+  // Clear any half-finished (UNVERIFIED) factors first. A leftover unverified factor makes GoTrue reject a
+  // fresh enrollment ("a factor ... already exists") and leaves a stale QR that never verifies — so setup
+  // gets stuck. Deleting them (best-effort) + a unique friendly name below guarantees a clean enrollment.
+  try {
+    for (const f of await listFactors()) {
+      if (f.factor_type === "totp" && f.status !== "verified") await authedFetch(`/auth/v1/factors/${f.id}`, { method: "DELETE" });
+    }
+  } catch { /* best-effort cleanup */ }
   const res = await authedFetch("/auth/v1/factors", {
     method: "POST",
-    body: JSON.stringify({ factor_type: "totp", friendly_name: `dementIA ${new Date().toISOString().slice(0, 10)}` }),
+    body: JSON.stringify({ factor_type: "totp", friendly_name: `dementIA-${Date.now()}` }), // unique -> never collides
   });
   if (!res.ok) throw new Error(await mfaErr(res, "Couldn't start authenticator setup. Contact your administrator."));
   const d = await res.json();
