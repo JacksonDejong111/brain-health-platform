@@ -1543,6 +1543,42 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       return reply.code(200).send({ ok: true });
     });
 
+    // Backfill the clinician-only COGNITIVE PROFILE onto existing completed screenings (org-scoped). New
+    // engine outputs (like the profile) are computed at scoring time and stored in result, so screenings
+    // taken BEFORE the feature shipped don't have it. This recomputes the profile from the stored answers
+    // and patches ONLY result.cognitiveProfile (jsonb_set) — ADDITIVE: tier/zone and any clinician-entered
+    // informant/workup are left untouched. Idempotent; safe to re-run. Writes go on the trusted service
+    // connection (as all clinic writes do), scoped to the caller's org in SQL.
+    app.post("/clinic/screenings/rescore", async (request, reply) => {
+      const principal = await verifyPrincipal(request);
+      if (!principal || principal.role !== "clinician" || !principal.clinicianId) {
+        return reply.code(401).send({ error: "unauthenticated" });
+      }
+      const orgId = await clinicStore.getClinicianOrgId(principal.clinicianId);
+      if (!orgId) return reply.code(200).send({ rescored: 0, withProfile: 0 });
+      const rows = await clinicStore.listCompletedForRescore(orgId);
+      let rescored = 0;
+      let withProfile = 0;
+      for (const row of rows) {
+        if (!row.answers) continue;
+        const band = row.patientDob ? ageBandFromDob(row.patientDob) : "below-55";
+        const ageBand = band === "below-55" ? null : (band as AgeBand);
+        let profile: unknown = null;
+        try {
+          profile = scoreQuestionnaire(row.answers as QuestionnaireAnswers, ageBand, row.token).cognitiveProfile ?? null;
+        } catch {
+          continue; // a single malformed stored answer set must not abort the whole batch
+        }
+        const ok = await clinicStore.backfillCognitiveProfile(row.id, orgId, profile);
+        if (ok) {
+          rescored++;
+          if (profile) withProfile++;
+        }
+      }
+      await auditStore?.record({ actor: principal.clinicianId, action: "phi_write", entity: "clinic_screenings", detail: { via: "profile_backfill", rescored, withProfile } });
+      return reply.code(200).send({ rescored, withProfile });
+    });
+
     // Record the clinician's disposition (the labeled outcome: reassured/kept out vs invited in).
     // Feeds the visit-reduction metric + the calibration loop.
     app.post<{ Params: { id: string }; Body: { disposition?: unknown; note?: unknown } }>("/clinic/patients/:id/disposition", async (request, reply) => {

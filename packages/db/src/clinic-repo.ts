@@ -406,6 +406,33 @@ export class PgClinicRepo {
     return rows[0] ?? null;
   }
 
+  /** Completed screenings in an org that can be re-scored (answers present). Service connection; the caller
+   *  resolves the org from the authenticated clinician, so this is org-scoped. Used by the cognitive-profile
+   *  backfill endpoint to bring EXISTING screenings up to a new engine output. */
+  async listCompletedForRescore(orgId: string): Promise<Array<{ id: string; token: string; patientDob: string | null; answers: unknown }>> {
+    const { rows } = await this.db.query<{ id: string; token: string; patientDob: string | null; answers: unknown }>(
+      `select id, token, patient_dob as "patientDob", answers from clinic_screenings
+        where org_id = $1 and status = 'completed' and answers is not null`,
+      [orgId],
+    );
+    return rows;
+  }
+
+  /** ADDITIVELY set result.cognitiveProfile on one completed screening (org-scoped) via jsonb_set — NEVER a
+   *  full overwrite. Tier/zone and any clinician-entered keys (informant AD8, workup, disposition) are left
+   *  untouched, so the backfill only makes the new panel appear. `profile` is the engine output (or null for
+   *  a rule-out). Idempotent. */
+  async backfillCognitiveProfile(screeningId: string, orgId: string, profile: unknown): Promise<boolean> {
+    const { rows } = await this.db.query<{ id: string }>(
+      `update clinic_screenings
+          set result = jsonb_set(coalesce(result, '{}'::jsonb), '{cognitiveProfile}', $3::jsonb, true)
+        where id = $1 and org_id = $2 and status = 'completed'
+        returning id`,
+      [screeningId, orgId, JSON.stringify(profile ?? null)],
+    );
+    return rows.length > 0;
+  }
+
   /** Attach a clinician-recorded informant AD8 to the patient's latest completed screening, namespaced
    *  under result.informant (kept clearly separate from the deterministic engine output). Org-scoped.
    *  AD8 is an INFORMANT instrument — entered by the clinician from the informant interview, not the

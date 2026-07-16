@@ -821,4 +821,49 @@ describe("clinical product — register patient, screen by link, review analysis
       .screenings.find((s: { status: string }) => s.status === "completed").result.domains.visuospatial;
     expect(vis.targetTime).toEqual(spec.clock); // stored = the (varied) time shown, for the deferred vision-model scorer
   });
+
+  it("backfills the cognitive profile onto existing screenings (ADDITIVE — keeps tier + clinician-entered keys), org-scoped", async () => {
+    const h = clinician("clinician-001");
+    // Complete an IMPAIRED screening (recall fails) so it earns a cognitive profile.
+    const { token } = (await app.inject({
+      method: "POST", url: "/clinic/screenings", headers: h, payload: { patientLabel: "Backfill Case", patientDob: "1950-03-01" },
+    })).json();
+    const words = (await app.inject({ method: "GET", url: `/screening/${token}` })).json().words.en;
+    await app.inject({
+      method: "POST", url: `/screening/${token}`,
+      payload: {
+        sex: "F", educationYears: 12, memoryConcern: "definite", familyHistory: "yes", functionalDifficulty: "multi",
+        phq2LittleInterest: 0, phq2Down: 0, immediateCued: words, freeRecall: ["", "", "", "", ""], delayedCued: ["", "", "", "", ""],
+        consent: { accepted: true }, lang: "en",
+      },
+    });
+    const sid = (await app.inject({ method: "GET", url: "/clinic/screenings", headers: h })).json().screenings[0].id;
+
+    // Simulate a PRE-FEATURE record: strip cognitiveProfile and stamp a clinician-entered key we must keep.
+    const before = (await app.inject({ method: "GET", url: `/clinic/screenings/${sid}`, headers: h })).json().result;
+    const originalTier = before.tier;
+    await db.query(
+      `update clinic_screenings set result = jsonb_set(result - 'cognitiveProfile', '{workup}', '{"outcome":"kept"}'::jsonb, true) where id = $1`,
+      [sid],
+    );
+    const stripped = (await app.inject({ method: "GET", url: `/clinic/screenings/${sid}`, headers: h })).json().result;
+    expect(stripped.cognitiveProfile).toBeUndefined(); // gone, as if scored before the feature
+
+    // Backfill.
+    const res = await app.inject({ method: "POST", url: "/clinic/screenings/rescore", headers: h });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ withProfile: 1 });
+    expect(res.json().rescored).toBeGreaterThanOrEqual(1);
+
+    // The profile is back; the tier and the clinician-entered workup are UNTOUCHED (additive, not a rewrite).
+    const after = (await app.inject({ method: "GET", url: `/clinic/screenings/${sid}`, headers: h })).json().result;
+    expect(after.cognitiveProfile).not.toBeNull();
+    expect(after.cognitiveProfile.domains.some((d: { key: string }) => d.key === "memory")).toBe(true);
+    expect(after.tier).toBe(originalTier); // additive: the score the clinician reviewed did not change
+    expect(after.workup).toEqual({ outcome: "kept" }); // clinician-entered key preserved
+
+    // Org-scoped: a DIFFERENT clinician (own empty org) re-scores nothing.
+    const other = await app.inject({ method: "POST", url: "/clinic/screenings/rescore", headers: clinician("clinician-002") });
+    expect(other.json()).toMatchObject({ rescored: 0, withProfile: 0 });
+  });
 });

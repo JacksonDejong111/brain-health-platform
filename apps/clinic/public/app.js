@@ -808,6 +808,10 @@ function renderSettings() {
       <div class="pform__actions" style="margin-top:12px"><span id="pwMsg" class="msg"></span><button id="pfChangePw" class="btn btn--ghost btn--sm" type="button">${esc(t("pfChangePw"))}</button></div>
     </div>
     <div class="card" id="orgCard"><div class="microlabel">${esc(t("setOrgTitle"))}</div><p class="muted small" style="margin-top:8px">${esc(t("orgLoading"))}</p></div>
+    <div class="card"><div class="microlabel">${esc(t("setRescoreTitle"))}</div>
+      <p class="sub" style="margin-top:8px">${esc(t("setRescoreBody"))}</p>
+      <div class="pform__actions" style="margin-top:12px"><span id="rescoreMsg" class="msg"></span><button id="rescoreBtn" class="btn btn--ghost btn--sm" data-action="rescore" type="button">${esc(t("setRescoreBtn"))}</button></div>
+    </div>
     <div class="card"><div class="microlabel">${esc(t("setPrivacyTitle"))}</div><p class="muted small" style="margin-top:8px">${esc(t("setPrivacyBody"))}</p></div>
     <div class="card"><div class="microlabel">${esc(t("setAboutTitle"))}</div><p class="muted small" style="margin-top:8px">${esc(t("setAboutBody"))}</p></div>
     <button class="btn btn--ghost" data-action="signout" type="button" style="align-self:flex-start">${esc(t("setSignOut"))}</button>
@@ -1904,6 +1908,22 @@ $("list").addEventListener("click", async (e) => {
   if (e.target.closest("[data-action='signout']")) {
     logout();
     showSignin();
+    return;
+  }
+  // Backfill the cognitive profile onto existing screenings (Settings → maintenance).
+  const resc = e.target.closest("[data-action='rescore']");
+  if (resc) {
+    const msg = $("rescoreMsg");
+    resc.disabled = true;
+    if (msg) { msg.textContent = t("rescoreRunning"); msg.className = "msg"; }
+    try {
+      const res = await api("/clinic/screenings/rescore", { method: "POST" });
+      if (res.ok) {
+        const d = await res.json();
+        if (msg) { msg.textContent = t("rescoreDone", { n: d.withProfile, total: d.rescored }); msg.className = "msg msg--ok"; }
+      } else if (msg) { msg.textContent = t("rescoreErr"); msg.className = "msg msg--err"; }
+    } catch { if (msg) { msg.textContent = t("rescoreErr"); msg.className = "msg msg--err"; } }
+    resc.disabled = false;
     return;
   }
   const range = e.target.closest("[data-range]");
