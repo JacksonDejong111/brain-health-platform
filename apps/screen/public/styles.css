@@ -100,8 +100,23 @@ body { margin: 0; min-height: 100dvh; display: flex; flex-direction: column; bac
    mic with a clear label, typing offered below as the fallback. */
 .voicelead { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 18px 0 16px; text-align: center; }
 .voicelead .microw { justify-content: center; margin-top: 0; }
-.micbtn--lg { width: 76px; height: 76px; }
-.micbtn--lg .micbtn__ico { width: 34px; height: 34px; }
+/* Voice-first control button — AIVoiceInput style: a large rounded-square mic that becomes a spinning
+   square while recording, with a mm:ss timer + a live visualizer bar row below it. Scoped to --lg so the
+   small inline dictation mic (.microw > .micbtn) keeps its round shape. */
+.micbtn--lg { width: 76px; height: 76px; border-radius: 20px; background: var(--word-bg); }
+.micbtn--lg .micbtn__ico { width: 32px; height: 32px; }
+.micbtn__spin { display: none; width: 26px; height: 26px; border-radius: 6px; background: #fff; }
+.micbtn--lg.micbtn--on .micbtn__ico { display: none; }
+.micbtn--lg.micbtn--on .micbtn__spin { display: block; animation: micspin 3s linear infinite; }
+@keyframes micspin { to { transform: rotate(360deg); } }
+/* mm:ss elapsed timer (cosmetic; never touches the transcript the engine scores) */
+.voicetime { font: 500 15px var(--mono); font-variant-numeric: tabular-nums; letter-spacing: 0.04em; color: var(--text-faint); transition: color 0.3s; }
+.voicelead.is-on .voicetime { color: var(--patient-strong); }
+/* visualizer bars — heights animated by JS while recording; fall back to a quiet flat row at rest */
+.voicebars { height: 20px; width: 260px; max-width: 80%; display: flex; align-items: center; justify-content: center; gap: 2px; }
+.voicebars i { display: block; width: 2px; height: 4px; border-radius: 999px; background: rgba(47, 74, 107, 0.16); transition: height 0.25s ease, background 0.25s ease; }
+.voicelead.is-on .voicebars i { background: rgba(47, 74, 107, 0.5); }
+@media (prefers-reduced-motion: reduce) { .micbtn--lg.micbtn--on .micbtn__spin { animation-duration: 6s; } .voicebars i { transition: none; } }
 .voicelead__txt { font: 600 18px var(--sans); color: var(--ink); max-width: 22rem; line-height: 1.4; }
 .voicelead__or { font: 500 14px var(--sans); color: var(--text-muted); }
 .voicetype { font: 500 15px var(--sans); color: var(--text-muted); margin: 14px 0; }

@@ -611,6 +611,7 @@ function stopVoice() {
   voiceActive = false;
   if (activeRec) { const r = activeRec; activeRec = null; try { r.onend = null; r.stop(); } catch { /* ignore */ } }
   document.querySelectorAll(".micbtn--on").forEach((b) => b.classList.remove("micbtn--on"));
+  voiceVizStop(); // stop the timer/visualizer (no-op when the small inline mic is in use)
   stopAndUploadAudio(); // end the parallel recording (if any) and upload it (no-op when none)
 }
 // The browser's speech service failed (Edge's online recognizer commonly returns "network"; or the mic
@@ -744,6 +745,12 @@ const voiceBtnHtml = () =>
 //   "none"    — no mic at all -> just type.
 // The typed input below always stays usable, and any failure degrades to typing.
 const MIC_SVG = `<svg viewBox="0 0 24 24" class="micbtn__ico" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0"/><path d="M12 17v4"/></svg>`;
+// AIVoiceInput look: the button holds BOTH the mic glyph and a spinning square; CSS shows the square only
+// while `.micbtn--on`, so the existing recording-state class toggles drive the swap with no extra JS. The
+// timer + visualizer are cosmetic — they read elapsed time, never the transcript the engine scores.
+const VOICE_BARS = 48;
+const micButtonInner = () => `${MIC_SVG}<span class="micbtn__spin" aria-hidden="true"></span>`;
+const voiceBarsHtml = () => `<div class="voicebars" id="voiceBars" aria-hidden="true">${"<i></i>".repeat(VOICE_BARS)}</div>`;
 function voiceMode() {
   if (voiceSupported() && !voiceUnavailable) return "speech";
   if (canRecordAudio() && !recordUnavailable) return "record";
@@ -756,17 +763,51 @@ function voicePromptHtml() {
   const mode = voiceMode();
   if (mode === "none") return `<p class="voicetype">${esc(t("voiceTypeHint"))}</p>`;
   if (mode === "record") {
-    return `<div class="voicelead">
-      <div class="microw"><button type="button" class="micbtn micbtn--lg${rtState === "recording" ? " micbtn--on" : ""}" data-record aria-label="${esc(t("voiceRecord"))}" ${rtState === "transcribing" ? "disabled" : ""}>${MIC_SVG}</button></div>
+    return `<div class="voicelead${rtState === "recording" ? " is-on" : ""}">
+      <div class="microw"><button type="button" class="micbtn micbtn--lg${rtState === "recording" ? " micbtn--on" : ""}" data-record aria-label="${esc(t("voiceRecord"))}" ${rtState === "transcribing" ? "disabled" : ""}>${micButtonInner()}</button></div>
+      <span class="voicetime" id="voiceTime">00:00</span>
+      ${voiceBarsHtml()}
       <span class="voicelead__txt" id="rtStatus">${esc(rtStatusText())}</span>
       <span class="voicelead__or">${esc(t("voiceOrType"))}</span>
     </div>`;
   }
   return `<div class="voicelead">
-    <div class="microw"><button type="button" class="micbtn micbtn--lg" data-voice aria-label="${esc(t("voiceSpeak"))}" title="${esc(t("voiceSpeak"))}">${MIC_SVG}</button></div>
+    <div class="microw"><button type="button" class="micbtn micbtn--lg" data-voice aria-label="${esc(t("voiceSpeak"))}" title="${esc(t("voiceSpeak"))}">${micButtonInner()}</button></div>
+    <span class="voicetime" id="voiceTime">00:00</span>
+    ${voiceBarsHtml()}
     <span class="voicelead__txt">${esc(t("voicePrimary"))}</span>
     <span class="voicelead__or">${esc(t("voiceOrType"))}</span>
   </div>`;
+}
+// Timer + visualizer controller (cosmetic). Bound to whichever .voicelead is on screen; started/stopped at
+// the SAME transitions that toggle .micbtn--on, so speech-dictation and record-and-transcribe both drive it.
+let voiceTimerId = null, voiceVizId = null, voiceSeconds = 0;
+const fmtVoiceTime = (s) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+const reduceMotion = () => !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+function voiceVizStart() {
+  const lead = $("stepBody") && $("stepBody").querySelector(".voicelead");
+  if (!lead) return; // small inline mic (no voicelead) — nothing to animate
+  lead.classList.add("is-on");
+  const timeEl = lead.querySelector("#voiceTime");
+  const bars = Array.from(lead.querySelectorAll(".voicebars i"));
+  voiceSeconds = 0;
+  if (timeEl) timeEl.textContent = fmtVoiceTime(0);
+  clearInterval(voiceTimerId); clearInterval(voiceVizId);
+  voiceTimerId = setInterval(() => { voiceSeconds++; if (timeEl) timeEl.textContent = fmtVoiceTime(voiceSeconds); }, 1000);
+  if (!reduceMotion() && bars.length) {
+    const rand = () => bars.forEach((b) => { b.style.height = (4 + Math.random() * 16).toFixed(1) + "px"; });
+    rand();
+    voiceVizId = setInterval(rand, 420);
+  }
+}
+function voiceVizStop() {
+  clearInterval(voiceTimerId); clearInterval(voiceVizId); voiceTimerId = voiceVizId = null;
+  const lead = $("stepBody") && $("stepBody").querySelector(".voicelead");
+  if (!lead) return;
+  lead.classList.remove("is-on");
+  const timeEl = lead.querySelector("#voiceTime");
+  if (timeEl) timeEl.textContent = fmtVoiceTime(0);
+  lead.querySelectorAll(".voicebars i").forEach((b) => { b.style.height = ""; });
 }
 
 // ---- Consented audio capture (Priority 1). Records the patient's SPEECH during the spoken tasks and
@@ -890,6 +931,7 @@ function stopSilenceDetector() {
 function updateRecordUI() {
   const btn = $("stepBody") && $("stepBody").querySelector("[data-record]");
   if (btn) { btn.classList.toggle("micbtn--on", rtState === "recording"); btn.disabled = rtState === "transcribing"; }
+  if (rtState === "recording") voiceVizStart(); else voiceVizStop(); // drive the timer/visualizer for record mode
   const status = $("rtStatus");
   if (status) status.textContent = rtStatusText();
 }
@@ -1250,7 +1292,7 @@ $("stepBody").addEventListener("click", (e) => {
       const f = firstEmptyRecallBox() || (!activeField() ? $("stepBody").querySelector("textarea, input:not([type=checkbox]):not([type=radio])") : null);
       if (f) { f.focus(); lastField = f; }
     }
-    if (startVoice()) vb.classList.add("micbtn--on");
+    if (startVoice()) { vb.classList.add("micbtn--on"); voiceVizStart(); }
     return;
   }
   // Record-and-transcribe mode (Edge/Firefox): first tap records, second tap stops -> transcribe.
