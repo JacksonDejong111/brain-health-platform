@@ -614,7 +614,7 @@ function smoothPath(pts) {
   return d;
 }
 function trendCard(done) {
-  const { counts, labels, axisStart, axisMid, axisEnd } = trendData(done);
+  const { counts, labels } = trendData(done);
   const n = counts.length, max = Math.max(1, ...counts);
   const W = 100, plotH = TREND_H - TREND_PAD_T - TREND_PAD_B;
   const xAt = (i) => (n === 1 ? 0 : (i / (n - 1)) * W);
@@ -623,24 +623,31 @@ function trendCard(done) {
   const base = (TREND_PAD_T + plotH).toFixed(2);
   const linePath = smoothPath(pts);
   const areaPath = `${linePath} L ${W},${base} L 0,${base} Z`;
-  const ranges = [[10, "r10"], [30, "r30"], [180, "r6m"], [365, "r1y"]];
-  const seg = ranges.map(([d, k]) => `<button class="trseg__b${d === trendRange ? " trseg__b--on" : ""}" data-range="${d}" type="button">${esc(t(k))}</button>`).join("");
-  return `<div class="card" id="trendCard">
-    <div class="trend__head"><div class="microlabel">${esc(t("repOverTime"))}</div><div class="trseg">${seg}</div></div>
-    <div class="trend" role="img" aria-label="${esc(t("repOverTime"))}: ${counts.reduce((a, b) => a + b, 0)} (${esc(axisStart)}–${esc(axisEnd)})" data-counts='${JSON.stringify(counts)}' data-labels='${JSON.stringify(labels)}'>
+  // Direction caption: last third of buckets vs first third.
+  const third = Math.max(1, Math.floor(n / 3));
+  const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
+  const firstAvg = avg(counts.slice(0, third)), lastAvg = avg(counts.slice(-third));
+  const dir = lastAvg > firstAvg * 1.05 ? "up" : lastAvg < firstAvg * 0.95 ? "down" : "flat";
+  const dirArrow = dir === "up" ? "↑" : dir === "down" ? "↓" : "→";
+  const dirKey = dir === "up" ? "trendUp" : dir === "down" ? "trendDown" : "trendFlat";
+  const idxs = n <= 1 ? [0] : [0, Math.round((n - 1) / 3), Math.round((2 * (n - 1)) / 3), n - 1];
+  const axis = idxs.map((i) => `<span>${esc(labels[i] || "")}</span>`).join("");
+  return `<div class="rp-card" id="trendCard">
+    <div class="rp-card__h"><span class="rp-card__t">${esc(t("repVolume"))}</span><span class="rp-card__meta rp-dir--${dir}">${dirArrow} ${esc(t(dirKey))}</span></div>
+    <div class="trend" role="img" aria-label="${esc(t("repVolume"))}: ${counts.reduce((a, b) => a + b, 0)}" data-counts='${JSON.stringify(counts)}' data-labels='${JSON.stringify(labels)}'>
       <svg class="trend__svg" viewBox="0 0 ${W} ${TREND_H}" preserveAspectRatio="none" aria-hidden="true">
         <defs><linearGradient id="trendGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="var(--primary)" stop-opacity="0.20"></stop>
+          <stop offset="0%" stop-color="var(--primary)" stop-opacity="0.22"></stop>
           <stop offset="100%" stop-color="var(--primary)" stop-opacity="0"></stop>
         </linearGradient></defs>
         <path class="trend__area" d="${areaPath}" fill="url(#trendGrad)"></path>
-        <path class="trend__line" d="${linePath}" fill="none" stroke="var(--primary)" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"></path>
+        <path class="trend__line" d="${linePath}" fill="none" stroke="var(--primary)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"></path>
       </svg>
       <div class="trend__cursor" hidden></div>
       <div class="trend__dot"></div>
       <div class="trend__tip" hidden></div>
     </div>
-    <div class="trend__axis"><span>${esc(axisStart)}</span><span>${esc(axisMid)}</span><span>${esc(axisEnd)}</span></div>
+    <div class="rp-axis">${axis}</div>
   </div>`;
 }
 // Resting dot on the latest bucket + hover read-out (bucket label + count).
@@ -705,14 +712,111 @@ function memPatternCard(done) {
   return `<div class="card"><div class="microlabel">${esc(t("repMemPattern"))}</div><div class="distwrap">${body}</div></div>`;
 }
 
-function renderReports(animate = false) {
-  const total = allScreenings.length;
+// ---- Reports page (redesigned to the supplied mockup): a time-of-day greeting, a KPI strip, the
+// screening-volume chart + cognitive-domain distribution, and a highest-risk patient table. All figures
+// are derived live from the loaded patients/screenings — no placeholder numbers. ----
+function greetPhrase() {
+  const h = new Date().getHours();
+  return h < 12 ? t("greetMorning") : h < 18 ? t("greetAfternoon") : t("greetEvening");
+}
+function reportsGreetingHtml() {
+  const name = (loadProfile().fullName || "").trim();
+  const title = name ? `${greetPhrase()}, ${esc(name)}` : greetPhrase();
+  const dateStr = new Date().toLocaleDateString(getLang(), { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const seg = [[7, "rp7"], [30, "rp30"], [90, "rp90"]]
+    .map(([d, k]) => `<button class="rp-range__b${d === trendRange ? " rp-range__b--on" : ""}" data-range="${d}" type="button">${esc(t(k))}</button>`).join("");
+  return `<div class="rp-head">
+    <div>
+      <h1 class="rp-greet">${title}</h1>
+      <p class="rp-greet__sub">${esc(dateStr)} · ${esc(t("underScreening", { n: allPatients.length }))}</p>
+    </div>
+    <div class="rp-range" role="group" aria-label="${esc(t("repRange"))}">${seg}</div>
+  </div>`;
+}
+function reportsKpisHtml() {
   const done = allScreenings.filter((s) => s.status === "completed");
-  const rate = total ? done.length / total : 0;
-  $("list").innerHTML = statsHtml()
-    + `<div class="ovgrid">${completionCard(rate, done.length, total)}${donutCard()}</div>`
-    + `<div class="ovgrid" style="margin-top:16px">${trendCard(done)}${memPatternCard(done)}</div>`
-    + `<div id="calibCard" style="margin-top:16px"></div>`;
+  const total = allScreenings.length;
+  const now = Date.now(), DAY = 86400000, WEEK = 7 * DAY;
+  const screened = allPatients.filter((p) => p.completedCount > 0).length;
+  const dueWeek = allPatients.filter((p) => p.dueStatus === "overdue" || (p.dueStatus === "due_soon" && p.nextDue && new Date(p.nextDue).getTime() - now <= WEEK)).length;
+  const pending = allPatients.filter((p) => !p.latestCompleted).length;
+  const highRisk = allPatients.filter((p) => p.latestCompleted && p.latestCompleted.result && p.latestCompleted.result.tier === 3).length;
+  const rate = total ? Math.round((done.length / total) * 100) : 0;
+  // Honest period-over-period delta: completed screenings in the last 30 days vs the 30 before that.
+  const win = (a, b) => done.filter((s) => { const c = s.completedAt ? new Date(s.completedAt).getTime() : 0; return c >= now - b * DAY && c < now - a * DAY; }).length;
+  const last30 = win(0, 30), prev30 = win(30, 60);
+  const delta = prev30 ? Math.round(((last30 - prev30) / prev30) * 100) : null;
+  const deltaHtml = delta == null
+    ? `<span class="rp-kpi__d">${esc(t("kpiThis30", { n: last30 }))}</span>`
+    : `<span class="rp-kpi__d rp-kpi__d--${delta >= 0 ? "up" : "down"}">${delta >= 0 ? "+" : ""}${delta}% ${esc(t("kpiVsPrev"))}</span>`;
+  const kpi = (label, valAttr, sub) => `<div class="rp-kpi"><div class="rp-kpi__l">${esc(label)}</div><div class="rp-kpi__n" ${valAttr}>0</div>${sub}</div>`;
+  return `<div class="rp-kpis">
+    ${kpi(t("kpiScreened"), `data-count="${screened}"`, deltaHtml)}
+    ${kpi(t("kpiDueWeek"), `data-count="${dueWeek}"`, `<span class="rp-kpi__d">${esc(t("kpiPending", { n: pending }))}</span>`)}
+    ${kpi(t("kpiHighRisk"), `data-count="${highRisk}"`, `<span class="rp-kpi__d${highRisk ? " rp-kpi__d--down" : ""}">${esc(t("kpiNeedsReview"))}</span>`)}
+    ${kpi(t("kpiCompletion"), `data-count="${rate}" data-count-suffix="%"`, `<span class="rp-kpi__d">${done.length} / ${total}</span>`)}
+  </div>`;
+}
+// Share of completed screenings that FLAG each cognitive domain (independent proportions, so they need
+// not sum to 100). Sorted highest-first, with descending tints of the primary colour.
+function reportsDomainsHtml() {
+  const done = allScreenings.filter((s) => s.status === "completed" && s.result);
+  const n = done.length;
+  const tally = { memory: 0, executive: 0, attention: 0, language: 0, visuo: 0 };
+  for (const s of done) {
+    const r = s.result, dom = r.domains || {};
+    if (r.memory ? (r.memory.pattern && r.memory.pattern !== "intact") : (r.recall && r.recall.positive)) tally.memory++;
+    if (dom.executive && dom.executive.fusionOutcome === "pos") tally.executive++;
+    if (dom.processingSpeed && dom.processingSpeed.fusionOutcome === "pos") tally.attention++;
+    if (r.fluency && r.fluency.band === "below") tally.language++;
+    if (dom.visuospatial && dom.visuospatial.fusionOutcome === "pos") tally.visuo++;
+  }
+  const rows = [["memory", "domMemory"], ["executive", "domExecutive"], ["attention", "domAttention"], ["language", "domLanguage"], ["visuo", "domVisuo"]]
+    .map(([k, lbl]) => ({ lbl, pct: n ? Math.round((tally[k] / n) * 100) : 0 }))
+    .sort((a, b) => b.pct - a.pct);
+  const body = n
+    ? rows.map((r, i) => `<div><div class="rp-dom__top"><span>${esc(t(r.lbl))}</span><span class="rp-dom__v" data-count="${r.pct}" data-count-suffix="%">0%</span></div>
+        <div class="rp-dom__track"><div class="rp-dom__fill" data-grow="w:${r.pct}" style="width:0;opacity:${(1 - i * 0.16).toFixed(2)}"></div></div></div>`).join("")
+    : `<p class="muted small" style="margin-top:10px">${esc(t("repNoData"))}</p>`;
+  return `<div class="rp-card">
+    <div class="rp-card__h"><span class="rp-card__t">${esc(t("repDomains"))}</span></div>
+    <p class="rp-card__sub">${esc(t("repDomainsSub"))}</p>
+    <div class="rp-doms">${body}</div>
+  </div>`;
+}
+function reportsTableHtml() {
+  const rows = allPatients
+    .filter((p) => p.latestCompleted && p.latestCompleted.result)
+    .map((p) => ({ p, prob: Number(p.latestCompleted.result.postTestProb) || 0, tier: p.latestCompleted.result.tier }))
+    .sort((a, b) => b.prob - a.prob)
+    .slice(0, 6);
+  const tagOf = (tier) => (tier === 3 ? ["high", "riskHigh", "var(--risk-elevated)"] : tier === 0 ? ["low", "riskLow", "var(--risk-low)"] : ["mod", "riskMod", "var(--risk-some)"]);
+  const body = rows.length
+    ? rows.map(({ p, prob, tier }) => {
+        const pct = Math.round(prob * 100);
+        const [cls, lbl, col] = tagOf(tier);
+        return `<div class="rp-trow trow--click" data-patient="${esc(p.id)}">
+          <div class="rp-tcell rp-tcell--pt"><div class="rp-av">${initials(p.label)}</div><span class="rp-name">${esc(p.label)}</span></div>
+          <div class="rp-tcell rp-when">${fmtDate(p.latestCompleted.completedAt)}</div>
+          <div class="rp-tcell rp-trisk"><div class="rp-bar"><div class="rp-bar__fill" data-grow="w:${pct}" style="width:0;background:${col}"></div></div><span class="rp-pct" style="color:${col}" data-count="${pct}" data-count-suffix="%">0%</span></div>
+          <div class="rp-tcell"><span class="rp-tag rp-tag--${cls}">${esc(t(lbl))}</span></div>
+        </div>`;
+      }).join("")
+    : `<div class="rp-empty">${esc(t("repNoScreen"))}</div>`;
+  return `<div class="rp-tbl">
+    <div class="rp-thead"><span>${esc(t("thPatient"))}</span><span>${esc(t("thDetail"))}</span><span>${esc(t("thRisk"))}</span><span>${esc(t("thStatus"))}</span></div>
+    ${body}
+  </div>`;
+}
+function renderReports(animate = false) {
+  const done = allScreenings.filter((s) => s.status === "completed");
+  $("list").innerHTML = `<div class="rp">
+    ${reportsGreetingHtml()}
+    ${reportsKpisHtml()}
+    <div class="rp-grid2">${trendCard(done)}${reportsDomainsHtml()}</div>
+    ${reportsTableHtml()}
+    <div id="calibCard" style="margin-top:20px"></div>
+  </div>`;
   settle($("list"), animate);
   wireTrend();
   loadCalibration();
@@ -1938,7 +2042,12 @@ $("list").addEventListener("click", async (e) => {
     return;
   }
   const range = e.target.closest("[data-range]");
-  if (range) { trendRange = Number(range.getAttribute("data-range")); refreshTrend(); return; }
+  if (range) {
+    trendRange = Number(range.getAttribute("data-range"));
+    document.querySelectorAll("#list .rp-range__b").forEach((b) => b.classList.toggle("rp-range__b--on", Number(b.getAttribute("data-range")) === trendRange));
+    refreshTrend();
+    return;
+  }
   // Calendar month navigation.
   const calNav = e.target.closest("[data-cal]");
   if (calNav) {
