@@ -1024,6 +1024,9 @@ function renderView(animate = true) {
   $("pageSub").textContent = subKey ? t(subKey) : "";
   $("pageSub").hidden = !subKey;
   $("headActions").hidden = view !== "patients";
+  // Reports has its own greeting header, so hide the page title/sub block there (greeting = top of page).
+  const head = $("pageTitle").closest(".head");
+  if (head) head.hidden = view === "reports";
   if (view === "dashboard") renderOverview(animate);
   else if (view === "patients") renderList(animate);
   else if (view === "reports") renderReports(animate);
