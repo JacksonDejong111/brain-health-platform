@@ -74,21 +74,29 @@ function applyGrow(el) {
   if (axis === "w") el.style.width = `${v}%`;
   else if (axis === "h") el.style.height = `${v}%`;
 }
+// Set a semicircle gauge's fill. The OBSERVED element is the .gaugearc WRAPPER (an HTML div), not the
+// inner SVG <path> — IntersectionObserver does not reliably report intersections for SVG elements on
+// iOS Safari, which left the arc completely empty on mobile (the risk BARS animate fine because they are
+// HTML divs). We watch the div, then set the path's dash offset so the CSS transition draws the arc.
+function setGaugeFill(wrapper) {
+  const path = wrapper.querySelector(".gaugearc__val[data-fill]");
+  if (path) path.style.strokeDashoffset = path.getAttribute("data-fill");
+}
 function finalizeEl(el) {
   if (el.matches("[data-count]")) runCount(el, true);
   else if (el.matches("[data-grow]")) applyGrow(el);
-  else if (el.matches(".gaugearc__val[data-fill]")) el.style.strokeDashoffset = el.getAttribute("data-fill");
+  else if (el.matches(".gaugearc")) setGaugeFill(el);
   else if (el.matches("[data-left]")) el.style.left = el.getAttribute("data-left"); // slide-in marker (cognitive-profile lean)
   else if (el.matches("[data-reveal]")) el.classList.add("is-in");
 }
 function animateEl(el) {
   if (el.matches("[data-count]")) runCount(el, false);
   else if (el.matches("[data-grow]")) applyGrow(el);
-  else if (el.matches(".gaugearc__val[data-fill]")) el.style.strokeDashoffset = el.getAttribute("data-fill");
+  else if (el.matches(".gaugearc")) setGaugeFill(el);
   else if (el.matches("[data-left]")) el.style.left = el.getAttribute("data-left");
   else if (el.matches("[data-reveal]")) { el.classList.add("donut--anim"); requestAnimationFrame(() => el.classList.add("is-in")); }
 }
-const ANIM_SEL = "[data-count],[data-grow],.gaugearc__val[data-fill],[data-left],[data-reveal]";
+const ANIM_SEL = "[data-count],[data-grow],.gaugearc,[data-left],[data-reveal]";
 
 let viewObserver = null;
 // Settle a freshly-rendered view. animate=true -> each number counts up / each chart fills the moment
