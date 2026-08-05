@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import {
   checkEligibility,
@@ -116,6 +118,8 @@ export interface BuildAppOptions {
   clinicClientDir?: string;
   /** Absolute path to the patient questionnaire app to serve at /screen. Local dev only. */
   screenClientDir?: string;
+  /** Static dir for the multi-brand demo overlay (served at /brands). */
+  brandsClientDir?: string;
   /** Persistence for the clinical product (doctor registers patient -> link -> patient screens). */
   clinicStore?: PgClinicRepo;
   /** GDPR data-subject rights for the employee side: /me/export (access/portability) + /me/erase (erasure). */
@@ -450,7 +454,7 @@ function scoredPayload(record: ScreeningRecord) {
 
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const store = options.store ?? new InMemoryScreeningStore();
-  const { monitoringStore, queue, db, llm, chatStore, consentStore, auditStore, referralStore, safetyStore, profileStore, speechStore, speechAnalytics, clientDir, employerClientDir, clinicianClientDir, demoClientDir, clinicClientDir, screenClientDir, clinicStore, dataSubjectStore, fastTrackClinicianId, fhirClient, notifier } =
+  const { monitoringStore, queue, db, llm, chatStore, consentStore, auditStore, referralStore, safetyStore, profileStore, speechStore, speechAnalytics, clientDir, employerClientDir, clinicianClientDir, demoClientDir, clinicClientDir, screenClientDir, brandsClientDir, clinicStore, dataSubjectStore, fastTrackClinicianId, fhirClient, notifier } =
     options;
   // Resolve the auth boundary once at boot. In production this THROWS unless a real JWT
   // secret is configured — the dev shim must never ship (firewall guarantee).
@@ -2266,6 +2270,25 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   if (screenClientDir) registerStaticClient(app, screenClientDir, "/screen");
   // The demo hub + old benefit-platform surfaces stay served but dormant (not maintained).
   if (demoClientDir) registerStaticClient(app, demoClientDir, "/demo");
+  // Multi-brand demo overlay (Dedalus · Getronics · Läberit). /brands serves the overlay script,
+  // landing page and logos; /brands/clinic + /brands/screen serve the BASE app HTML with the brand
+  // overlay injected, so the originals stay untouched and always in sync. Brand comes from ?brand=<id>.
+  if (brandsClientDir) {
+    registerStaticClient(app, brandsClientDir, "/brands");
+    const brandInject = async (reply: import("fastify").FastifyReply, dir: string, appName: string) => {
+      try {
+        const html = await readFile(resolve(dir, "index.html"), "utf8");
+        const tag = `<script>window.__BRAND_APP__=${JSON.stringify(appName)}</script><script src="/brands/brand.js"></script>`;
+        const out = html.includes("</head>") ? html.replace("</head>", tag + "</head>") : tag + html;
+        return reply.header("content-type", "text/html; charset=utf-8").send(out);
+      } catch {
+        return reply.code(404).send({ error: "not_found" });
+      }
+    };
+    if (clinicClientDir) app.get("/brands/clinic", (_req, reply) => brandInject(reply, clinicClientDir, "clinic"));
+    if (screenClientDir) app.get("/brands/screen", (_req, reply) => brandInject(reply, screenClientDir, "screen"));
+  }
+
   // The product is the clinical workspace — the site root lands there.
   if (clinicClientDir) app.get("/", (_req, reply) => reply.redirect("/clinic"));
 

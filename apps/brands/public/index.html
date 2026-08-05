@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>dementIA — brand demos</title>
+    <style>
+      :root { --ink: #161d28; --muted: #5c6573; --bg: #f4f2ee; --card: #fff; --border: #e8e3da; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+      main { max-width: 880px; margin: 0 auto; padding: 48px 24px 64px; }
+      h1 { font-size: 26px; letter-spacing: -0.02em; margin: 0 0 6px; }
+      .sub { color: var(--muted); margin: 0 0 8px; max-width: 60ch; }
+      .note { color: var(--muted); font-size: 13px; background: #fdfaf3; border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; margin: 18px 0 28px; }
+      .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+      @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+      .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+      .swatch { height: 8px; border-radius: 999px; margin-bottom: 14px; display: flex; overflow: hidden; }
+      .swatch i { flex: 1; }
+      .brand { font-size: 17px; font-weight: 700; margin: 0 0 2px; }
+      .feel { color: var(--muted); font-size: 13px; margin: 0 0 16px; min-height: 34px; }
+      .links { display: flex; flex-direction: column; gap: 8px; }
+      a.link { display: flex; align-items: center; justify-content: space-between; text-decoration: none; color: var(--ink); border: 1px solid var(--border); border-radius: 8px; padding: 10px 13px; font-weight: 600; font-size: 14px; }
+      a.link:hover { border-color: #c7d1dd; background: #faf8f4; }
+      a.link span { color: var(--muted); font-weight: 500; font-size: 12px; }
+      footer { color: var(--muted); font-size: 12px; margin-top: 32px; }
+      code { font-family: ui-monospace, Menlo, Consolas, monospace; background: #efeae1; padding: 1px 5px; border-radius: 4px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>dementIA — brand demos</h1>
+      <p class="sub">The same dementIA product, reskinned per hospital brand. Each link opens a live instance — no sign-in.</p>
+      <p class="note">
+        <strong>Demo instances — synthetic data only.</strong> These run on seeded demo data with sign-in removed, so
+        they are safe to share for a pitch. They must run against the server in <strong>demo mode</strong> (no Supabase
+        configured); do not point them at the live patient database.
+      </p>
+
+      <div class="grid">
+        <div class="card">
+          <div class="swatch"><i style="background:#1d4f91"></i><i style="background:#c5e86c"></i><i style="background:#fff;box-shadow:inset 0 0 0 1px #e8e3da"></i></div>
+          <p class="brand">Dedalus</p>
+          <p class="feel">Bright, airy, rounded — blue + soft lime. Montserrat.</p>
+          <div class="links">
+            <a class="link" href="/brands/clinic?brand=dedalus">Dashboard <span>clinician →</span></a>
+            <a class="link" href="/brands/screen?brand=dedalus">Questionnaire <span>patient →</span></a>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="swatch"><i style="background:#111"></i><i style="background:#02e600"></i><i style="background:#fff;box-shadow:inset 0 0 0 1px #e8e3da"></i></div>
+          <p class="brand">Getronics</p>
+          <p class="feel">Stark white + black with a neon-green pop. Helvetica.</p>
+          <div class="links">
+            <a class="link" href="/brands/clinic?brand=getronics">Dashboard <span>clinician →</span></a>
+            <a class="link" href="/brands/screen?brand=getronics">Questionnaire <span>patient →</span></a>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="swatch"><i style="background:#101f2d"></i><i style="background:#e22658"></i><i style="background:#fff;box-shadow:inset 0 0 0 1px #e8e3da"></i></div>
+          <p class="brand">Läberit · SINASUITE</p>
+          <p class="feel">High-contrast navy/white + rose, thin & sharp. Roboto.</p>
+          <div class="links">
+            <a class="link" href="/brands/clinic?brand=laberit">Dashboard <span>clinician →</span></a>
+            <a class="link" href="/brands/screen?brand=laberit">Questionnaire <span>patient →</span></a>
+          </div>
+        </div>
+      </div>
+
+      <footer>
+        Logos: drop <code>logo.png</code> into <code>apps/brands/public/&lt;brand&gt;/</code> (dedalus · getronics · laberit).
+        Until then a text wordmark is shown. The unbranded originals at <code>/clinic</code> and <code>/screen</code> are unchanged.
+      </footer>
+    </main>
+  </body>
+</html>

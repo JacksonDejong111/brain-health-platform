@@ -73,6 +73,7 @@ const CLINICIAN_CLIENT_DIR = fileURLToPath(new URL("../../../../apps/clinician-w
 const DEMO_CLIENT_DIR = fileURLToPath(new URL("../../../../apps/demo/public", import.meta.url));
 const CLINIC_CLIENT_DIR = fileURLToPath(new URL("../../../../apps/clinic/public", import.meta.url));
 const SCREEN_CLIENT_DIR = fileURLToPath(new URL("../../../../apps/screen/public", import.meta.url));
+const BRANDS_CLIENT_DIR = fileURLToPath(new URL("../../../../apps/brands/public", import.meta.url));
 const ANALYTICS_URL = process.env.ANALYTICS_URL ?? "http://localhost:8000";
 // Log the resolved analytics URL on boot so a mis-set/absent ANALYTICS_URL is obvious (if this shows
 // localhost in production, cross-browser transcription can't reach the analytics service).
@@ -221,6 +222,7 @@ const app = buildApp({
   demoClientDir: DEMO_CLIENT_DIR,
   clinicClientDir: CLINIC_CLIENT_DIR,
   screenClientDir: SCREEN_CLIENT_DIR,
+  brandsClientDir: BRANDS_CLIENT_DIR,
   // The platform's single fast-track clinician (brief's "Delonia" model). Deployment config.
   fastTrackClinicianId: process.env.FAST_TRACK_CLINICIAN_ID,
   // Public bootstrap for the static clients (both values are client-safe).
