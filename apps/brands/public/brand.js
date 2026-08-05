@@ -92,6 +92,14 @@
   if (!b) return; // no/unknown brand -> base app, unchanged
   var root = document.documentElement;
 
+  // 0. Self-hosted brand webfonts (same-origin, so the CSP allows them; Google Fonts would be blocked).
+  //    Only on the branded routes — the base /clinic and /screen apps never load this. Faces are fetched
+  //    lazily, so pulling in every weight is cheap; Getronics' Helvetica is a system font (no file).
+  var fontLink = document.createElement("link");
+  fontLink.rel = "stylesheet";
+  fontLink.href = "/brands/fonts.css";
+  (document.head || root).appendChild(fontLink);
+
   // 1. Apply the brand's token overrides (inline style beats the stylesheet's :root rules).
   for (var k in b.vars) root.style.setProperty(k, b.vars[k]);
   root.setAttribute("data-brand", id);

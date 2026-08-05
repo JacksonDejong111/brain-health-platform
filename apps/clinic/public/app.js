@@ -764,12 +764,14 @@ function reportsDomainsHtml() {
   const n = done.length;
   const tally = { memory: 0, executive: 0, attention: 0, language: 0, visuo: 0 };
   for (const s of done) {
-    const r = s.result, dom = r.domains || {};
-    if (r.memory ? (r.memory.pattern && r.memory.pattern !== "intact") : (r.recall && r.recall.positive)) tally.memory++;
-    if (dom.executive && dom.executive.fusionOutcome === "pos") tally.executive++;
-    if (dom.processingSpeed && dom.processingSpeed.fusionOutcome === "pos") tally.attention++;
-    if (r.fluency && r.fluency.band === "below") tally.language++;
-    if (dom.visuospatial && dom.visuospatial.fusionOutcome === "pos") tally.visuo++;
+    // Aggregate per-domain flags surfaced on the summary (clinicSummary.domainFlags) — falls back to the
+    // legacy full-result shape if a richer result is ever passed in.
+    const r = s.result, f = r.domainFlags || null, dom = r.domains || {};
+    if (f ? f.memory : (r.memory ? (r.memory.pattern && r.memory.pattern !== "intact") : (r.recall && r.recall.positive))) tally.memory++;
+    if (f ? f.executive : (dom.executive && dom.executive.fusionOutcome === "pos")) tally.executive++;
+    if (f ? f.attention : (dom.processingSpeed && dom.processingSpeed.fusionOutcome === "pos")) tally.attention++;
+    if (f ? f.language : (r.fluency && r.fluency.band === "below")) tally.language++;
+    if (f ? f.visuo : (dom.visuospatial && dom.visuospatial.fusionOutcome === "pos")) tally.visuo++;
   }
   const rows = [["memory", "domMemory"], ["executive", "domExecutive"], ["attention", "domAttention"], ["language", "domLanguage"], ["visuo", "domVisuo"]]
     .map(([k, lbl]) => ({ lbl, pct: n ? Math.round((tally[k] / n) * 100) : 0 }))

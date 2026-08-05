@@ -1,0 +1,23 @@
+/*
+ * Self-hosted brand webfonts (Latin subset, from @fontsource). Served same-origin from /brands/fonts/,
+ * so the site CSP (style-src 'self'; font-src falls back to default-src 'self') allows them — unlike a
+ * Google Fonts <link>, which the CSP blocks. brand.js references this stylesheet on the branded routes
+ * only, so the unbranded /clinic and /screen apps are unaffected.
+ *
+ *   Dedalus  -> Montserrat   Läberit/SINASUITE -> Roboto   Getronics -> Helvetica (system, no webfont)
+ *
+ * A face is only fetched when a brand's --sans actually uses it, so shipping every weight here is cheap.
+ */
+
+/* ---- Montserrat (Dedalus) ---- */
+@font-face { font-family: "Montserrat"; font-style: normal; font-weight: 400; font-display: swap; src: url("/brands/fonts/montserrat-400.woff2") format("woff2"); }
+@font-face { font-family: "Montserrat"; font-style: normal; font-weight: 500; font-display: swap; src: url("/brands/fonts/montserrat-500.woff2") format("woff2"); }
+@font-face { font-family: "Montserrat"; font-style: normal; font-weight: 600; font-display: swap; src: url("/brands/fonts/montserrat-600.woff2") format("woff2"); }
+@font-face { font-family: "Montserrat"; font-style: normal; font-weight: 700; font-display: swap; src: url("/brands/fonts/montserrat-700.woff2") format("woff2"); }
+@font-face { font-family: "Montserrat"; font-style: normal; font-weight: 800; font-display: swap; src: url("/brands/fonts/montserrat-800.woff2") format("woff2"); }
+
+/* ---- Roboto (Läberit / SINASUITE) ---- */
+@font-face { font-family: "Roboto"; font-style: normal; font-weight: 300; font-display: swap; src: url("/brands/fonts/roboto-300.woff2") format("woff2"); }
+@font-face { font-family: "Roboto"; font-style: normal; font-weight: 400; font-display: swap; src: url("/brands/fonts/roboto-400.woff2") format("woff2"); }
+@font-face { font-family: "Roboto"; font-style: normal; font-weight: 500; font-display: swap; src: url("/brands/fonts/roboto-500.woff2") format("woff2"); }
+@font-face { font-family: "Roboto"; font-style: normal; font-weight: 700; font-display: swap; src: url("/brands/fonts/roboto-700.woff2") format("woff2"); }

@@ -69,7 +69,7 @@ import type { Notifier } from "./notify.js";
 import { buildScreeningsCsv } from "./clinic-export.js";
 import { buildScreeningsXlsx } from "./clinic-xlsx.js";
 import { registerStaticClient } from "./static-client.js";
-import { seedDev } from "./dev-seed.js";
+import { seedDev, seedClinicDemo } from "./dev-seed.js";
 import { InMemoryScreeningStore } from "./store.js";
 import { EVALUATE_DECLINE, type EvaluateDeclineJob } from "./worker.js";
 
@@ -216,8 +216,31 @@ function ageBandFromDob(dob: string | Date, now = new Date()): string {
 /** Shape a clinic screening for the doctor's list (includes the patient link to re-copy). */
 function clinicSummary(row: import("@dp/db").ClinicScreening) {
   const result = (row.result ?? null) as
-    | { tier?: number; zone?: string; postTestProb?: number; memory?: { pattern?: string } }
+    | {
+        tier?: number;
+        zone?: string;
+        postTestProb?: number;
+        memory?: { pattern?: string };
+        fluency?: { band?: string } | null;
+        domains?: {
+          executive?: { fusionOutcome?: string | null } | null;
+          processingSpeed?: { fusionOutcome?: string | null } | null;
+          visuospatial?: { fusionOutcome?: string | null } | null;
+        } | null;
+      }
     | null;
+  // Aggregate per-domain "flagged" booleans — the same non-identifying signal class as tier/memoryPattern,
+  // so the Reports cognitive-domains chart can summarize them without exposing raw per-domain scores.
+  const dom = result?.domains ?? null;
+  const domainFlags = result
+    ? {
+        memory: !!result.memory?.pattern && result.memory.pattern !== "intact",
+        executive: dom?.executive?.fusionOutcome === "pos",
+        attention: dom?.processingSpeed?.fusionOutcome === "pos",
+        language: result.fluency?.band === "below",
+        visuo: dom?.visuospatial?.fusionOutcome === "pos",
+      }
+    : null;
   return {
     id: row.id,
     patientLabel: row.patientLabel,
@@ -227,9 +250,9 @@ function clinicSummary(row: import("@dp/db").ClinicScreening) {
     completedAt: row.completedAt,
     token: row.token,
     path: `/screen?token=${row.token}`,
-    // Includes memoryPattern (aggregate, like tier) so the Reports memory-pattern chart can summarize it.
+    // Includes memoryPattern + per-domain flags (aggregate, like tier) so the Reports charts can summarize.
     result: result
-      ? { tier: result.tier, zone: result.zone, postTestProb: result.postTestProb, memoryPattern: result.memory?.pattern ?? null }
+      ? { tier: result.tier, zone: result.zone, postTestProb: result.postTestProb, memoryPattern: result.memory?.pattern ?? null, domainFlags }
       : null,
   };
 }
@@ -1376,7 +1399,14 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   // DB (no DATABASE_URL) AND when not production — so a misconfigured/absent NODE_ENV on a real hosted
   // DB can never expose this unauthenticated, RLS-bypassing write (audit M3, mirrors auth.ts fail-closed).
   if (db && !process.env.DATABASE_URL && process.env.NODE_ENV !== "production") {
-    app.post("/dev/seed", async () => seedDev(db));
+    app.post("/dev/seed", async () => {
+      const portals = await seedDev(db);
+      // Also seed the clinic dashboard roster (separate store) so the branded /brands/clinic skins and
+      // the Reports page have content. Spread the portals result at the top level (back-compat) and add
+      // the clinic seed summary under `clinic`.
+      const clinic = clinicStore ? await seedClinicDemo(clinicStore, db) : { skipped: "no clinicStore" };
+      return { ...portals, clinic };
+    });
   }
 
   /**

@@ -258,8 +258,11 @@ if (wiring.queue && wiring.monitoringRepo) {
 // fabricated PHI-shaped rows — the demo runs on the ephemeral PGlite store only.
 if (process.env.DP_DEMO_SEED === "1" && wiring.db && !process.env.DATABASE_URL && process.env.NODE_ENV !== "production") {
   try {
-    const { seedDev } = await import("./dev-seed.js");
+    const { seedDev, seedClinicDemo } = await import("./dev-seed.js");
     await seedDev(wiring.db);
+    // Also seed the clinic dashboard roster (a different store — the branded /brands/clinic skins read
+    // it), so the demo dashboards + Reports page are fully populated, not empty.
+    if (wiring.clinicStore) await seedClinicDemo(wiring.clinicStore, wiring.db);
     // eslint-disable-next-line no-console
     console.log("@dp/api demo seed applied");
   } catch (err) {

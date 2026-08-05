@@ -60,10 +60,13 @@ shows a text wordmark, so the pages are never broken.
 
 ## Fonts
 
-The site CSP blocks external stylesheets, so Google Fonts can't be linked. Montserrat (Dedalus) and
-Roboto (Läberit) use system fallbacks unless self-hosted; Getronics' Helvetica is a system font. To
-pixel-match the typefaces, self-host the `woff2` files under `apps/brands/public/fonts/` and add
-`@font-face` rules (drop-in follow-up).
+The site CSP blocks external stylesheets, so Google Fonts can't be linked — the brand typefaces are
+**self-hosted** instead. `apps/brands/public/fonts/` holds the Latin-subset `woff2` files (Montserrat
+400–800 for Dedalus, Roboto 300–700 for Läberit; from `@fontsource`), declared in
+`apps/brands/public/fonts.css`, which `brand.js` links on the branded routes only. Getronics' Helvetica
+is a system font (no file). Because the files are served same-origin, the CSP (`style-src 'self'`,
+`font-src` → `default-src 'self'`) allows them. A face is fetched only when a brand actually uses it.
+To add a weight: drop the `woff2` in `fonts/` and add an `@font-face` line to `fonts.css`.
 
 ## Adding / editing a brand
 
