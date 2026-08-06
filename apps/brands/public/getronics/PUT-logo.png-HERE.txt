@@ -1,1 +1,7 @@
-Drop this brand's logo here as logo.png (transparent PNG). Until then a text wordmark is shown.
+Drop this brand's logo here as:  logo.svg   (preferred)   OR   logo.png
+
+Getronics — white sidebar, so use the normal full-colour (green) logo.
+
+- Transparent background, trimmed to the mark.
+- PNG: export ~2-3x the display size (~30px tall on screen) so it stays crisp; SVG scales freely.
+- No rebuild needed - just refresh the page. brand.js tries logo.svg, then logo.png, then a text wordmark.

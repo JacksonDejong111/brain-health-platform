@@ -164,12 +164,16 @@
   // 4. Questionnaire (screen) demo bootstrap: it needs a ?token=. In demo mode the create-screening
   //    endpoint accepts the dev-shim clinician claim, so mint one and reload with it. (No real auth /
   //    no real patient — synthetic demo data only.) Runs before the app paints to avoid an "invalid" flash.
+  //    IMPORTANT: mint under a SEPARATE, isolated clinician ("demo-screen"), NOT the dashboard clinician
+  //    (clinician-001) — otherwise every questionnaire open drops a throwaway "Demo Patient" into the
+  //    dashboard roster. RLS scopes the roster by org, so this screening is invisible to the dashboard.
+  //    A fixed MRN makes repeat opens reuse ONE patient instead of piling up new ones.
   if (window.__BRAND_APP__ === "screen" && !params.get("token")) {
     root.style.visibility = "hidden";
     fetch("/clinic/screenings", {
       method: "POST",
-      headers: { "content-type": "application/json", "x-dp-claims": '{"role":"clinician","clinician_id":"clinician-001"}' },
-      body: JSON.stringify({ patientLabel: "Demo Patient", patientDob: "1949-03-14" }),
+      headers: { "content-type": "application/json", "x-dp-claims": '{"role":"clinician","clinician_id":"demo-screen"}' },
+      body: JSON.stringify({ patientLabel: "Demo Patient", patientDob: "1949-03-14", mrn: "DEMO-SCREEN" }),
     })
       .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error(String(r.status))); })
       .then(function (d) {
@@ -185,16 +189,19 @@
   function ready(fn) { document.readyState !== "loading" ? fn() : document.addEventListener("DOMContentLoaded", fn); }
   ready(swapLogos);
 
-  // Replace the app mark with the brand logo (served from /brands/<id>/logo.png). Until the real PNG is
-  // dropped in, fall back to a styled text wordmark so nothing shows a broken image.
+  // Replace the app mark with the brand logo, trying /brands/<id>/logo.svg then logo.png (drop in either).
+  // Until a real file is added, fall back to a styled text wordmark so nothing shows a broken image.
   function swapLogos() {
-    var src = "/brands/" + id + "/logo.png";
     var imgs = document.querySelectorAll("img.logo__img");
     if (!imgs.length) return;
-    var probe = new Image();
-    probe.onload = function () { imgs.forEach(function (im) { im.src = src; }); };
-    probe.onerror = function () { imgs.forEach(wordmark); };
-    probe.src = src;
+    var candidates = ["/brands/" + id + "/logo.svg", "/brands/" + id + "/logo.png"];
+    (function tryNext(i) {
+      if (i >= candidates.length) { imgs.forEach(wordmark); return; } // none found -> text wordmark
+      var probe = new Image();
+      probe.onload = function () { imgs.forEach(function (im) { im.src = candidates[i]; }); };
+      probe.onerror = function () { tryNext(i + 1); };
+      probe.src = candidates[i];
+    })(0);
   }
   function wordmark(im) {
     var span = document.createElement("span");

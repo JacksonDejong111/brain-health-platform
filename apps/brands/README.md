@@ -54,9 +54,19 @@ npm run demo      # builds, seeds synthetic data, boots on PGlite with no Supaba
 
 ## Logos
 
-Drop each brand's PNG at `apps/brands/public/<brand>/logo.png` (`dedalus`, `getronics`, `laberit`).
-Trim + transparent-key them per the playbook's Pillow snippet if needed. Until a PNG exists, the app
-shows a text wordmark, so the pages are never broken.
+Drop each brand's logo at `apps/brands/public/<brand>/logo.svg` **or** `logo.png` (`dedalus`,
+`getronics`, `laberit`). `brand.js` tries `.svg` first, then `.png`, then falls back to a text wordmark,
+so the pages are never broken and **no rebuild is needed** — just refresh.
+
+Guidance:
+- **Transparent background**, trimmed to the mark. For PNG, export ~2–3× the display height (the logo
+  renders ~30px tall) so it stays crisp on high-DPI screens; SVG scales freely.
+- **Colour for the surface it sits on.** Dedalus and Getronics now have **white** chrome (sidebar +
+  topbar), so use the normal full-colour logo (blue Dedalus / green Getronics). Läberit keeps a **dark
+  navy** sidebar/band, so use a **white/reversed** logo there.
+- The logo shows next to the "dementIA" wordmark (co-branding), in the sidebar and the collapsed-sidebar
+  topbar. If a specific logo needs a different height, tweak `.logo__img` height via a `[data-brand=…]`
+  rule in `brand.js`.
 
 ## Fonts
 
