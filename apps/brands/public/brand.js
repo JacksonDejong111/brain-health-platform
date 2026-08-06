@@ -22,48 +22,72 @@
 
   var BRANDS = {
     dedalus: {
+      // dedalus.com: WHITE site, blue wordmark, black headings, lime-green + teal accent bar. Primary
+      // stays Dedalus blue (their signature); the chrome is white with lime-green active states.
       name: "Dedalus", lang: "es",
       vars: {
         "--sans": MONTSERRAT, "--mono": MONTSERRAT,
-        "--primary": "#1d4f91", "--primary-hover": "#163b6e", "--on-primary": "#ffffff", "--focus": "#1d4f91",
-        "--bg": "#eef2f6", "--surface": "#ffffff", "--inset": "#f2f5f9", "--hover": "#eef2f6",
-        "--border": "#dbe2ea", "--border-strong": "#c7d1dd", "--divider": "#e6ecf2", "--row-divider": "#eef2f6",
-        "--ink": "#1a2740", "--text": "#26364f", "--text-muted": "#5b6b82", "--text-dim": "#5b6b82", "--text-faint": "#7d8ba0",
-        "--avatar-bg": "#e3ecf7", "--avatar-fg": "#1d4f91", "--domain-tile": "#e3ecf7", "--domain-fg": "#1d4f91",
-        "--side-bg": "#1d4f91", "--side-active-bar": "#c5e86c", "--side-active-bg": "rgba(255,255,255,0.10)",
-        "--side-logo-tile": "#c5e86c", "--side-name": "#eef4fb", "--side-nav": "#b7c8de", "--side-nav-active": "#ffffff",
-        "--side-avatar-bg": "#2c5c9c", "--side-sub": "#9fb4d2", "--side-label": "#7f9ac0", "--side-divider": "rgba(255,255,255,0.14)",
-        "--patient-body": "#3a4a63", "--patient-strong": "#1a2740", "--word-bg": "#e8f0fb", "--word-border": "#d5e2f4", "--progress-track": "#dbe6f2",
+        "--primary": "#14509e", "--primary-hover": "#0f3e7c", "--on-primary": "#ffffff", "--focus": "#14509e",
+        "--bg": "#f5f6f8", "--surface": "#ffffff", "--inset": "#eef1f4", "--hover": "#f0f3f6",
+        "--border": "#e3e6ea", "--border-strong": "#cfd4da", "--divider": "#ecEEF1", "--row-divider": "#f0f2f5",
+        "--ink": "#1e1e1e", "--text": "#2b2f36", "--text-muted": "#5f6a75", "--text-dim": "#5f6a75", "--text-faint": "#8a929c",
+        "--avatar-bg": "#e9f2d6", "--avatar-fg": "#4d6a12", "--domain-tile": "#e9f2d6", "--domain-fg": "#4d6a12",
+        // WHITE sidebar (site is white): dark text, lime-green active rail, blue active label.
+        "--side-bg": "#ffffff", "--side-active-bar": "#9bcb39", "--side-active-bg": "rgba(155,203,57,0.16)",
+        "--side-logo-tile": "#9bcb39", "--side-name": "#1e1e1e", "--side-nav": "#586470", "--side-nav-active": "#14509e",
+        "--side-avatar-bg": "#eef2f6", "--side-sub": "#7b8794", "--side-label": "#9aa2ac", "--side-divider": "#ececec",
+        "--patient-body": "#3a434e", "--patient-strong": "#1e1e1e", "--word-bg": "#eef4de", "--word-border": "#dde8c2", "--progress-track": "#e6e9ec",
         "--r-card": "8px", "--r-control": "8px", "--r-chip": "8px", "--r-patient": "8px",
       },
-      css: "[data-brand=dedalus] .topbar{background:linear-gradient(180deg,#1d4f91,#16436e);border-bottom-color:#0f3059}",
+      css: [
+        // White topbar with the site's segmented accent bar (lime -> teal -> dark teal -> grey) as the underline.
+        "[data-brand=dedalus] .topbar{background:linear-gradient(#fff,#fff) padding-box,linear-gradient(90deg,#9bcb39 0 42%,#3e9ab5 42% 70%,#2c7c94 70% 87%,#c7cbce 87% 100%) border-box;border-bottom:3px solid transparent}",
+        // White-sidebar text fixes (base app hardcodes #fff on the logo word + white on hover states).
+        "[data-brand=dedalus] .side .logo__word{color:#1e1e1e}",
+        "[data-brand=dedalus] .side .logo,[data-brand=dedalus] .topbar .logo{color:#14509e}",
+        "[data-brand=dedalus] .side__toggle:hover,[data-brand=dedalus] .side__signout:hover{color:var(--side-nav-active) !important;background:var(--side-active-bg)}",
+        // Questionnaire top band: white with dark text (base app hardcodes a dark navy band).
+        "[data-brand=dedalus] .topbar .logo__word{color:#1e1e1e}",
+        "[data-brand=dedalus] .topbar .tag{color:var(--text-muted);border-color:var(--border)}",
+        "[data-brand=dedalus] .topbar .langsel{color:#1e1e1e;background:var(--surface);border-color:var(--border)}",
+        "[data-brand=dedalus] .topbar .langsel option{color:#1e1e1e}",
+        "[data-brand=dedalus] .topbar .listenbtn{color:#1e1e1e;background:var(--inset);border-color:var(--border)}",
+        "[data-brand=dedalus] .topbar .listenbtn--on{background:#9bcb39;color:#1e1e1e;border-color:#9bcb39}",
+      ].join("\n"),
     },
 
     getronics: {
+      // getronics.com: WHITE site, black text, bright-green logo/accents, black buttons, Helvetica,
+      // softly rounded. Chrome is white (incl. the sidebar) — green is the accent, black is the action.
       name: "Getronics", lang: "en",
       vars: {
         "--sans": HELVETICA, "--mono": HELVETICA,
-        "--primary": "#111111", "--primary-hover": "#000000", "--on-primary": "#ffffff", "--focus": "#02e600",
-        "--bg": "#f6f6f6", "--surface": "#ffffff", "--inset": "#f2f2f2", "--hover": "#eeeeee",
-        "--border": "#e3e3e3", "--border-strong": "#cfcfcf", "--divider": "#ededed", "--row-divider": "#f0f0f0",
-        "--ink": "#0a0a0a", "--text": "#141414", "--text-muted": "#697377", "--text-dim": "#697377", "--text-faint": "#8a9296",
-        "--avatar-bg": "#e9f7e9", "--avatar-fg": "#0a0a0a", "--domain-tile": "#eaeaea", "--domain-fg": "#111111",
-        "--side-bg": "#0d0d0d", "--side-active-bar": "#02e600", "--side-active-bg": "rgba(2,230,0,0.12)",
-        "--side-logo-tile": "#02e600", "--side-name": "#ffffff", "--side-nav": "#b0b0b0", "--side-nav-active": "#02e600",
-        "--side-avatar-bg": "#1f1f1f", "--side-sub": "#8a8a8a", "--side-label": "#6a6a6a", "--side-divider": "rgba(255,255,255,0.10)",
-        "--patient-body": "#333333", "--patient-strong": "#0a0a0a", "--word-bg": "#f0f0f0", "--word-border": "#e0e0e0", "--progress-track": "#e3e3e3",
-        "--r-card": "8px", "--r-control": "8px", "--r-chip": "8px", "--r-patient": "8px",
+        "--primary": "#0a0a0a", "--primary-hover": "#000000", "--on-primary": "#ffffff", "--focus": "#10c900",
+        "--bg": "#f6f7f6", "--surface": "#ffffff", "--inset": "#f1f3f1", "--hover": "#eef0ee",
+        "--border": "#e3e6e3", "--border-strong": "#cfd4cf", "--divider": "#eceeec", "--row-divider": "#f0f2f0",
+        "--ink": "#0a0a0a", "--text": "#141414", "--text-muted": "#5f6a5f", "--text-dim": "#5f6a5f", "--text-faint": "#8a928a",
+        "--avatar-bg": "#e4f7df", "--avatar-fg": "#0a7a00", "--domain-tile": "#e4f7df", "--domain-fg": "#0a7a00",
+        // WHITE sidebar (site is white): dark text, bright-green active rail, black active label.
+        "--side-bg": "#ffffff", "--side-active-bar": "#10c900", "--side-active-bg": "rgba(16,201,0,0.12)",
+        "--side-logo-tile": "#10c900", "--side-name": "#0a0a0a", "--side-nav": "#586158", "--side-nav-active": "#0a0a0a",
+        "--side-avatar-bg": "#eef2ee", "--side-sub": "#7b847b", "--side-label": "#9aa29a", "--side-divider": "#ececec",
+        "--patient-body": "#333333", "--patient-strong": "#0a0a0a", "--word-bg": "#edf7ea", "--word-border": "#d5ead0", "--progress-track": "#e6e9e6",
+        "--r-card": "12px", "--r-control": "10px", "--r-chip": "8px", "--r-patient": "10px",
       },
-      // Getronics header stays WHITE (playbook) — brand shows via the neon-green rail + accents. The
-      // questionnaire's dark navy top band is flipped to white with a green underline + dark text.
       css: [
-        "[data-brand=getronics] .topbar{background:#ffffff;border-bottom:2px solid #02e600}",
+        // White topbar with the neon-green underline rail.
+        "[data-brand=getronics] .topbar{background:#ffffff;border-bottom:3px solid #10c900}",
+        // White-sidebar text fixes (base app hardcodes #fff on the logo word + white on hover states).
+        "[data-brand=getronics] .side .logo__word{color:#0a0a0a}",
+        "[data-brand=getronics] .side .logo,[data-brand=getronics] .topbar .logo{color:#12b400}",
+        "[data-brand=getronics] .side__toggle:hover,[data-brand=getronics] .side__signout:hover{color:var(--side-nav-active) !important;background:var(--side-active-bg)}",
+        // Questionnaire top band: white with dark text (base app hardcodes a dark navy band).
         "[data-brand=getronics] .topbar .logo__word{color:#0a0a0a}",
-        "[data-brand=getronics] .topbar .tag{color:#0a0a0a;border-color:#cfcfcf}",
-        "[data-brand=getronics] .topbar .langsel{color:#0a0a0a;background:#f2f2f2;border-color:#e0e0e0}",
+        "[data-brand=getronics] .topbar .tag{color:var(--text-muted);border-color:var(--border)}",
+        "[data-brand=getronics] .topbar .langsel{color:#0a0a0a;background:var(--inset);border-color:var(--border)}",
         "[data-brand=getronics] .topbar .langsel option{color:#0a0a0a}",
-        "[data-brand=getronics] .topbar .listenbtn{color:#0a0a0a;background:#f2f2f2;border-color:#e0e0e0}",
-        "[data-brand=getronics] .topbar .listenbtn--on{background:#02e600;color:#0a0a0a;border-color:#02e600}",
+        "[data-brand=getronics] .topbar .listenbtn{color:#0a0a0a;background:var(--inset);border-color:var(--border)}",
+        "[data-brand=getronics] .topbar .listenbtn--on{background:#10c900;color:#0a0a0a;border-color:#10c900}",
       ].join("\n"),
     },
 
