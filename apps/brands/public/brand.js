@@ -166,6 +166,8 @@
     "[data-brand] .side__head .side__toggle{display:none !important}\n" +
     "[data-brand] .side__head .logo{flex:1;justify-content:center}\n" +
     "[data-brand] .side__head .logo__img{height:34px}\n" +
+    // Dedalus + Getronics: fill the header width (Läberit is left at the default size, per request).
+    "[data-brand=dedalus] .side__head .logo__img,[data-brand=getronics] .side__head .logo__img{height:auto;width:100%;max-width:190px;max-height:70px}\n" +
     (b.css || "");
   (document.head || root).appendChild(style);
 
