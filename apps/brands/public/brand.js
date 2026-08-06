@@ -166,6 +166,8 @@
   var style = document.createElement("style");
   style.textContent =
     "[data-brand] #signin,[data-brand] #reset,[data-brand] #mfa,[data-brand] #themeBtn{display:none !important}\n" +
+    // Default the demos to a zoomed-out scale (was rendering too large; equivalent to browser zoom 75%).
+    "[data-brand]{zoom:0.75}\n" +
     "[data-brand] *:focus-visible{outline-color:var(--focus,#4c8dff) !important}\n" +
     // Brand logo is the ONLY mark: hide the "dementIA" wordmark everywhere; in the sidebar header hide the
     // collapse toggle and centre the logo so it stands alone. (The questionnaire's horizontal top bar keeps
