@@ -43,6 +43,15 @@ const fmtDate = (s) => {
   return isNaN(d) ? "—" : d.toLocaleDateString(getLang(), { year: "numeric", month: "short", day: "numeric" });
 };
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+// Absolute questionnaire link for a screening. On a branded instance (brand.js sets __DP_SCREEN_BASE__),
+// point invites at the BRANDED questionnaire so they open the reskin, not the base dark app. `path` is the
+// server-issued "/screen?token=XXX"; unbranded it is returned as-is (prefixed with the origin).
+const screenLink = (path) => {
+  const base = typeof window !== "undefined" && window.__DP_SCREEN_BASE__;
+  if (!base) return window.location.origin + path;
+  const tok = (String(path).split("token=")[1] || "");
+  return window.location.origin + base + (base.indexOf("?") >= 0 ? "&" : "?") + "token=" + tok;
+};
 const decOf = (n) => { const s = String(n); const i = s.indexOf("."); return i < 0 ? 0 : s.length - i - 1; };
 const prefersReduce = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -313,7 +322,7 @@ function rowHtml(p) {
   const risk = done && lc.result ? riskCell(lc.result.postTestProb, b) : `<span class="empty-dash">—</span>`;
   const lastScreened = done ? fmtDate(lc.completedAt) : esc(t("never"));
   const action = pending
-    ? `<button class="linkbtn" type="button" data-link="${esc(window.location.origin + p.latest.path)}">${esc(t("btnCopyLink"))}</button>`
+    ? `<button class="linkbtn" type="button" data-link="${esc(screenLink(p.latest.path))}">${esc(t("btnCopyLink"))}</button>`
     : `<button class="linkbtn" type="button" data-screen="${esc(p.id)}">${esc(t("screenAgain"))}</button>`;
   const status = done
     ? `<span class="chip chip--done">${esc(t("chipCompleted"))}</span>`
@@ -337,7 +346,7 @@ function gridCard(p) {
   const foot = done && lc.result
     ? `${riskCell(lc.result.postTestProb, b)}<span class="riskband riskband--${b.cls}" style="margin-top:8px">${esc(b.label)}</span>`
     : pending
-      ? `<button class="linkbtn" type="button" data-link="${esc(window.location.origin + p.latest.path)}">${esc(t("btnCopyLink"))}</button>`
+      ? `<button class="linkbtn" type="button" data-link="${esc(screenLink(p.latest.path))}">${esc(t("btnCopyLink"))}</button>`
       : "";
   return `<div class="pcard trow--click" data-patient="${esc(p.id)}">
     <label class="cbx pcard__cbx"><input type="checkbox" data-select="${esc(p.id)}" ${sel ? "checked" : ""} aria-label="Select" /></label>
@@ -1810,7 +1819,7 @@ $("newForm").addEventListener("submit", async (e) => {
     });
     if (!res.ok) throw new Error();
     const { path } = await res.json();
-    $("linkInput").value = window.location.origin + path;
+    $("linkInput").value = screenLink(path);
     $("newForm").hidden = true;
     $("linkBox").hidden = false;
     void load();
@@ -2012,7 +2021,7 @@ $("detailBody").addEventListener("click", async (e) => {
       onConfirm: async () => {
         try {
           const res = await api(`/clinic/patients/${encodeURIComponent(id)}/screen`, { method: "POST" });
-          if (res.ok) showLink(window.location.origin + (await res.json()).path);
+          if (res.ok) showLink(screenLink((await res.json()).path));
         } catch (err) {
           if (err && (err.message === "auth_required" || err.message === "session_expired")) return;
         }
@@ -2085,7 +2094,7 @@ $("list").addEventListener("click", async (e) => {
       onConfirm: async () => {
         try {
           const res = await api(`/clinic/patients/${encodeURIComponent(id)}/screen`, { method: "POST" });
-          if (res.ok) showLink(window.location.origin + (await res.json()).path);
+          if (res.ok) showLink(screenLink((await res.json()).path));
         } catch (err) {
           if (err && (err.message === "auth_required" || err.message === "session_expired")) return;
         }

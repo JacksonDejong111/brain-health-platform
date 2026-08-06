@@ -145,6 +145,10 @@
   for (var k in b.vars) root.style.setProperty(k, b.vars[k]);
   root.setAttribute("data-brand", id);
 
+  // Make invite links from the branded dashboard open the BRANDED questionnaire (not the base dark app).
+  // The base clinic app reads this global when building a screening link (inert when unset).
+  window.__DP_SCREEN_BASE__ = "/brands/screen?brand=" + id;
+
   // 2. Per-brand language (read by i18n on init) + force light (no dark-mode toggle in the reskins).
   try { localStorage.setItem("dp_lang", b.lang); } catch (e) { /* private mode */ }
   try { localStorage.setItem("dp_theme", "light"); } catch (e) { /* private mode */ }
