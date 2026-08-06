@@ -69,7 +69,7 @@ import type { Notifier } from "./notify.js";
 import { buildScreeningsCsv } from "./clinic-export.js";
 import { buildScreeningsXlsx } from "./clinic-xlsx.js";
 import { registerStaticClient } from "./static-client.js";
-import { seedDev, seedClinicDemo } from "./dev-seed.js";
+import { seedDev, seedAllClinics } from "./dev-seed.js";
 import { InMemoryScreeningStore } from "./store.js";
 import { EVALUATE_DECLINE, type EvaluateDeclineJob } from "./worker.js";
 
@@ -1401,10 +1401,10 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   if (db && !process.env.DATABASE_URL && process.env.NODE_ENV !== "production") {
     app.post("/dev/seed", async () => {
       const portals = await seedDev(db);
-      // Also seed the clinic dashboard roster (separate store) so the branded /brands/clinic skins and
-      // the Reports page have content. Spread the portals result at the top level (back-compat) and add
-      // the clinic seed summary under `clinic`.
-      const clinic = clinicStore ? await seedClinicDemo(clinicStore, db) : { skipped: "no clinicStore" };
+      // Also seed the clinic dashboard rosters (separate store) so the branded /brands/clinic skins and
+      // the Reports page have content — one INDEPENDENT roster per brand + the unbranded app. Spread the
+      // portals result at the top level (back-compat) and add the clinic seed summary under `clinic`.
+      const clinic = clinicStore ? await seedAllClinics(clinicStore, db) : { skipped: "no clinicStore" };
       return { ...portals, clinic };
     });
   }

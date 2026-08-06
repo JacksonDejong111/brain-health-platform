@@ -3,7 +3,12 @@
 // config): the x-dp-claims shim. A real clinician's token carries app_role=clinician + clinician_id
 // via the Custom Access Token Hook (set in the database, not by this client).
 
-const DEV_CLAIMS = JSON.stringify({ role: "clinician", clinician_id: "clinician-001" });
+// Dev-shim identity. A branded instance (brand.js) sets window.__DP_CLINICIAN_ID__ so each brand's
+// dashboard authenticates as its OWN clinician -> its own RLS-scoped org/roster -> the brands are
+// independent. Unbranded /clinic falls back to "clinician-001". Computed per call so brand.js (which
+// runs first) is always honoured.
+const devClaims = () =>
+  JSON.stringify({ role: "clinician", clinician_id: (typeof window !== "undefined" && window.__DP_CLINICIAN_ID__) || "clinician-001" });
 const LS = { access: "dp_access_token", refresh: "dp_refresh_token", exp: "dp_expires_at" };
 let _config = null;
 
@@ -86,7 +91,7 @@ async function freshAccessToken() {
 }
 
 export async function authHeaders() {
-  if (!isLive()) return { "x-dp-claims": DEV_CLAIMS };
+  if (!isLive()) return { "x-dp-claims": devClaims() };
   const token = await freshAccessToken();
   return token ? { Authorization: `Bearer ${token}` } : null;
 }

@@ -149,6 +149,11 @@
   // The base clinic app reads this global when building a screening link (inert when unset).
   window.__DP_SCREEN_BASE__ = "/brands/screen?brand=" + id;
 
+  // Each brand's dashboard authenticates (dev-shim) as its OWN clinician -> its own RLS-scoped org/roster,
+  // so the three brands are INDEPENDENT: a patient added on one does not appear on the others. The seed
+  // populates a matching roster per brand (see dev-seed DEMO_CLINICS). Must be set before auth.js reads it.
+  window.__DP_CLINICIAN_ID__ = "demo-" + id;
+
   // 2. Per-brand language (read by i18n on init) + force light (no dark-mode toggle in the reskins).
   try { localStorage.setItem("dp_lang", b.lang); } catch (e) { /* private mode */ }
   try { localStorage.setItem("dp_theme", "light"); } catch (e) { /* private mode */ }

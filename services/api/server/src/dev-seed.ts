@@ -235,30 +235,37 @@ function buildClinicAnswers(token: string, sev: 0 | 1 | 2 | 3, eduYears: number,
 
 const CLINIC_CONSENT = { accepted: true, secondaryUse: true, audioRecording: false } as const;
 
+// The demo clinicians whose rosters the seed populates. Each brand's dashboard authenticates as its OWN
+// clinician (brand.js sets window.__DP_CLINICIAN_ID__), so the three brands are INDEPENDENT — a patient
+// added on Getronics does NOT appear on Dedalus/Läberit. `clinician-001` backs the unbranded /clinic app.
+export const DEMO_CLINICS = ["clinician-001", "demo-dedalus", "demo-getronics", "demo-laberit"] as const;
+
 /**
- * Seed the clinic dashboard roster (idempotent-ish: wipes clinician-001's org patients first). Runs the
- * synthetic answers through the real engine so the dashboard, patient detail and Reports page are fully
- * populated with genuine engine output. Backdates screening dates so the volume trend spans weeks.
+ * Seed one clinician's clinic dashboard roster (idempotent-ish: wipes that clinician's org patients
+ * first). Runs the synthetic answers through the real engine so the dashboard, patient detail and Reports
+ * page are fully populated with genuine engine output. Backdates screening dates so the volume trend spans
+ * weeks. Tokens are namespaced by clinician so the four demo rosters never collide.
  */
-export async function seedClinicDemo(clinicStore: PgClinicRepo, db: DbClient): Promise<Record<string, unknown>> {
-  const orgId = await clinicStore.ensureClinicianOrgId(CLINICIAN);
+export async function seedClinicDemo(clinicStore: PgClinicRepo, db: DbClient, clinicianId: string = CLINICIAN): Promise<Record<string, unknown>> {
+  const orgId = await clinicStore.ensureClinicianOrgId(clinicianId);
   // Idempotent reset: drop this org's patients (cascades to their clinic_screenings) so re-seeding on
   // each boot doesn't pile up duplicates.
   await db.query(`delete from patients where org_id = $1`, [orgId]);
 
   const dayMs = 86400000;
   const at = (daysAgo: number) => new Date(Date.now() - daysAgo * dayMs).toISOString();
+  const tok = (mrn: string, s: string) => `demo-${clinicianId}-${mrn}-${s}`; // unique per clinician
 
   let created = 0;
   let repeats = 0;
   for (const p of CLINIC_PEOPLE) {
     // Register the patient + mint the first (latest) screening; then complete it via the real engine.
-    const screening = await clinicStore.create({ clinicianId: CLINICIAN, orgId, patientLabel: p.label, patientDob: p.dob, mrn: p.mrn, token: `demo-${p.mrn}-a` });
+    const screening = await clinicStore.create({ clinicianId, orgId, patientLabel: p.label, patientDob: p.dob, mrn: p.mrn, token: tok(p.mrn, "a") });
     const patientId = screening.patientId;
 
     // Optional EARLIER screening first (so the timeline reads oldest -> newest).
     if (p.repeatDaysAgo != null) {
-      const earlier = await clinicStore.createScreeningForPatient(patientId, orgId, CLINICIAN, `demo-${p.mrn}-b`);
+      const earlier = await clinicStore.createScreeningForPatient(patientId, orgId, clinicianId, tok(p.mrn, "b"));
       if (earlier) {
         const sev0 = p.repeatSev ?? p.sev;
         const ans0 = buildClinicAnswers(earlier.token, sev0, p.eduYears, p.sex);
@@ -278,12 +285,19 @@ export async function seedClinicDemo(clinicStore: PgClinicRepo, db: DbClient): P
     await db.query(`update patients set created_at = $2 where id = $1`, [patientId, at(p.repeatDaysAgo ?? p.daysAgo)]);
 
     // Clinician disposition (the visit-reduction / calibration label).
-    if (p.disposition) await clinicStore.setDisposition(patientId, orgId, CLINICIAN, p.disposition, null);
+    if (p.disposition) await clinicStore.setDisposition(patientId, orgId, clinicianId, p.disposition, null);
     // Labeled workup outcome -> feeds the calibration panel.
     if (p.workup) await clinicStore.recordWorkup(patientId, orgId, p.workup);
 
     created++;
   }
 
-  return { ok: true, clinician: CLINICIAN, orgId, patients: created, repeatScreenings: repeats, note: "Refresh /clinic (or /brands/clinic?brand=…) as dev clinician-001." };
+  return { ok: true, clinician: clinicianId, orgId, patients: created, repeatScreenings: repeats };
+}
+
+/** Seed an INDEPENDENT roster for the unbranded app + each brand, so the three brands don't share data. */
+export async function seedAllClinics(clinicStore: PgClinicRepo, db: DbClient): Promise<Record<string, unknown>> {
+  const results: Record<string, unknown>[] = [];
+  for (const c of DEMO_CLINICS) results.push(await seedClinicDemo(clinicStore, db, c));
+  return { ok: true, clinics: results, note: "Independent rosters seeded for /clinic and each /brands/clinic?brand=…" };
 }
