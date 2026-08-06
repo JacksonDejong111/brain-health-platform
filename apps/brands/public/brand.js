@@ -17,7 +17,10 @@
   "use strict";
 
   var MONTSERRAT = '"Montserrat", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-  var HELVETICA = '"Helvetica Neue", Helvetica, Arial, "Segoe UI", sans-serif';
+  // Getronics' real font is Helvetica-class; Helvetica isn't installed on Windows (would fall back to a
+  // system sans, so the font never appeared to change). Inter is self-hosted, renders everywhere, and
+  // matches the clean neo-grotesque look — kept ahead of the Helvetica fallbacks for Mac parity.
+  var HELVETICA = '"Inter", "Helvetica Neue", Helvetica, Arial, sans-serif';
   var ROBOTO = '"Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
 
   var BRANDS = {
@@ -46,6 +49,13 @@
         "[data-brand=dedalus] .side .logo__word{color:#1e1e1e}",
         "[data-brand=dedalus] .side .logo,[data-brand=dedalus] .topbar .logo{color:#14509e}",
         "[data-brand=dedalus] .side__toggle:hover,[data-brand=dedalus] .side__signout:hover{color:var(--side-nav-active) !important;background:var(--side-active-bg)}",
+        // Sub-nav items (Patient list / Add patient): base hardcodes #fff for the active one + a light hover -> invisible on white.
+        "[data-brand=dedalus] .subitem--on{color:#14509e}",
+        "[data-brand=dedalus] .subitem:hover{color:#14509e;background:var(--side-active-bg)}",
+        // Language selector: base is near-white text on a translucent white pill -> invisible on the white sidebar.
+        "[data-brand=dedalus] .langsel{color:#1e1e1e;background:var(--inset);border-color:var(--border-strong)}",
+        // Primary-button hover is a hardcoded navy in the base; keep it on-brand.
+        "[data-brand=dedalus] .btn--primary:hover{background:var(--primary-hover)}",
         // Questionnaire top band: white with dark text (base app hardcodes a dark navy band).
         "[data-brand=dedalus] .topbar .logo__word{color:#1e1e1e}",
         "[data-brand=dedalus] .topbar .tag{color:var(--text-muted);border-color:var(--border)}",
@@ -81,6 +91,13 @@
         "[data-brand=getronics] .side .logo__word{color:#0a0a0a}",
         "[data-brand=getronics] .side .logo,[data-brand=getronics] .topbar .logo{color:#12b400}",
         "[data-brand=getronics] .side__toggle:hover,[data-brand=getronics] .side__signout:hover{color:var(--side-nav-active) !important;background:var(--side-active-bg)}",
+        // Sub-nav items (Patient list / Add patient): base hardcodes #fff for the active one + a light hover -> invisible on white.
+        "[data-brand=getronics] .subitem--on{color:#0a0a0a}",
+        "[data-brand=getronics] .subitem:hover{color:#0a0a0a;background:var(--side-active-bg)}",
+        // Language selector: base is near-white text on a translucent white pill -> invisible on the white sidebar.
+        "[data-brand=getronics] .langsel{color:#0a0a0a;background:var(--inset);border-color:var(--border-strong)}",
+        // Primary-button hover is a hardcoded navy in the base; keep it black for Getronics.
+        "[data-brand=getronics] .btn--primary:hover{background:var(--primary-hover)}",
         // Questionnaire top band: white with dark text (base app hardcodes a dark navy band).
         "[data-brand=getronics] .topbar .logo__word{color:#0a0a0a}",
         "[data-brand=getronics] .topbar .tag{color:var(--text-muted);border-color:var(--border)}",

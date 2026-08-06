@@ -16,6 +16,14 @@
 @font-face { font-family: "Montserrat"; font-style: normal; font-weight: 700; font-display: swap; src: url("/brands/fonts/montserrat-700.woff2") format("woff2"); }
 @font-face { font-family: "Montserrat"; font-style: normal; font-weight: 800; font-display: swap; src: url("/brands/fonts/montserrat-800.woff2") format("woff2"); }
 
+/* ---- Inter (Getronics) — a self-hosted neo-grotesque; Getronics' real font is Helvetica-class, which
+   isn't installed on Windows (falls back to Arial ≈ the system default, so the brand font never visibly
+   changed). Inter renders everywhere and matches the clean grotesque look. ---- */
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 400; font-display: swap; src: url("/brands/fonts/inter-400.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 500; font-display: swap; src: url("/brands/fonts/inter-500.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 600; font-display: swap; src: url("/brands/fonts/inter-600.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 700; font-display: swap; src: url("/brands/fonts/inter-700.woff2") format("woff2"); }
+
 /* ---- Roboto (Läberit / SINASUITE) ---- */
 @font-face { font-family: "Roboto"; font-style: normal; font-weight: 300; font-display: swap; src: url("/brands/fonts/roboto-300.woff2") format("woff2"); }
 @font-face { font-family: "Roboto"; font-style: normal; font-weight: 400; font-display: swap; src: url("/brands/fonts/roboto-400.woff2") format("woff2"); }
