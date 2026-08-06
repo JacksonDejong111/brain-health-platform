@@ -158,6 +158,14 @@
   style.textContent =
     "[data-brand] #signin,[data-brand] #reset,[data-brand] #mfa,[data-brand] #themeBtn{display:none !important}\n" +
     "[data-brand] *:focus-visible{outline-color:var(--focus,#4c8dff) !important}\n" +
+    // Brand logo is the ONLY mark: hide the "dementIA" wordmark everywhere; in the sidebar header hide the
+    // collapse toggle and centre the logo so it stands alone. (The questionnaire's horizontal top bar keeps
+    // the logo left-aligned — centring only makes sense in the vertical sidebar.)
+    "[data-brand] .logo__word{display:none !important}\n" +
+    "[data-brand] .side__head{justify-content:center}\n" +
+    "[data-brand] .side__head .side__toggle{display:none !important}\n" +
+    "[data-brand] .side__head .logo{flex:1;justify-content:center}\n" +
+    "[data-brand] .side__head .logo__img{height:34px}\n" +
     (b.css || "");
   (document.head || root).appendChild(style);
 
