@@ -673,13 +673,15 @@ function wireTrend() {
   const cursor = el.querySelector(".trend__cursor");
   const dot = el.querySelector(".trend__dot");
   const tip = el.querySelector(".trend__tip");
-  const plotFrac = (TREND_H - TREND_PAD_T - TREND_PAD_B) / TREND_H;
   const place = (i) => {
     const xPct = counts.length === 1 ? 0 : (i / (counts.length - 1)) * 100;
-    const h = el.getBoundingClientRect().height;
-    const yPx = (TREND_PAD_T / TREND_H) * h + (1 - counts[i] / max) * (plotFrac * h);
+    // Position the dot by PERCENT of the container, mirroring how the SVG stretches its viewBox
+    // (0..TREND_H) to fill the height (preserveAspectRatio="none"): the line vertex at yAt(count) lands
+    // at exactly this fraction. Using % (not getBoundingClientRect px) keeps the dot ON the curve under
+    // CSS zoom too — getBoundingClientRect returns zoomed px while style.top is unzoomed, which offset it.
+    const yView = TREND_PAD_T + (1 - counts[i] / max) * (TREND_H - TREND_PAD_T - TREND_PAD_B);
     dot.style.left = `${xPct}%`;
-    dot.style.top = `${yPx}px`;
+    dot.style.top = `${(yView / TREND_H) * 100}%`;
     return xPct;
   };
   const last = counts.length - 1;
