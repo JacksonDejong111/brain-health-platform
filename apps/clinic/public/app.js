@@ -673,15 +673,20 @@ function wireTrend() {
   const cursor = el.querySelector(".trend__cursor");
   const dot = el.querySelector(".trend__dot");
   const tip = el.querySelector(".trend__tip");
+  const plotH = TREND_H - TREND_PAD_T - TREND_PAD_B;
+  const yView = (i) => TREND_PAD_T + (1 - counts[i] / max) * plotH; // raw data vertex (in viewBox units)
+  // The line is a midpoint-quadratic smooth (smoothPath): each data vertex is the CONTROL point of the
+  // bezier, which the curve approaches but never reaches — so at a peak the DRAWN curve sits below the raw
+  // vertex. Evaluate the curve's actual y at vertex i so the dot sits ON the line: B(0.5) works out to
+  // 0.125*y[i-1] + 0.75*y[i] + 0.125*y[i+1] (x is evenly spaced). Endpoints are exact (the path L's to them).
+  const curveY = (i) =>
+    i <= 0 || i >= counts.length - 1 ? yView(i) : 0.125 * yView(i - 1) + 0.75 * yView(i) + 0.125 * yView(i + 1);
   const place = (i) => {
     const xPct = counts.length === 1 ? 0 : (i / (counts.length - 1)) * 100;
-    // Position the dot by PERCENT of the container, mirroring how the SVG stretches its viewBox
-    // (0..TREND_H) to fill the height (preserveAspectRatio="none"): the line vertex at yAt(count) lands
-    // at exactly this fraction. Using % (not getBoundingClientRect px) keeps the dot ON the curve under
-    // CSS zoom too — getBoundingClientRect returns zoomed px while style.top is unzoomed, which offset it.
-    const yView = TREND_PAD_T + (1 - counts[i] / max) * (TREND_H - TREND_PAD_T - TREND_PAD_B);
+    // Position by PERCENT of the container (the SVG stretches its viewBox to fill height via
+    // preserveAspectRatio="none"), which also keeps the dot correct under the demos' CSS zoom.
     dot.style.left = `${xPct}%`;
-    dot.style.top = `${(yView / TREND_H) * 100}%`;
+    dot.style.top = `${(curveY(i) / TREND_H) * 100}%`;
     return xPct;
   };
   const last = counts.length - 1;
