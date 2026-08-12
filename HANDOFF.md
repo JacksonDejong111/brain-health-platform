@@ -2,7 +2,11 @@
 
 Master index and transfer checklist for the whole engagement. **Two products**, each delivered as
 **branded reskins for the same three hospital vendors** — Dedalus, Getronics, and Läberit/SINASUITE.
-This document is the single place a new owner starts; each repo also has its own run docs.
+
+**These run locally.** There is **no hosted infrastructure to hand over** — no Railway, no live server,
+no shared database. A new owner clones the repo and runs one command. (An optional hosted‑deploy path
+still exists in `DEPLOY.md` if the company ever wants it, but nothing is deployed as part of this
+handover.)
 
 > The three brand names, colors, and logos are **illustrative mockups** showing how the product would
 > look inside each vendor's environment — not an endorsed partnership or official integration.
@@ -11,10 +15,10 @@ This document is the single place a new owner starts; each repo also has its own
 
 ## 1. The two products / repositories
 
-| Product | Repository | Stack | Reskins | Secrets? | Live infra |
-|---|---|---|---|---|---|
-| **dementIA — Brain‑Health Benefit Platform** (this repo) | `github.com/NotSupr3macy/brain-health-platform` | Node/Fastify API + Supabase/Postgres + Python FastAPI analytics; dependency‑free vanilla‑JS PWA clients | **3 brands as ONE shared overlay** (`apps/brands`, selected by `?brand=`) | **Yes** — DB, Supabase, Anthropic | **Railway (or Render) + Supabase** |
-| **Patient Timeline** | `github.com/NotSupr3macy/MedicalTimelineDemo` | React 19 + TypeScript + Vite, front‑end only | **4 skins as separate app folders** (base + 3 brands) | **No** API keys — but git‑ignored **PHI CSVs** (see its HANDOFF) | Static hosting (see its `DEPLOY.md`) |
+| Product | Repository | Stack | Reskins | How it runs |
+|---|---|---|---|---|
+| **dementIA — Brain‑Health Benefit Platform** (this repo) | `github.com/NotSupr3macy/brain-health-platform` | Node/Fastify API + embedded Postgres (PGlite) + dependency‑free vanilla‑JS PWA clients | **3 brands as ONE shared overlay** (`apps/brands`, selected by `?brand=`) | **Locally** — `npm run demo` (no external services) |
+| **Patient Timeline** | `github.com/NotSupr3macy/MedicalTimelineDemo` | React 19 + TypeScript + Vite, front‑end only | **4 skins as separate app folders** (base + 3 brands) | **Locally** — `npm run dev` per app (see its HANDOFF) |
 
 The two products intentionally reskin **differently**: this platform uses a single shared overlay
 (base apps stay byte‑untouched, brand via URL param); the Timeline uses one Vite app per brand. Both
@@ -36,62 +40,48 @@ All three brands are the **same** product with a CSS‑variable overlay + logo o
 
 ---
 
-## 3. Run it locally (Node 20+)
+## 3. Run it locally (Node 20+) — this is the whole thing
 
 ```bash
 npm install
-npm run demo          # builds, seeds synthetic data, boots on local PGlite (no Supabase, dev‑shim auth)
-                      # → open http://localhost:3000/  (brand hub at /brands)
+npm run demo          # builds, seeds synthetic demo data, boots on embedded Postgres (PGlite)
+                      # → open http://localhost:3000/   (brand hub at /brands)
 npm run typecheck     # tsc --noEmit across the workspace
 npm test              # vitest (firewall + engine + API tests)
 ```
 
-`npm run demo` needs **no secrets** — it runs on embedded Postgres with the confidentiality firewall's
-dev‑shim. The chat centerpiece additionally needs `ANTHROPIC_API_KEY` in `.env` (see `.env.example`).
-For a **real, authenticated deploy** (Supabase login, firewall enforced), follow **`DEPLOY.md`**.
+`npm run demo` uses a local embedded database and the confidentiality firewall's dev‑shim login — **no
+Supabase, no Railway, no secrets, no accounts.** Everything (all three brands, both surfaces, the demo
+hub, the evaluation report) runs on `localhost:3000`.
+
+**Only optional extra:** the conversational chat needs an Anthropic API key. Copy `.env.example` → `.env`
+and set `ANTHROPIC_API_KEY` (the recipient uses **their own** key). Without it, the chat is simply off;
+everything else works.
 
 ---
 
-## 4. Secrets & configuration — NAMES only (values go in the vault, never in the repo)
+## 4. Secrets & configuration
 
-Authoritative references: **`.env.example`** (local) and **`DEPLOY.md`** (production, step by step).
+**For local use: none.** The only optional value is `ANTHROPIC_API_KEY` (the chat) — and that's the
+recipient's own key, kept in their local `.env` (git‑ignored), never in the repo.
 
-**Required for a production deploy**
-- `DATABASE_URL` — Supabase Postgres connection string **(contains the DB password — SECRET)**
-- `SUPABASE_URL`, `SUPABASE_ANON_KEY` — public / client‑safe (served to the browser via `/config`)
-- `SUPABASE_SERVICE_ROLE_KEY` — **SECRET** (backend‑only; bypasses RLS)
-- `ANTHROPIC_API_KEY` — **SECRET** (the conversational chat)
-- `FAST_TRACK_CLINICIAN_ID` — the single configured clinician the platform routes referrals to
-- `NODE_ENV=production` — turns **off** the dev‑shim so the firewall is real
-- Plus the **Custom Access Token hook** applied once in Supabase (DEPLOY.md step 2) so real logins carry
-  the product role/tenant/clinician claims.
+Everything else in `.env.example` / `DEPLOY.md` (`DATABASE_URL`, `SUPABASE_*`, `SUPABASE_SERVICE_ROLE_KEY`,
+etc.) is **only** for the optional hosted deploy path and is **not part of this handover**. If a Supabase
+or Railway instance was stood up during development, it can simply be **shut down** — the product does
+not depend on it.
 
-**Optional / feature‑gated** (blank = feature off): `NOTIFY_WEBHOOK_URL` / `NOTIFY_TOKEN`,
-`FHIR_BASE_URL` / `FHIR_TOKEN`, `SCREENING_AUDIO_BUCKET`, `REQUIRE_MFA`, `ANALYTICS_URL`,
-`DATABASE_SSL`, `PGSSL_CA` / `PGSSL_STRICT`, `CONFIG_ENFORCE_SIGNOFF`, `LLM_SUBPROCESSOR_APPROVED`.
-
-> 🔐 **SECRET values** (`DATABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `ANTHROPIC_API_KEY`) must move
-> through a **password manager / vault**, never a repo or a shareable doc. `SUPABASE_URL` and
-> `SUPABASE_ANON_KEY` are public and safe to share.
+> 🔐 If the company later chooses to host it (per `DEPLOY.md`), the real secrets (DB password, Supabase
+> service‑role key, Anthropic key) go through a password manager / vault — never a repo or a shared doc.
 
 ---
 
-## 5. Live infrastructure — NOT covered by a GitHub transfer (hand off separately)
+## 5. Live infrastructure
 
-The running products die with the personal account unless ownership moves. For each, add the company as
-**owner/admin** (or transfer):
+**None to hand over.** The product runs locally; there is no shared server, database, or domain tied to
+a personal account. Nothing dies when the previous owner's cloud accounts go away.
 
-- **Supabase project** — Postgres DB + Auth + the access‑token hook + storage.
-  > ⬜ FILL IN: project ref / dashboard URL, and current owner account.
-- **Railway (or Render) service** — the persistent Node host running this repo.
-  > ⬜ FILL IN: project/service name + URL, or "not deployed yet."
-- **Python analytics (FastAPI)** — optional; only if `services/analytics` is deployed.
-  > ⬜ FILL IN: host/URL, or "runs locally only."
-- **Domain(s) / DNS** and any third‑party services (email/notify, etc.).
-  > ⬜ FILL IN.
-
-Live URLs of the deployed reskins:
-> ⬜ FILL IN per brand (dashboard + questionnaire), or mark which are deployed vs. local‑only.
+_(Optional, later: `DEPLOY.md` documents a Railway/Render + Supabase deploy if the company wants a hosted
+version. That would be a fresh deployment under the company's own accounts.)_
 
 ---
 
@@ -112,18 +102,17 @@ Live URLs of the deployed reskins:
 - [ ] **3. Each repo is self‑sufficient.** This repo: `README.md`, `DEPLOY.md`, `SECURITY.md`,
       `.env.example`, `apps/brands/README.md`, this `HANDOFF.md`. Timeline repo: its own `HANDOFF.md`,
       `DEPLOY.md`, `README.md`, `RESKIN-PLAYBOOK.md`.
-- [ ] **4. Transfer live infrastructure** (Section 5): Supabase, Railway/Render, analytics host, domains →
-      company ownership/admin.
-- [ ] **5. Move secret VALUES** (Section 4) through the company's **password manager / vault**. Never in a
-      repo or a doc with a shareable link.
-- [ ] **6. Share the decks** (Section 6) as **editable** to the company account.
-- [ ] **7. This HANDOFF.md** indexes everything above and is kept up to date.
+- [ ] **4. Confirm it runs locally** on the new owner's machine (`npm install` → `npm run demo` →
+      `localhost:3000`). No infrastructure, accounts, or secrets required.
+- [ ] **5. Share the decks** (Section 6) as **editable** to the company account.
+- [ ] **6. This HANDOFF.md** indexes everything above and is kept up to date.
+- [ ] **7. (Optional) Decommission** any dev‑time Supabase/Railway instance — nothing depends on it.
 
 ---
 
 ## 8. Related docs (this repo)
 - **`README.md`** — what the platform is + quick start.
-- **`DEPLOY.md`** — full production deploy (Railway/Render + Supabase), env vars, the auth hook, demo accounts.
+- **`DEPLOY.md`** — *optional* hosted deploy (Railway/Render + Supabase). Not needed for local use.
 - **`SECURITY.md`** — the confidentiality firewall + security posture.
 - **`apps/brands/README.md`** — how the three reskins work (overlay, logos, fonts).
 - **`CLAUDE.md`** — deep project context / current‑state notes.
