@@ -75,13 +75,22 @@ not depend on it.
 
 ---
 
-## 5. Live infrastructure
+## 5. Live infrastructure & the database
 
-**None to hand over.** The product runs locally; there is no shared server, database, or domain tied to
-a personal account. Nothing dies when the previous owner's cloud accounts go away.
+**None to hand over — and there is no database to transfer.**
+
+- The **schema** is in the repo: `db/migrations/` (25 SQL migrations). The structure travels with the code.
+- The **data** is **synthetic and generated at runtime** by `services/api/server/src/dev-seed.ts` — there
+  is no real patient data anywhere.
+- On `npm run demo` the app creates an **embedded Postgres (PGlite)** on the recipient's own machine,
+  **auto‑applies the migrations**, and seeds the synthetic demo data. Nothing persistent, nothing to copy.
+
+So there is no shared server, database, or domain tied to a personal account — nothing dies when the
+previous owner's cloud accounts go away. Any dev‑time **Supabase** project holds only dev/synthetic data
+and can simply be **paused or deleted**.
 
 _(Optional, later: `DEPLOY.md` documents a Railway/Render + Supabase deploy if the company wants a hosted
-version. That would be a fresh deployment under the company's own accounts.)_
+version. That would be a fresh deployment, with its own fresh database, under the company's own accounts.)_
 
 ---
 
